@@ -7,10 +7,15 @@ export function applyBalancePayload(payload: { new: { balance: number; available
   return { balance: payload.new.balance, available_to: payload.new.available_to };
 }
 
+/** The local fixture points Supabase at a dummy URL. Subscribing there only raises a socket error. */
+export function shouldSubscribeRealtimeBalance(env: { VITE_STUDIO_FIXTURE?: string } = import.meta.env): boolean {
+  return env.VITE_STUDIO_FIXTURE !== "true";
+}
+
 export function useRealtimeBalance(creatorId: string | undefined) {
   const qc = useQueryClient();
   useEffect(() => {
-    if (!creatorId) return;
+    if (!creatorId || !shouldSubscribeRealtimeBalance()) return;
     const channel = supabase
       .channel("point_balance")
       .on(

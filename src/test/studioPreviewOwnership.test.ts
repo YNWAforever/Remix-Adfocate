@@ -138,6 +138,7 @@ describe("development fixture principal ownership", () => {
     expect((await f.request("/me/passport/share", {})).status).not.toBe(200);
     await f.choose("creator");
     expect((await (await f.request("/me")).json()).display_name).toBe("阿晴");
+    expect((await (await f.request("/me")).json()).referral_code).toBe("EXAMPLE");
     expect((await (await f.request("/missions/my")).json()).submissions).toHaveLength(1);
     expect((await (await f.request(`/my-missions/${id(31)}/workspace`)).json()).workItems[0].draft.caption).toBe("");
   });
@@ -266,6 +267,7 @@ describe("development fixture principal ownership", () => {
     const f = await install("new_creator");
     const status = await (await f.request("/onboarding/status")).json();
     expect(status).toMatchObject({ onboarding_completed: false, onboarding_step: 0 });
+    expect((await (await f.request("/me")).json()).referral_code).toBeUndefined();
     const completed = await (await f.request("/onboarding/complete", {})).json();
     expect(completed.referral_code).toBe("EXAMPLE");
     expect(completed.referral_code).not.toBe("—");
