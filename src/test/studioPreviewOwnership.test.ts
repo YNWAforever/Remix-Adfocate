@@ -251,6 +251,18 @@ describe("development fixture principal ownership", () => {
     expect((await (await f.request("/me/integrations")).json()).connections).toEqual([]);
   });
 
+  it("saves a local portfolio link and social handle without a live account", async () => {
+    const f = await install();
+    expect((await f.request("/mcp/skills")).status).toBe(200);
+    expect(await (await f.request("/mcp/skills")).json()).toEqual({ available: false, skills: [] });
+    const created = await f.request("/me/profile-media/portfolio", { url: "https://example.test/story", title: "示例作品", platform_type: "website", caption: "合成" });
+    expect(created.status).toBe(200);
+    expect((await (await f.request("/me/profile-media")).json()).portfolioLinks.map((link: { title: string }) => link.title)).toContain("示例作品");
+    const handle = await f.request("/social/accounts", { platform: "instagram", handle: "example_creator" });
+    expect(handle.status).toBe(200);
+    expect(await (await f.request("/social/accounts")).json()).toMatchObject({ accounts: [{ handle: "example_creator", owner_verified: false, sync_status: "pending" }] });
+  });
+
   it("answers the local assistant stream with the sample reply", async () => {
     const f = await install();
     const created = await f.create("試飲討論");

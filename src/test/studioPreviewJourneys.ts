@@ -10,6 +10,7 @@ const id = previewId, now = "2026-10-31T04:00:00.000Z", deadline = "2026-12-15T0
 const ok = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{"Content-Type":"application/json"}});
 export const previewMe: Me = {id:id(11),display_name:"阿晴",level:"L1",level_seen:"L1",xp:800,onboarding_step:4,onboarding_completed:true,referral_code:"EXAMPLE",social_handles:[],social_accounts:[],categories:["food"],is_trusted:false};
 export const previewMedia: CreatorProfileMedia = {avatarUrl:null,portfolioLinks:[],publicHighlights:[],published:{avatarUrl:null,highlights:[],publishedAt:null},completeness:{score:40,items:[{key:"name",label:"創作者名稱",complete:true},{key:"portfolio",label:"作品連結",complete:false}]}};
+const socialAccounts: Array<{id:string;platform:unknown;handle:string;owner_verified:boolean;sync_status:"pending";follower_count:null;engagement_rate:null;profile_url:null;api_synced_at:null}> = [];
 export const previewMission: AdminMission = {id:id(21),workspace_id:id(1),slug:"tea-story",title:"一杯茶的日常故事",description:"拍攝一段 30 秒短片，分享真實試飲感受。所有人物、品牌及資料均為本機示例。",category:"food",mission_type:"ugc",access_type:"open",required_level:"L0",points_reward:400,cash_reward:0,cpm_rate:null,cpm_budget_pool:null,deadline,quota:20,filled:3,status:"active",deliverables:["30 秒短片"],requirements:["真實體驗","標示合作關係"],platforms:["instagram"],effort:"low",target_audience:"香港繁中讀者",dos:["保留自己的說話方式"],donts:["不要捏造成效"],key_messages:["分享真實感受"],reference_links:[],updated_at:now,published_at:now,closed_at:null,creator_workflow_mode:"active_workspace",fulfillment_required:false,revision_limit:2,review_sla_hours:48,revision_response_hours:48,deliverable_templates:[]};
 const missions: AdminMission[] = [previewMission,{...previewMission,id:id(22),slug:"weekend-walk",title:"週末散步：發現社區小店",status:"draft",access_type:"application",category:"lifestyle",points_reward:600,deliverables:["三張相片與真實介紹"],filled:0}];
 const campaign: AdminCampaign = {id:id(71),workspace_id:id(1),slug:"small-stories",title:"日常小故事挑戰",description:"用真實生活完成兩個作品。自願參加，沒有連續登入要求。（示例）",status:"active",starts_at:"2026-10-01T00:00:00Z",ends_at:deadline,goal_target:2,completion_bonus_points:100,completion_bonus_xp:0,prize_tiers:[],updated_at:now};
@@ -44,11 +45,34 @@ export function journeyFixture(path:string,method:string,body:Record<string,unkn
   if(path==="/me/level-seen")return ok(previewMe);
   if(path==="/me/passport")return ok({level:"L1",xp:800,scores,badges:[],socialTrust:{accounts:[],badges:[]}});
   if(path==="/me/profile-media")return ok(previewMedia);
+  if(path==="/me/profile-media/portfolio" && method==="POST"){
+    const link={id:crypto.randomUUID(),creatorId:id(11),workspaceId:id(1),url:String(body.url),title:String(body.title),platformType:(body.platform_type as "website")||"website",caption:typeof body.caption==="string"?body.caption:null,sortOrder:Number(body.sort_order??0),publicHighlight:Boolean(body.public_highlight),createdAt:now,updatedAt:now};
+    previewMedia.portfolioLinks.push(link);
+    return ok({link,profileMedia:previewMedia});
+  }
+  if(path.startsWith("/me/profile-media/portfolio/")){
+    const linkId=path.split("/").pop();
+    if(method==="DELETE"){previewMedia.portfolioLinks=previewMedia.portfolioLinks.filter(link=>link.id!==linkId);return ok({deleted:true});}
+    const link=previewMedia.portfolioLinks.find(item=>item.id===linkId);
+    if(!link)return ok({code:"NOT_FOUND"},404);
+    Object.assign(link,{title:body.title??link.title,url:body.url??link.url,platformType:body.platform_type??link.platformType,caption:body.caption??link.caption,sortOrder:body.sort_order??link.sortOrder,publicHighlight:body.public_highlight??link.publicHighlight,updatedAt:now});
+    return ok({link});
+  }
+  if(path==="/me/profile-media/publish" && method==="POST"){
+    previewMedia.published={avatarUrl:previewMedia.avatarUrl,highlights:previewMedia.portfolioLinks.filter(link=>link.publicHighlight).map(link=>({url:link.url,title:link.title,platform_type:link.platformType,caption:link.caption,sort_order:link.sortOrder})),publishedAt:now};
+    return ok({published:previewMedia.published});
+  }
   if(path.includes("/portfolio-links")){
     if(method==="POST")previewMedia.portfolioLinks.push({id:crypto.randomUUID(),creatorId:id(11),workspaceId:id(1),url:String(body.url),title:String(body.title),platformType:"website",caption:null,sortOrder:0,publicHighlight:false,createdAt:now,updatedAt:now});
     return ok({profileMedia:previewMedia,...previewMedia});
   }
-  if(path==="/social/accounts")return ok({accounts:[]});
+  if(path==="/social/accounts" && method==="POST"){
+    const account={id:crypto.randomUUID(),platform:body.platform,handle:String(body.handle),owner_verified:false,sync_status:"pending" as const,follower_count:null,engagement_rate:null,profile_url:null,api_synced_at:null};
+    socialAccounts.push(account);
+    return ok(account);
+  }
+  if(path==="/social/accounts")return ok({accounts:socialAccounts});
+  if(path==="/mcp/skills")return ok({available:false,skills:[]});
   if(path==="/me/passport/share"){passportShared=method!=="DELETE";return ok({token:"local-public-example",publicUrl:`${location.origin}/passport/local-public-example`});}
   if(path.startsWith("/public/passports/"))return passportShared||path.endsWith("local-public-example")?ok({creator:{displayName:"阿晴（公開示例）",avatarUrl:null,level:"L1",xp:800},scores,badges:[],socialTrustBadges:[],profileMedia:{highlights:[],publishedAt:null}}):ok({code:"NOT_FOUND"},404);
   if(path.startsWith("/onboarding/")){if(path.endsWith("complete")){previewMe.onboarding_completed=true;previewMe.onboarding_step=5;previewMe.referral_code="EXAMPLE";}else if(path.endsWith("profile")){previewMe.onboarding_step=Number(body.step??previewMe.onboarding_step);if(body.categories)previewMe.categories=body.categories as string[];}return ok({...previewMe,completion_pct:80,missions:[previewMission],referral_code:previewMe.referral_code??"EXAMPLE"});}
