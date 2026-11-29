@@ -78,7 +78,7 @@ export function RedeemGiftCard({ gift, balance }: { gift: Gift; balance?: number
         <>
           <button
             type="button"
-            aria-label={t("app.redemption.dialogTitle")}
+            aria-label={t("common.close")}
             className="fixed inset-0 z-50 bg-black/50"
             onClick={close}
           />

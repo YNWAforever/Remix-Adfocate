@@ -24,6 +24,9 @@ describe("RedeemGiftCard", () => {
     );
     render(<RedeemGiftCard gift={gift} balance={500} />);
     fireEvent.click(screen.getByRole("button", { name: "兌換" }));
+    expect(screen.getByRole("button", { name: "關閉" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "確認" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "確認" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "確認" }));
     expect(screen.getByText("CODE-XYZ")).toBeInTheDocument();
   });

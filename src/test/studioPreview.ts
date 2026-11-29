@@ -22,6 +22,12 @@ const previewRoles = ["visitor","creator","same_workspace_creator","other_worksp
 const pilotFixtureSession=createPilotFixtureSession(sessionStorage);
 const savedRole = sessionStorage.getItem("kocmax-local-preview-role");
 let role: Role = previewRoles.includes(savedRole as Role) ? savedRole as Role : "visitor";
+function beginNewCreator() {
+  previewMe.onboarding_completed = false;
+  previewMe.onboarding_step = 0;
+  delete previewMe.referral_code;
+}
+if (role === "new_creator") beginNewCreator();
 let scenario = "normal";
 // Stable, explicitly synthetic private record for reload/back ownership checks.
 // This entire module is reachable only through the opt-in DEV preview entry.
@@ -103,6 +109,11 @@ const workspace:ActiveMissionWorkspace = {
 };
 const session = ():Session|null => role==="visitor" ? null : {access_token:peerIdentity()?`local-fixture-only:${peerIdentity()!.sessionId}`:"local-fixture-only",refresh_token:peerIdentity()?`local-fixture-refresh:${peerIdentity()!.sessionId}`:"local-fixture-only",expires_in:3600,token_type:"bearer",user:{id:principal().creatorId,email:`${role}@example.test`,app_metadata:{},user_metadata:{},aud:"authenticated",created_at:now}};
 const result = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json"}});
+function assistantFixtureStream(reply:unknown) {
+  const answer = reply && typeof reply === "object" && "answer" in reply ? String((reply as {answer?:unknown}).answer ?? "") : "";
+  const body = `event: delta\ndata: ${JSON.stringify({text:answer})}\n\nevent: done\ndata: ${JSON.stringify(reply)}\n\n`;
+  return new Response(body,{status:200,headers:{"Content-Type":"text/event-stream","Cache-Control":"no-store"}});
+}
 const fail = (code:string,status=409) => result({code,error:code},status);
 const currentItem = () => workspace.workItems[0];
 const settled = () => workspace.pendingReward?.status==="settled";
@@ -201,17 +212,19 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
   if(path==="/studio/threads")return result({threads:threads.map(t=>t.thread),nextPage:null});
   if(path.startsWith("/studio/threads/")){const detail=threads.find(t=>t.thread.id===path.split("/").at(-1));return detail?result(redactRevokedIntegrationOutputs(detail)):fail("NOT_FOUND",404);}
   if(path==="/studio/commands") {try{return await studioCommand(body);}catch(error){return fail(error instanceof Error?error.message:"INVALID_INPUT",400);}}
-  if(path==="/assistant/chat") {
+  if(path==="/assistant/chat" || path==="/assistant/chat/stream") {
     if(foreignThread(body.conversation_id,true))return fail("STUDIO_OWNER_REQUIRED",403);
     const detail=threads.find(t=>t.thread.conversation_id===body.conversation_id);if(!detail)return fail("NOT_FOUND",404);
-    const key=String(body.client_request_id), prior=receipts.get(key);if(prior)return result(prior.result);
+    const key=String(body.client_request_id), prior=receipts.get(key);if(prior)return path.endsWith("/stream")?assistantFixtureStream(prior.result):result(prior.result);
     let sources: Awaited<ReturnType<typeof integrationPreview.modelSources>>;
     try { sources=await integrationPreview.modelSources(detail,key); } catch { return fail("SOURCE_PERMISSION_REQUIRED",403); }
     const answer=sources.length ? `【模擬回覆 · 未驗證】問題：${String(body.message)}\n${sources.map(source=>`${source.title}：${source.content.slice(0,500)}\n來源：${source.platform} · ${source.integration?.source_version} · ${source.observed_at} · 地區／語言未驗證`).join("\n\n")}\n建議將觀察轉為真實體驗的拍攝方向；以上只是示例，不代表香港市場實測。保存後仍需逐段確認接收者與分享權。` : "【本機示例回覆】可以先拍一段真實試飲感受：開場交代問題，中段呈現份量與味道，結尾清楚標示合作關係。請先加入來源，再另開私人 Brief。社交成效未連接／未驗證；這段建議未提交任務，也未發放積分。";
     const messageTime = new Date().toISOString();
     detail.messages.push({id:crypto.randomUUID(),role:"user",content:String(body.message),created_at:messageTime},{id:crypto.randomUUID(),role:"assistant",content:answer,created_at:messageTime});
-    const reply={conversation_id:detail.thread.conversation_id,answer,persistence:"saved",citations:sources.map(source=>({id:source.id,title:source.title,source:"integration_mock_unverified"})),limitations:["local_fixture"]};receipts.set(key,{fingerprint:String(body.message),result:reply});return result(reply);
+    const reply={conversation_id:detail.thread.conversation_id,request_id:key,answer,persistence:"saved",citations:sources.map(source=>({id:source.id,title:source.title,source:"integration_mock_unverified"})),limitations:["local_fixture"]};receipts.set(key,{fingerprint:String(body.message),result:reply});
+    return path.endsWith("/stream")?assistantFixtureStream(reply):result(reply);
   }
+  if(path.startsWith("/assistant/progress/"))return result({steps:[]});
   if(path.startsWith("/assistant/requests/"))return result(receipts.get(path.split("/").at(-1)!)?.result??{persistence:"unknown"});
   if(path===`/my-missions/${sub}/workspace`)return result(workspace);
   if(path===`/my-missions/${sub}/work-items/${item}/draft`&&method==="PATCH") {
@@ -254,7 +267,7 @@ async function fixtureFetch(input:RequestInfo|URL,init?:RequestInit):Promise<Res
   const identity=/^\/(workspace|me$|me\/consents|me\/bootstrap|onboarding\/status|admin\/(me|access|workspaces)$|brand\/me$)/.test(path);
   if(scenario==="studio_login_required" && path.startsWith("/studio/"))return fail("LOCAL_STUDIO_LOGIN_REQUIRED",401);
   if(scenario==="source_login_required" && path.startsWith("/me/integrations"))return fail("LOCAL_SOURCE_LOGIN_REQUIRED",401);
-  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path.startsWith("/assistant/requests/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
+  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path==="/assistant/chat/stream" || path.startsWith("/assistant/requests/") || path.startsWith("/assistant/progress/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
   if(!identity && scenario==="error")return fail("LOCAL_EXAMPLE_UNAVAILABLE",503);
   if(!identity && scenario==="denied")return fail("STAFF_CAPABILITY_REQUIRED",403);
   if(!identity && scenario==="stale" && method!=="GET")return fail(path.includes("content")||path.includes("academy")||path.includes("missions")?"STALE_EDIT":"WORKFLOW_STALE",409);
@@ -278,6 +291,7 @@ export async function installStudioPreview() {
   supabase.auth.signInWithPassword=async()=>{role="creator";callbacks.forEach(cb=>cb("SIGNED_IN",session()));return {data:{session:session()!,user:session()!.user},error:null};};
   let refreshPilotCards: (()=>void)|undefined;
   supabase.auth.signOut=async()=>{pilotFixtureSession.rotate();role="visitor";sessionStorage.setItem("kocmax-local-preview-role",role);refreshPilotCards?.();callbacks.forEach(cb=>cb("SIGNED_OUT",null));return {error:null};};
+  (supabase as unknown as {storage:{from:(bucket:string)=>{upload:(...args:unknown[])=>Promise<{error:null}>}}}).storage={from:()=>({upload:async()=>({error:null})})};
   return (navigate:(path:string)=>Promise<unknown>,invalidate:()=>Promise<unknown>)=>{
     const pilotHost=document.createElement("div");pilotHost.id="controlled-pilot-fixture-cards";document.body.prepend(pilotHost);const showPilotCards=createPilotRoleCards(pilotHost);refreshPilotCards=()=>showPilotCards(role);showPilotCards(role);
     const bar=document.createElement("div");bar.id="studio-preview-controls";bar.setAttribute("aria-label","本機示例控制");
@@ -286,7 +300,7 @@ export async function installStudioPreview() {
     const select=document.createElement("select");select.setAttribute("aria-label","示例角色");select.style.cssText="min-height:44px;background:white;color:#302a45;border-radius:12px;padding:6px";
     for(const [value,text] of [["visitor","訪客"],["creator","創作者"],["same_workspace_creator","同工作區其他創作者"],["other_workspace_creator","其他工作區創作者"],["new_creator","新創作者"],["brand","品牌擁有者"],["brand_member","品牌成員"],["content_editor","內容編輯"],["reviewer","Reviewer"],["operator","Operator"],["workspace_admin","Admin"],["finance_viewer","Finance viewer"]]){const option=new Option(text,value);select.add(option);}
     select.value=role;
-    select.onchange=async()=>{pilotFixtureSession.rotate();role=select.value as Role;showPilotCards(role);sessionStorage.setItem("kocmax-local-preview-role",role);if(role==="new_creator"){previewMe.onboarding_completed=false;previewMe.onboarding_step=0;}callbacks.forEach(cb=>cb(role==="visitor"?"SIGNED_OUT":"SIGNED_IN",session()));await invalidate();await navigate(role==="visitor"?"/":role==="creator"||peerIdentity()?"/home":role==="new_creator"?"/onboarding":role==="brand"||role==="brand_member"?"/brand":role==="content_editor"?"/admin/content":"/admin");};bar.append(select);
+    select.onchange=async()=>{pilotFixtureSession.rotate();role=select.value as Role;showPilotCards(role);sessionStorage.setItem("kocmax-local-preview-role",role);if(role==="new_creator")beginNewCreator();callbacks.forEach(cb=>cb(role==="visitor"?"SIGNED_OUT":"SIGNED_IN",session()));await invalidate();await navigate(role==="visitor"?"/":role==="creator"||peerIdentity()?"/home":role==="new_creator"?"/onboarding":role==="brand"||role==="brand_member"?"/brand":role==="content_editor"?"/admin/content":"/admin");};bar.append(select);
     const screens=document.createElement("select");screens.setAttribute("aria-label","示例畫面");screens.style.cssText=select.style.cssText+";max-width:260px";
     screens.add(new Option("前往畫面…",""));for(const path of [...previewScreens,`/my/${id(1931)}`,`/studio?thread=${id(901)}`,`/my/${missionPublishIds.submission}`])screens.add(new Option(path,path));
     screens.onchange=async()=>{delete screens.dataset.ready;if(screens.value){await navigate(screens.value);await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);screens.dataset.ready=screens.value;}};bar.append(screens);

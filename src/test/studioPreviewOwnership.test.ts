@@ -138,6 +138,7 @@ describe("development fixture principal ownership", () => {
     expect((await f.request("/me/passport/share", {})).status).not.toBe(200);
     await f.choose("creator");
     expect((await (await f.request("/me")).json()).display_name).toBe("阿晴");
+    expect((await (await f.request("/me")).json()).referral_code).toBe("EXAMPLE");
     expect((await (await f.request("/missions/my")).json()).submissions).toHaveLength(1);
     expect((await (await f.request(`/my-missions/${id(31)}/workspace`)).json()).workItems[0].draft.caption).toBe("");
   });
@@ -248,6 +249,49 @@ describe("development fixture principal ownership", () => {
     expect((await f.request(`/studio/threads/${SEED}`)).status).toBe(200);
     scenario.value="normal";await scenario.onchange!.call(scenario,new Event("change"));
     expect((await (await f.request("/me/integrations")).json()).connections).toEqual([]);
+  });
+
+  it("saves a local portfolio link and social handle without a live account", async () => {
+    const f = await install();
+    expect((await f.request("/mcp/skills")).status).toBe(200);
+    expect(await (await f.request("/mcp/skills")).json()).toEqual({ available: false, skills: [] });
+    const created = await f.request("/me/profile-media/portfolio", { url: "https://example.test/story", title: "示例作品", platform_type: "website", caption: "合成" });
+    expect(created.status).toBe(200);
+    expect((await (await f.request("/me/profile-media")).json()).portfolioLinks.map((link: { title: string }) => link.title)).toContain("示例作品");
+    const handle = await f.request("/social/accounts", { platform: "instagram", handle: "example_creator" });
+    expect(handle.status).toBe(200);
+    expect(await (await f.request("/social/accounts")).json()).toMatchObject({ accounts: [{ handle: "example_creator", owner_verified: false, sync_status: "pending" }] });
+    const upload = await f.request("/me/profile-media/avatar-upload", { fileName: "a.png", contentType: "image/png", sizeBytes: 12 });
+    expect(upload.status).toBe(200);
+    expect((await f.request("/me/profile-media/avatar-select", { storagePath: "local-fixture/a.png" })).status).toBe(200);
+    expect((await (await f.request("/me/profile-media")).json()).avatarUrl).toBe("/favicon.png");
+    const exported = await (await f.request("/me/export")).json();
+    expect(exported).toMatchObject({ example: true, note: "LOCAL-EXAMPLE-ONLY" });
+    expect((await f.request("/me/delete", { confirm: "NO" })).status).toBe(400);
+    expect((await f.request("/me/delete", { confirm: "DELETE" })).status).toBe(200);
+  });
+
+  it("answers the local assistant stream with the sample reply", async () => {
+    const f = await install();
+    const created = await f.create("試飲討論");
+    const response = await f.request("/assistant/chat/stream", { conversation_id: created.conversation_id, client_request_id: crypto.randomUUID(), message: "下一步拍甚麼？" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+    const body = await response.text();
+    expect(body).toContain("event: done");
+    expect(body).toContain("【本機示例回覆】");
+    expect(body).not.toContain("LOCAL_FIXTURE_NOT_IMPLEMENTED");
+  });
+
+  it("resets a preloaded new_creator the same way the role control does", async () => {
+    const f = await install("new_creator");
+    const status = await (await f.request("/onboarding/status")).json();
+    expect(status).toMatchObject({ onboarding_completed: false, onboarding_step: 0 });
+    expect((await (await f.request("/me")).json()).referral_code).toBeUndefined();
+    const completed = await (await f.request("/onboarding/complete", {})).json();
+    expect(completed.referral_code).toBe("EXAMPLE");
+    expect(completed.referral_code).not.toBe("—");
+    expect((await (await f.request("/me")).json()).referral_code).toBe("EXAMPLE");
   });
 
   it("preserves visitor, onboarding, editor and explicit generic failure scenarios", async () => {

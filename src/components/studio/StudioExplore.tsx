@@ -8,7 +8,7 @@ export function StudioExplore() {
     ["選一張任務卡","Pick a mission","先看資格、交付要求、時間和獎勵。","Check eligibility, requirements, timing and rewards.",Compass],
     ["把想法聊清楚","Talk through your idea","加入有權使用的來源，另存一份私人 Brief。","Use sources you may access, then save a private brief.",MessageCircle],
     ["交出可核實的作品","Submit verifiable work","沿原有任務流程審核、發佈並提交證明。","Follow the mission's review, publication and proof steps.",ShieldCheck],
-    ["收下已入帳獎勵","Enjoy credited rewards","待結算不等於已入帳。獎勵記錄以錢包為準。","Pending rewards are not credited points. Check your wallet.",Gift],
+    ["查看積分與獎賞","Check points and rewards","處理中的獎賞不是付款，亦不可提取。積分記錄以錢包為準。","A pending reward is not payment and cannot be withdrawn. Point records stay in your wallet.",Gift],
   ] as const;
   return <div className="s-stack"><header className="s-between"><div><span className="s-eyebrow">{tx("創作冒險指南 · FIELD GUIDE", "FIELD GUIDE")}</span><h1>{tx("一起開始創作冒險", "Your creator adventure")}</h1><p className="s-muted">{tx("不用先連接帳號。從一個真實想法開始。", "No connection required. Start with one real idea.")}</p></div><Sprout small/></header>
     <div className="s-card-grid-4">{steps.map(([zh,en,detail,detailEn,Icon],i)=><article key={en} className="s-card s-stack"><span className="s-task-icon"><Icon aria-hidden size={23}/></span><span className="s-step-number">STEP 0{i+1}</span><h2>{tx(zh,en)}</h2><p className="s-muted">{tx(detail,detailEn)}</p></article>)}</div>

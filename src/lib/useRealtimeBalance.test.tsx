@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { applyBalancePayload } from "./useRealtimeBalance";
+import { applyBalancePayload, shouldSubscribeRealtimeBalance } from "./useRealtimeBalance";
+
+describe("shouldSubscribeRealtimeBalance", () => {
+  it("stays on for a normal client and off for the local fixture", () => {
+    expect(shouldSubscribeRealtimeBalance("")).toBe(true);
+    expect(shouldSubscribeRealtimeBalance("false")).toBe(true);
+    expect(shouldSubscribeRealtimeBalance("true")).toBe(false);
+  });
+});
 
 describe("applyBalancePayload", () => {
   it("maps a postgres_changes row to the Balance shape", () => {

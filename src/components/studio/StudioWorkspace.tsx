@@ -237,10 +237,13 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
         // The server recorded a terminal unknown outcome; replaying the same request id can
         // never succeed, so a retry needs a fresh request.
         setPendingChat(null); setRetryMessage(message);
-        setFeedback(tx("今次未能完成（可能是資料技能查詢較慢）。文字已保留；按「重試」會建立新要求。", "This turn could not finish (a data skill may have been slow). Your text is kept; press Retry to create a new request."));
+        setFeedback(tx("今次未能完成（provider_outcome_unknown）。文字已保留；按「重試」會建立新要求。", "This turn could not finish (provider_outcome_unknown). Your text is kept; press Retry to create a new request."));
         return;
       }
-      setFeedback(tx("暫時未能回覆（可能是資料技能查詢較慢）。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與 Brief。", "No reply yet (a data-skill lookup may have been slow). Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
+      const code = error instanceof ApiError && error.code ? error.code : "";
+      setFeedback(code
+        ? tx(`暫時未能回覆（${code}）。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與 Brief。`, `No reply yet (${code}). Your input is safe; press Send again to retry the same request, or work on evidence and a brief.`)
+        : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與 Brief。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
     finally { setStreaming(false); setStreamPreview(""); }
   }
   useEffect(() => {

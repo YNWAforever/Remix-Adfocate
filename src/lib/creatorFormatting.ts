@@ -58,7 +58,7 @@ export function formatMissionReward(
   );
   const pointsReward = `${points} ${locale === "en" ? "points" : "積分"}`;
 
-  if (input.cash == null) {
+  if (input.cash == null || input.cash === 0) {
     return pointsReward;
   }
 
@@ -67,5 +67,8 @@ export function formatMissionReward(
 
 export function formatMissionDecisionReward(input: { points: number; cash?: number | null }, locale: "en" | "zh"): string {
   const reward = formatMissionReward(input, locale);
-  return input.cash == null ? `${reward} · ${dict[locale]["app.mission.cardCashReward"]}: ${dict[locale]["app.mission.notProvided"]}` : reward;
+  const cashLabel = dict[locale]["app.mission.cardCashReward"];
+  if (input.cash == null) return `${reward} · ${cashLabel}: ${dict[locale]["app.mission.notProvided"]}`;
+  if (input.cash === 0) return `${reward} · ${cashLabel}: ${dict[locale]["app.mission.noCashReward"]}`;
+  return reward;
 }

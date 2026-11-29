@@ -7,7 +7,7 @@ const journeys: Journey[] = [
   { match: /^\/mission/, label: ["下一個好作品", "Your next creation"], hint: ["選一個適合自己的任務，先看清要求再出發。", "Find your fit. Check the brief before you begin."], icon: Compass },
   { match: /^\/my/, label: ["創作進行中", "Work in progress"], hint: ["草稿、審核、發佈證明，每一步都在這裡。", "Your drafts, reviews and publication proof, together."], icon: Sparkles },
   { match: /^\/redemption/, label: ["把努力換成喜歡", "A little reward for your work"], hint: ["每份獎賞都有明確積分；確認後才兌換。", "Clear points, clear rewards. Redeem only after confirming."], icon: Gift, tone: "peach" },
-  { match: /^\/wallet/, label: ["你的努力，有跡可循", "Every reward has a story"], hint: ["已入帳、處理中和現金收入，分開看清楚。", "Keep credited points, pending rewards and cash earnings distinct."], icon: Trophy, tone: "mint" },
+  { match: /^\/wallet/, label: ["你的努力，有跡可循", "Every reward has a story"], hint: ["積分與處理中的獎賞分開看。處理中的獎賞不是付款，亦不可提取。", "Keep points and pending rewards separate. A pending reward is not payment and cannot be withdrawn."], icon: Trophy, tone: "mint" },
   { match: /^\/campaigns/, label: ["一起完成新挑戰", "Find your next challenge"], hint: ["按自己的節奏參與，先看看活動規則。", "Join at your own pace. Start with the campaign rules."], icon: Trophy, tone: "peach" },
   { match: /^\/guide/, label: ["每天學會一點點", "Make room to grow"], hint: ["選一堂適合你的課，把靈感帶回下一個作品。", "Pick a lesson. Bring one new idea to your next creation."], icon: BookOpen, tone: "mint" },
   { match: /^\/(profile|passport|privacy|connections)/, label: ["這是你的創作名片", "Your creator identity"], hint: ["由你決定分享甚麼；未驗證資料會清楚標示。", "You choose what to share. Unverified information stays labelled."], icon: UserRound },

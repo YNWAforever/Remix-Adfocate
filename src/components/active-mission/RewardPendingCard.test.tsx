@@ -48,11 +48,12 @@ describe("RewardPendingCard", () => {
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByText("12,500")).toBeVisible();
     expect(screen.getByText("HK$1,234.50")).toBeVisible();
+    expect(screen.getByText("Pending reward is not payment and is not available to withdraw.")).toBeVisible();
     expect(screen.getByText("300")).toBeVisible();
     expect(screen.getByText("Usual review window: 7 days")).toBeVisible();
     expect(screen.getByText(/Aug 7, 2026/)).toBeVisible();
     expect(document.querySelector("time")).toHaveAttribute("datetime", "2026-08-07T10:00:00.000Z");
-    expect(document.body).not.toHaveTextContent(/paid|available|credited|issued/i);
+    expect(document.body).not.toHaveTextContent(/\bpaid\b|credited|issued/i);
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
   });
 

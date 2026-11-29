@@ -10,7 +10,8 @@ describe("D09 mission decision facts", () => {
   beforeEach(() => localStorage.setItem("lang", "en"));
   it("distinguishes a known zero cash reward from missing cash", () => {
     const { rerender } = render(<I18nProvider><MissionCard title="Zero" points={50} cashReward={0} /></I18nProvider>);
-    expect(screen.getByText("HK$0.00")).toBeInTheDocument();
+    expect(screen.getByText("No cash reward")).toBeInTheDocument();
+    expect(screen.queryByText("HK$0.00")).not.toBeInTheDocument();
     rerender(<I18nProvider><MissionCard title="Unknown" points={50} cashReward={null} /></I18nProvider>);
     const row = screen.getByText("Cash reward").parentElement!;
     expect(within(row).getByText("Not provided")).toBeInTheDocument();

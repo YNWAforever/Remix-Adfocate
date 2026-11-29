@@ -51,15 +51,18 @@ function Wallet() {
           {/* Never show HK$0.00 for an unknown balance: it reads as "your money is gone". */}
           {earnings.isLoading && <SkeletonCard className="h-24" />}
           {earnings.data && (
-            <div className="pastel-card grid grid-cols-2 gap-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4">
-              <div>
-                <p className="text-xs text-[var(--color-soft-ink)]">{t("app.wallet.earningsAvailable")}</p>
-                <p className="font-display text-2xl font-bold">{formatCreatorCurrency(earnings.data.available, lang)}</p>
+            <div className="pastel-card space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-xs text-[var(--color-soft-ink)]">{t("app.wallet.earningsAvailable")}</p>
+                  <p className="font-display text-2xl font-bold">{formatCreatorCurrency(earnings.data.available, lang)}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--color-soft-ink)]">{t("app.wallet.earningsPending")}</p>
+                  <p className="font-display text-2xl font-bold text-[var(--color-soft-ink)]">{formatCreatorCurrency(earnings.data.pending, lang)}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-[var(--color-soft-ink)]">{t("app.wallet.earningsPending")}</p>
-                <p className="font-display text-2xl font-bold text-[var(--color-soft-ink)]">{formatCreatorCurrency(earnings.data.pending, lang)}</p>
-              </div>
+              <p className="text-sm text-[var(--color-soft-ink)]">{t("app.home.work.rewardNeutrality")}</p>
             </div>
           )}
           {earnings.isError && <p role="alert" className="text-sm text-[var(--color-magenta)]">{t("app.wallet.earningsError")}</p>}

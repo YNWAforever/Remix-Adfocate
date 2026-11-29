@@ -127,7 +127,7 @@ function Wizard() {
   const completedReward = reward ?? (status.data?.onboarding_completed ? { referral_code: me.data?.referral_code ?? "—" } : null);
   const remainingImprovements = activation.milestones
     .filter(({ countsTowardReadiness, state }) => countsTowardReadiness && state !== "complete")
-    .map(({ labelKey }) => t(labelKey));
+    .map((milestone) => t(milestone.action?.labelKey ?? milestone.labelKey));
   const readinessTo = activation.milestones.find(
     ({ action, countsTowardReadiness, state }) =>
       countsTowardReadiness && state !== "complete" && action?.to !== "/onboarding",
