@@ -26,11 +26,6 @@ export interface ProviderObservation {
   readonly notCovered: readonly string[]; readonly contentDigest: string;
 }
 const SHA = /^[a-f0-9]{64}$/;
-const APPROVED_IMAGE_REF = /^(?:docker\.io\/)?(?:public\.ecr\.aws\/supabase|supabase|postgrest|kong)\/[a-z0-9_.-]+(?::[A-Za-z0-9_.-]+)?(?:@sha256:[a-f0-9]{64})?$/;
-function approvedImageRef(value: string): boolean {
-  const name = value.slice(value.lastIndexOf("/") + 1);
-  return APPROVED_IMAGE_REF.test(value) && /[:@]/.test(name);
-}
 function exactKeys(value: object, names: readonly string[]) { check(Object.keys(value).sort().join() === [...names].sort().join(), "provider-observation-closed-shape"); }
 export function validateProviderObservation(input: unknown): ProviderObservation {
   check(input && typeof input === "object" && !Array.isArray(input), "provider-observation-shape");
@@ -60,7 +55,8 @@ export function validateProviderObservation(input: unknown): ProviderObservation
     check(/^adfp-[a-f0-9]{32}$/.test(stack.projectId) && SHA.test(stack.sourceProfileHash) && SHA.test(stack.configurationHash) && SHA.test(stack.targetIdentityHash)
       && stack.network === "owned-bridge-loopback-published" && /^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(stack.apiOrigin)
       && (stack.applicationOrigin === null || /^http:\/\/127\.0\.0\.1:\d{4,5}$/.test(stack.applicationOrigin)), "provider-observation-target");
-    check(Array.isArray(stack.containers) && stack.containers.length >= 5 && stack.containers.every(row => /^[a-f0-9]{64}$/.test(row.id) && /^sha256:[a-f0-9]{64}$/.test(row.image) && approvedImageRef(row.imageRef)), "provider-observation-images");
+    check(Array.isArray(stack.containers) && stack.containers.length >= 5 && stack.containers.every(row => /^[a-f0-9]{64}$/.test(row.id) && /^sha256:[a-f0-9]{64}$/.test(row.image)
+      && /^(?:public\.ecr\.aws\/supabase|supabase|postgrest|kong)\/[a-z0-9_.-]+:[a-zA-Z0-9_.-]+$/.test(row.imageRef)), "provider-observation-images");
   }
   const { contentDigest, ...payload } = report; check(SHA.test(contentDigest) && digestDeltaProofPayload(payload) === contentDigest, "provider-observation-digest"); return report;
 }
