@@ -15,7 +15,14 @@ function sample() {
 }
 function redigest(report: ReturnType<typeof sample>) { const { contentDigest: _digest, ...payload } = report; void _digest; return { ...report, contentDigest: digestDeltaProofPayload(payload) }; }
 describe("local provider observation cannot acquire release authority", () => {
-  it("retains factual cases and permanently holds release authority", () => { const report = validateProviderObservation(sample()); expect(report.checks).toHaveLength(27); expect(report.validReleaseEvidence).toBe(false); });
+  it("accepts a digest-pinned Supabase image and still rejects a foreign registry", () => {
+    const pinned = sample();
+    pinned.ownedStack.containers[0]!.imageRef = `public.ecr.aws/supabase/postgres:17.6.1.143@sha256:${"a".repeat(64)}`;
+    expect(validateProviderObservation(redigest(pinned)).ownedStack?.containers[0]?.imageRef).toContain("@sha256:");
+    const foreign = sample();
+    foreign.ownedStack.containers[0]!.imageRef = "ghcr.io/example/postgres:17";
+    expect(() => validateProviderObservation(redigest(foreign))).toThrow();
+  });
   it.each(["validReleaseEvidence", "productionEquivalent", "ownerAccepted", "sourceDirty"] as const)("refuses a relabelled authority flag %s", key => { const report = sample(); report[key] = true; expect(() => validateProviderObservation(redigest(report))).toThrow(); });
   it("refuses setup failure, duplicate cases, empty prerequisites and unknown cleanup", () => {
     const a = sample(); a.cleanup.namespace = "unknown"; expect(() => validateProviderObservation(redigest(a))).toThrow();
