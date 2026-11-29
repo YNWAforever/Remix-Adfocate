@@ -3,9 +3,9 @@ import { applyBalancePayload, shouldSubscribeRealtimeBalance } from "./useRealti
 
 describe("shouldSubscribeRealtimeBalance", () => {
   it("stays on for a normal client and off for the local fixture", () => {
-    expect(shouldSubscribeRealtimeBalance({})).toBe(true);
-    expect(shouldSubscribeRealtimeBalance({ VITE_STUDIO_FIXTURE: "false" })).toBe(true);
-    expect(shouldSubscribeRealtimeBalance({ VITE_STUDIO_FIXTURE: "true" })).toBe(false);
+    expect(shouldSubscribeRealtimeBalance("")).toBe(true);
+    expect(shouldSubscribeRealtimeBalance("false")).toBe(true);
+    expect(shouldSubscribeRealtimeBalance("true")).toBe(false);
   });
 });
 

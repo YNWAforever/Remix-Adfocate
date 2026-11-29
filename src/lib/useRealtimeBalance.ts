@@ -8,8 +8,9 @@ export function applyBalancePayload(payload: { new: { balance: number; available
 }
 
 /** The local fixture points Supabase at a dummy URL. Subscribing there only raises a socket error. */
-export function shouldSubscribeRealtimeBalance(env: { VITE_STUDIO_FIXTURE?: string } = import.meta.env): boolean {
-  return env.VITE_STUDIO_FIXTURE !== "true";
+export function shouldSubscribeRealtimeBalance(fixtureFlag?: string): boolean {
+  const flag = fixtureFlag ?? (import.meta.env as { VITE_STUDIO_FIXTURE?: string }).VITE_STUDIO_FIXTURE;
+  return flag !== "true";
 }
 
 export function useRealtimeBalance(creatorId: string | undefined) {
