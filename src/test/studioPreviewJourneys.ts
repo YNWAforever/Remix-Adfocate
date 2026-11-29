@@ -44,6 +44,18 @@ export function journeyFixture(path:string,method:string,body:Record<string,unkn
   if(path==="/me/profile"){Object.assign(previewMe,body);return ok(previewMe);}
   if(path==="/me/level-seen")return ok(previewMe);
   if(path==="/me/passport")return ok({level:"L1",xp:800,scores,badges:[],socialTrust:{accounts:[],badges:[]}});
+  if(path==="/me/profile-media/avatar-upload" && method==="POST"){
+    const allowed=["image/jpeg","image/png","image/webp"];
+    const contentType=allowed.includes(String(body.contentType))?body.contentType:"image/png";
+    return ok({bucket:"creator-avatars",path:`local-fixture/${crypto.randomUUID()}`,publicUrl:"/favicon.png",contentType,maxSizeBytes:5_000_000});
+  }
+  if(path==="/me/profile-media/avatar-select" && method==="POST"){
+    previewMedia.avatarUrl="/favicon.png";
+    previewMe.avatar_url="/favicon.png";
+    return ok({avatarUrl:"/favicon.png"});
+  }
+  if(path==="/me/export")return ok({example:true,note:"LOCAL-EXAMPLE-ONLY",profile:{display_name:previewMe.display_name,referral_code:previewMe.referral_code??null}});
+  if(path==="/me/delete" && method==="POST")return body.confirm==="DELETE"?ok({deleted:true,example:true}):ok({code:"CONFIRMATION_REQUIRED"},400);
   if(path==="/me/profile-media")return ok(previewMedia);
   if(path==="/me/profile-media/portfolio" && method==="POST"){
     const link={id:crypto.randomUUID(),creatorId:id(11),workspaceId:id(1),url:String(body.url),title:String(body.title),platformType:(body.platform_type as "website")||"website",caption:typeof body.caption==="string"?body.caption:null,sortOrder:Number(body.sort_order??0),publicHighlight:Boolean(body.public_highlight),createdAt:now,updatedAt:now};

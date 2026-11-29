@@ -291,6 +291,7 @@ export async function installStudioPreview() {
   supabase.auth.signInWithPassword=async()=>{role="creator";callbacks.forEach(cb=>cb("SIGNED_IN",session()));return {data:{session:session()!,user:session()!.user},error:null};};
   let refreshPilotCards: (()=>void)|undefined;
   supabase.auth.signOut=async()=>{pilotFixtureSession.rotate();role="visitor";sessionStorage.setItem("kocmax-local-preview-role",role);refreshPilotCards?.();callbacks.forEach(cb=>cb("SIGNED_OUT",null));return {error:null};};
+  (supabase as unknown as {storage:{from:(bucket:string)=>{upload:(...args:unknown[])=>Promise<{error:null}>}}}).storage={from:()=>({upload:async()=>({error:null})})};
   return (navigate:(path:string)=>Promise<unknown>,invalidate:()=>Promise<unknown>)=>{
     const pilotHost=document.createElement("div");pilotHost.id="controlled-pilot-fixture-cards";document.body.prepend(pilotHost);const showPilotCards=createPilotRoleCards(pilotHost);refreshPilotCards=()=>showPilotCards(role);showPilotCards(role);
     const bar=document.createElement("div");bar.id="studio-preview-controls";bar.setAttribute("aria-label","本機示例控制");

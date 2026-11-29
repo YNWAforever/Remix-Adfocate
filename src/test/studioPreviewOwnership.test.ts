@@ -261,6 +261,14 @@ describe("development fixture principal ownership", () => {
     const handle = await f.request("/social/accounts", { platform: "instagram", handle: "example_creator" });
     expect(handle.status).toBe(200);
     expect(await (await f.request("/social/accounts")).json()).toMatchObject({ accounts: [{ handle: "example_creator", owner_verified: false, sync_status: "pending" }] });
+    const upload = await f.request("/me/profile-media/avatar-upload", { fileName: "a.png", contentType: "image/png", sizeBytes: 12 });
+    expect(upload.status).toBe(200);
+    expect((await f.request("/me/profile-media/avatar-select", { storagePath: "local-fixture/a.png" })).status).toBe(200);
+    expect((await (await f.request("/me/profile-media")).json()).avatarUrl).toBe("/favicon.png");
+    const exported = await (await f.request("/me/export")).json();
+    expect(exported).toMatchObject({ example: true, note: "LOCAL-EXAMPLE-ONLY" });
+    expect((await f.request("/me/delete", { confirm: "NO" })).status).toBe(400);
+    expect((await f.request("/me/delete", { confirm: "DELETE" })).status).toBe(200);
   });
 
   it("answers the local assistant stream with the sample reply", async () => {
