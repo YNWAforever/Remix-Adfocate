@@ -136,6 +136,10 @@ describe("Onboarding wizard", () => {
     fireEvent.click(screen.getByText("領取 100 積分"));
     await waitFor(() => expect(hoisted.complete).toHaveBeenCalled());
     expect(await screen.findByText(/ABCD1234/)).toBeInTheDocument();
+    expect(screen.getByText("新增社交帳號")).toBeInTheDocument();
+    expect(screen.getByText("驗證擁有權")).toBeInTheDocument();
+    expect(screen.queryByText("已新增社交帳號")).not.toBeInTheDocument();
+    expect(screen.queryByText("社交帳號擁有權已驗證")).not.toBeInTheDocument();
   });
 
   it("waits for async status and resumes at the persisted server step", async () => {

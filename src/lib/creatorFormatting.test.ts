@@ -12,6 +12,11 @@ describe("creator formatting", () => {
     expect(formatCreatorCurrency(1234.5, "zh")).toBe("HK$1,234.50");
   });
 
+  it("does not format a zero cash reward as currency", () => {
+    expect(formatMissionReward({ points: 400, cash: 0 }, "zh")).toBe("400 積分");
+    expect(formatMissionReward({ points: 400, cash: null }, "zh")).toBe("400 積分");
+  });
+
   it("formats points-plus-cash mission rewards in both creator locales", () => {
     expect(formatMissionReward({ points: 1200, cash: 345.5 }, "en")).toBe(
       "1,200 points + HK$345.50",

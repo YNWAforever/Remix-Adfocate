@@ -71,7 +71,7 @@ export function ActivationProgressCard({
           >
             <div className="flex items-start justify-between gap-3">
               <p className="font-heading text-sm font-semibold">
-                {t(milestone.labelKey)}
+                {t(milestone.state === "complete" ? milestone.labelKey : milestone.action?.labelKey ?? milestone.labelKey)}
               </p>
               <span className="shrink-0 rounded-full border border-[var(--color-ink)] px-2 py-0.5 font-mono text-[10px] uppercase">
                 {t(STATE_KEY[milestone.state])}

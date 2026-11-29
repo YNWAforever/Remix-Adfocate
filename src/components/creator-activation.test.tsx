@@ -207,6 +207,7 @@ describe("EarningsSummaryCard", () => {
     expect(screen.getByText("Pending review or release")).toBeInTheDocument();
     expect(screen.getByText("HK$1,234.50")).toBeInTheDocument();
     expect(screen.getByText("HK$250.00")).toBeInTheDocument();
+    expect(screen.getByText("Pending reward is not payment and is not available to withdraw.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View wallet details" })).toHaveAttribute(
       "href",
       "/wallet",

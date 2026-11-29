@@ -250,6 +250,28 @@ describe("development fixture principal ownership", () => {
     expect((await (await f.request("/me/integrations")).json()).connections).toEqual([]);
   });
 
+  it("answers the local assistant stream with the sample reply", async () => {
+    const f = await install();
+    const created = await f.create("試飲討論");
+    const response = await f.request("/assistant/chat/stream", { conversation_id: created.conversation_id, client_request_id: crypto.randomUUID(), message: "下一步拍甚麼？" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/event-stream");
+    const body = await response.text();
+    expect(body).toContain("event: done");
+    expect(body).toContain("【本機示例回覆】");
+    expect(body).not.toContain("LOCAL_FIXTURE_NOT_IMPLEMENTED");
+  });
+
+  it("resets a preloaded new_creator the same way the role control does", async () => {
+    const f = await install("new_creator");
+    const status = await (await f.request("/onboarding/status")).json();
+    expect(status).toMatchObject({ onboarding_completed: false, onboarding_step: 0 });
+    const completed = await (await f.request("/onboarding/complete", {})).json();
+    expect(completed.referral_code).toBe("EXAMPLE");
+    expect(completed.referral_code).not.toBe("—");
+    expect((await (await f.request("/me")).json()).referral_code).toBe("EXAMPLE");
+  });
+
   it("preserves visitor, onboarding, editor and explicit generic failure scenarios", async () => {
     const f = await install("visitor");
     expect((await f.request("/public/missions")).status).toBe(200);

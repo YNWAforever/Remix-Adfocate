@@ -104,7 +104,7 @@ export function MissionCard({
     : null;
 
   const facts: Array<CardFact | null> = [
-    { label: t("app.mission.cardCashReward"), value: cashReward == null ? t("app.mission.notProvided") : formatCreatorCurrency(cashReward, lang) },
+    { label: t("app.mission.cardCashReward"), value: cashReward == null ? t("app.mission.notProvided") : cashReward === 0 ? t("app.mission.noCashReward") : formatCreatorCurrency(cashReward, lang) },
     { label: t("app.mission.cardBrand"), value: brand || t("app.mission.notProvided") },
     translatedMissionType ? { label: t("app.mission.cardMissionType"), value: translatedMissionType } : null,
     translatedAccessType ? { label: t("app.mission.cardAccessType"), value: translatedAccessType } : null,

@@ -38,6 +38,7 @@ describe("Wallet earnings", () => {
     expect(screen.getByText("收益錢包")).toBeInTheDocument();
     expect(screen.getByText("HK$50.00")).toBeInTheDocument();
     expect(screen.getByText("HK$30.00")).toBeInTheDocument();
+    expect(screen.getByText("待處理獎勵不等於付款，亦不屬於可提現金額。")).toBeInTheDocument();
   });
 
   it("never shows HK$0.00 while earnings are loading or failed", () => {

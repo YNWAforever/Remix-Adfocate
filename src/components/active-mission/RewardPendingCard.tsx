@@ -202,6 +202,7 @@ export function RewardPendingCard({
           ? "app.activeMission.rewardPending.cancelledBody"
           : "app.activeMission.rewardPending.body")}
       </p>
+      {!reassessment ? <p className="text-sm text-[var(--color-soft-ink)]">{t("app.home.work.rewardNeutrality")}</p> : null}
 
       {!reassessment ? (
         <>

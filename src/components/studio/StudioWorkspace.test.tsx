@@ -111,6 +111,16 @@ it("offers to continue the same topic after a saved partial answer",async()=>{
   expect(h.chat.mock.calls[1][0]).toMatchObject({message:"幫我查 skincare"});
   expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
 });
+it("names the assistant error code instead of blaming a slow skill lookup",async()=>{
+  h.chat.mockRejectedValueOnce(new ApiError(503,"LOCAL_FIXTURE_NOT_IMPLEMENTED","missing"));
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我看這個任務"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  const status=await screen.findByText(/暫時未能回覆（LOCAL_FIXTURE_NOT_IMPLEMENTED）/);
+  expect(status).toBeVisible();
+  expect(document.body).not.toHaveTextContent("資料技能查詢較慢");
+  expect(screen.getByRole("textbox",{name:"繼續討論"})).toHaveValue("幫我看這個任務");
+});
 it("retries a terminal unknown turn with a fresh request id",async()=>{
   h.chat.mockRejectedValueOnce(new ApiError(503,"provider_outcome_unknown","unknown"));
   h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
