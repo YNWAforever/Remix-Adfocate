@@ -1,3 +1,4 @@
+import { BadgeCheck } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
@@ -74,7 +75,7 @@ export function StudioRecentThreads({ badgeCount = 0 }: { badgeCount?: number } 
       <Link to="/studio" className="s-btn">{tx("所有討論與成果", "All chats & briefs")}</Link>
       {badgeCount > 0 ? (
         <div className="s-achievement">
-          🏅 {tx(`${badgeCount} 個已核實徽章`, `${badgeCount} verified ${badgeCount === 1 ? "badge" : "badges"}`)}
+          <BadgeCheck size={18} aria-hidden/> {tx(`${badgeCount} 個已核實徽章`, `${badgeCount} verified ${badgeCount === 1 ? "badge" : "badges"}`)}
         </div>
       ) : null}
     </section>

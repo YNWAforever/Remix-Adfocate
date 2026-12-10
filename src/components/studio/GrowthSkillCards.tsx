@@ -1,4 +1,4 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Compass, Image as ImageIcon, PenLine, TrendingUp, type LucideIcon } from "lucide-react";
 import {
   GROWTH_SKILLS,
   type GrowthSkillCard,
@@ -12,11 +12,11 @@ type GrowthSkillCardsProps = {
   disabled?: boolean;
 };
 
-const CARD_ICONS: Record<GrowthSkillId, string> = {
-  image_diagnosis: "🖼️",
-  post_review: "📈",
-  next_caption: "✍️",
-  next_growth_step: "🧭",
+const CARD_ICONS: Record<GrowthSkillId, LucideIcon> = {
+  image_diagnosis: ImageIcon,
+  post_review: TrendingUp,
+  next_caption: PenLine,
+  next_growth_step: Compass,
 };
 
 const SOURCE_SKILL_LABELS: Record<string, string> = {
@@ -88,7 +88,7 @@ export function GrowthSkillCards({
       </div>
       <div className="s-growth-card-grid">
         {GROWTH_SKILLS.map((card, index) => {
-          const icon = CARD_ICONS[card.id];
+          const Icon = CARD_ICONS[card.id];
           const selected = selectedSkillId === card.id;
           return (
             <article
@@ -108,7 +108,7 @@ export function GrowthSkillCards({
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <span className="s-growth-card-icon" aria-hidden>
-                  {icon}
+                  <Icon size={22} aria-hidden />
                 </span>
                 <span className="s-growth-card-copy">
                   <strong>{tx(card.titleZh, card.titleEn)}</strong>

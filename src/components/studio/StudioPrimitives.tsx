@@ -1,3 +1,4 @@
+import { BadgeCheck, Check } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -22,7 +23,7 @@ export function StudioLoginRequired({ context = "studio" }: { context?: "studio"
 export function StudioProgress({ state, reward }: { state: string; reward?: string | null }) {
   const tx = useStudioText(), progress = taskProgress(state, reward ?? null);
   return <section className="s-card s-stack" aria-label={tx("任務進度", "Mission progress")}><div className="s-between"><h3>{tx("每一步，都算數", "Every step counts")}</h3><span className="s-tag">{tx("原任務記錄", "Mission record")}</span></div>
-    <ol className="s-progress">{[tx("整理與提交", "Draft & submit"), tx("審核作品", "Review"), tx("獲准發佈", "Publish approval"), tx("提交證明", "Proof"), tx("核實成果", "Verified"), tx("等待結算", "Pending reward"), tx("獎勵入帳", "Credited")].map((label, i) => <li key={label} className={i <= progress.step ? "done" : ""}><span aria-hidden>{i < progress.step ? "✓" : i + 1}</span>{label}</li>)}</ol>
-    {progress.earned ? <div role="status" className="s-achievement">🏅 <strong>{tx("成果獲核實！", "Your work is verified!")}</strong><p>{tx("獎勵已記入原有帳本。你完成了這一站。", "Your reward is recorded in the original ledger.")}</p></div> : <small>{tx("通過發佈不等於完成或入帳。獎勵以核實及結算記錄為準。", "Publish approval is not completion or credit. Rewards follow verified settlement.")}</small>}
+    <ol className="s-progress">{[tx("整理與提交", "Draft & submit"), tx("審核作品", "Review"), tx("獲准發佈", "Publish approval"), tx("提交證明", "Proof"), tx("核實成果", "Verified"), tx("等待結算", "Pending reward"), tx("獎勵入帳", "Credited")].map((label, i) => <li key={label} className={i <= progress.step ? "done" : ""}><span aria-hidden>{i < progress.step ? <Check size={13}/> : i + 1}</span>{label}</li>)}</ol>
+    {progress.earned ? <div role="status" className="s-achievement"><BadgeCheck size={18} aria-hidden/> <strong>{tx("成果獲核實！", "Your work is verified!")}</strong><p>{tx("獎勵已記入原有帳本。你完成了這一站。", "Your reward is recorded in the original ledger.")}</p></div> : <small>{tx("通過發佈不等於完成或入帳。獎勵以核實及結算記錄為準。", "Publish approval is not completion or credit. Rewards follow verified settlement.")}</small>}
   </section>;
 }

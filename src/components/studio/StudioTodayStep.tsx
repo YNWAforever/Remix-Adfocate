@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { Coins, Sparkles } from "lucide-react";
 import { useMissions } from "@/lib/queries/kocmax";
 import { useMemo } from "react";
 import { StudioSkeleton } from "./StudioSkeleton";
@@ -42,7 +42,7 @@ export function StudioTodayStep() {
           >
             <h3>{mission.title}</h3>
             <span className="s-row">
-              <span className="s-tag mint">✦ {mission.points_reward} {tx("分", "pts")}</span>
+              <span className="s-tag mint"><Coins size={13} aria-hidden/> {mission.points_reward} {tx("分", "pts")}</span>
               {mission.required_level ? (
                 <span className="s-tag ghost">{mission.required_level}</span>
               ) : null}

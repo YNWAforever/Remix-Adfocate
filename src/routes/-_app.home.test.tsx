@@ -171,7 +171,7 @@ describe("Home", () => {
   it("shows a level chip with the effective level label (not raw ID)", () => {
     renderHome();
     // effective_level = "L1" → emoji 🌱, label = "KOC 新手" (zh locale)
-    expect(screen.getByText("🌱 KOC 新手")).toBeInTheDocument();
+    expect(screen.getByText("KOC 新手")).toBeInTheDocument();
   });
 
   it("links the level chip to the creator passport", () => {

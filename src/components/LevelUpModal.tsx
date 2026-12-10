@@ -24,7 +24,7 @@ export function LevelUpModal() {
     <div role="dialog" aria-label={t("app.level.levelUp")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div className="w-full max-w-sm space-y-4 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-6 text-center shadow-[6px_6px_0_0_var(--color-ink)]">
         <p className="font-display text-2xl font-bold">🎉 {t("app.level.levelUp")}</p>
-        <p className="text-5xl" aria-hidden>{def.emoji}</p>
+        <def.icon aria-hidden className="mx-auto h-12 w-12 text-[var(--color-magenta)]" />
         <p className="font-heading text-xl font-bold">{t(def.labelKey)}</p>
         {def.unlockKey && <p className="text-sm text-[var(--color-soft-ink)]">{t("app.level.unlock", { unlock: t(def.unlockKey) })}</p>}
         <button

@@ -1,3 +1,4 @@
+import { Library, Paperclip } from "lucide-react";
 import type { StudioBrief, StudioSource } from "@/lib/studio/types";
 import { inspectSavedBrief } from "@/lib/studio/savedOutputs";
 import { useStudioText } from "./StudioPrimitives";
@@ -9,7 +10,7 @@ export function SavedOutputCards({ threadId, briefs, sources, disabledReason, on
   const tx = useStudioText();
   const latest = Math.max(...briefs.map(b => b.version));
   return <section className="s-card s-stack s-saved-outputs" aria-label={tx("已保存成果", "Saved outputs")}>
-    <h3>📚 {tx("已保存成果", "Saved outputs")}</h3>
+    <h3 className="s-icon-title"><Library size={18} aria-hidden/>{tx("已保存成果", "Saved outputs")}</h3>
     <small>{notice ?? tx("這裡顯示最近 20 個版本及 100 則訊息；完整記錄可從個人頁匯出。", "Showing the latest 20 versions and 100 messages. Export your full record from your profile.")}</small>
     {disabledReason && <p className="s-note">{disabledReason}</p>}
     {!briefs.length && <p className="s-muted">{tx("保存後會在這裡找到成果。", "Saved briefs will appear here.")}</p>}
@@ -27,7 +28,7 @@ export function SavedOutputCards({ threadId, briefs, sources, disabledReason, on
         <details><summary>{tx(`預覽 Brief v${brief.version}`, `Preview Brief v${brief.version}`)}</summary>
           {inspected.sections.map((section,index) => <div className="s-stack" key={`${section.id}:${index}`}>
             <p className="s-saved-text">{section.text ?? unavailable}</p>
-            {section.text !== null && section.sourceIds.map(id => <span key={id} className="s-tag ghost">📎 {sources.find(s=>s.id===id)?.title} · {sources.find(s=>s.id===id)?.shareable ? tx("已聲明有分享權", "Sharing rights declared") : tx("只限私人整理", "Private use only")}</span>)}
+            {section.text !== null && section.sourceIds.map(id => <span key={id} className="s-tag ghost"><Paperclip size={13} aria-hidden/> {sources.find(s=>s.id===id)?.title} · {sources.find(s=>s.id===id)?.shareable ? tx("已聲明有分享權", "Sharing rights declared") : tx("只限私人整理", "Private use only")}</span>)}
           </div>)}
         </details>
         {!inspected.copyable && <small>{tx("來源或版本不可用，暫不能複製。", "Source or version unavailable; copying is disabled.")}</small>}

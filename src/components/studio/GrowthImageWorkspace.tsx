@@ -5,14 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  ImagePlus,
-  Info,
-  LockKeyhole,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronRight, ImagePlus, Info, LockKeyhole, Puzzle, UserRound } from "lucide-react";
 import type { GrowthEvidenceReport } from "../../../server/lib/creatorGrowth/report";
 import type {
   GrowthSkillId,
@@ -468,7 +461,7 @@ function GrowthWorkspaceBoundary({
 
             {activeReport === null ? (
               <div className="s-growth-empty">
-                <span aria-hidden>🧩</span>
+                <Puzzle size={28} aria-hidden />
                 <strong>{tx("尚未載入證據", "No evidence loaded yet")}</strong>
                 <p>{tx(
                   "選擇圖片後先寫手動描述，或載入可用的證據。",
@@ -566,7 +559,7 @@ function GrowthWorkspaceBoundary({
 
                 {hasManualSource && <article className="s-evidence-source self-upload">
                   <div className="s-evidence-source-head">
-                    <span className="s-source-icon" aria-hidden>♙</span>
+                    <span className="s-source-icon" aria-hidden><UserRound size={18}/></span>
                     <div>
                       <h3>
                         {sampleUi?.manualHeading ?? tx("你的圖片／手動描述", "Your image / manual description")}

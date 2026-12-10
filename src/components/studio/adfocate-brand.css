@@ -167,3 +167,11 @@
 .studio progress::-moz-progress-bar { background: var(--a-lime); border-radius: 8px; }
 .studio .a-motif { width: 96px; height: 96px; }
 .studio .a-motif.small { width: 56px; height: 56px; }
+
+/* Lucide icons replace emoji (Brand Guideline v1.5). Keep them aligned with text. */
+.studio .s-tag svg, .studio .s-achievement svg, .studio small svg, .studio .s-note svg, .studio .s-step-number svg { display: inline-block; vertical-align: -2px; flex-shrink: 0; }
+.studio .s-inline-icon { display: inline-block; vertical-align: -3px; color: var(--a-magenta); }
+.studio .s-icon-title { display: flex; align-items: center; gap: 8px; }
+.studio .s-icon-title svg { color: var(--a-magenta); }
+.studio .s-task-icon { display: inline-grid; place-items: center; color: var(--a-magenta); background: var(--a-pink); }
+.studio .s-growth-empty > svg { color: var(--a-muted); }

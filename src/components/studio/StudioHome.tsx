@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Send } from "lucide-react";
+import { LockKeyhole, Send } from "lucide-react";
 import { useBalance, useMe, useMissions } from "@/lib/queries/kocmax";
 import { ApiError } from "@/lib/api";
 import { STUDIO_THREADS } from "@/lib/features";
@@ -165,7 +165,7 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
         <label><small>{tx("主題", "Topic")}</small><select value={topic} onChange={event => setTopic(event.target.value as StudioTopic)}><option value="creation">{tx("內容創作", "Creation")}</option><option value="missions">{tx("接任務", "Missions")}</option><option value="performance">{tx("成效檢討", "Performance")}</option><option value="rewards">{tx("積分與獎賞", "Rewards")}</option></select></label>
       </div>
       <div className="s-ask-footer">
-        <small>🔒 {tx("討論預設私人", "Private by default")}</small>
+        <small><LockKeyhole size={13} aria-hidden/> {tx("討論預設私人", "Private by default")}</small>
         {prompt.length > 3600 && <small aria-live="polite">{prompt.length}/4000</small>}
         <button className="s-btn s-primary" disabled={!prompt.trim() || command.isPending}><Send size={16}/>{command.isPending ? tx("準備中…", "Starting…") : tx("開始討論", "Start chatting")}</button>
       </div>
@@ -191,7 +191,7 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
           disabled={command.isPending}
           onClick={() => applyTemplate(card)}
         >
-          <div className="s-task-icon" aria-hidden>{card.icon}</div>
+          <div className="s-task-icon" aria-hidden><card.icon size={20}/></div>
           <h3>{tx(...card.title)}</h3>
           <p>{tx(...card.prompt)}</p>
           <div className="s-row">

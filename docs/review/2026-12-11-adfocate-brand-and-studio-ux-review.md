@@ -57,7 +57,7 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 | 8 | Fixed | Sidebar grouped into 創作, 任務, 獎賞, 學習與動態, 帳戶; Explore has its own icon. |
 | 9 | Fixed | All English eyebrows translated. |
 | 10 | Fixed | Cantonese strings in the creator app and live public pages rewritten in written Chinese. |
-| 11 | Mostly | Mascot replaced by the brand ring-and-disc motif; peach surfaces and progress bars use brand colours. Emoji icons remain. |
+| 11 | Fixed | Mascot replaced by the brand ring-and-disc motif; peach surfaces and progress bars use brand colours; studio, level and template emoji replaced by lucide icons. |
 | 12 | Fixed | L0 is now "新加入創作者 / Newcomer" with ✨ instead of 🛒. |
 | 13 | Revised | `/my/$submissionId` only serves active-workspace missions (already linked). Legacy missions now open at `#my-submission` on the mission page; heading "你的提交". |
 | 14 | Fixed | "回到剛才的頁面" (it returns to the requested page, so "前往工作室" would be wrong). |
@@ -66,7 +66,7 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 
 ## Not done / still open
 
-- Emoji icons in mission cards and steps (item 11).
+- Academy, playbook and guide emoji come from staff-edited content (admin "Emoji" field) and still render as emoji.
 - Old pre-shell pages (`_site.index` Home, Brands/Creators legacy bodies) keep their Cantonese copy; they only render with `VITE_STUDIO_SHELL=false`.
 
 - Copy marked 待確認 in the guideline (positioning line "Creator marketing that works like a system") is not used.

@@ -16,7 +16,7 @@ export function LevelProgress({ xp, effectiveLevelId }: { xp: number; effectiveL
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <span className="text-2xl" aria-hidden>
-          {shownLevel.emoji}
+          <shownLevel.icon aria-hidden className="inline h-5 w-5" />
         </span>
         <span className="font-heading font-bold">{t(shownLevel.labelKey)}</span>
         <span className="ml-auto text-sm text-[var(--color-soft-ink)]">{xp} XP</span>

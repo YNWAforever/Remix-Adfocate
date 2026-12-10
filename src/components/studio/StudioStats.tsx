@@ -1,3 +1,4 @@
+import { Coins } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { LEVELS, levelIndex, progressToNext } from "@/lib/levels";
 import { useI18n } from "@/lib/i18n";
@@ -32,7 +33,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
         <small>{tx("等級", "Level")}</small>
         {profile && level ? (
           <strong>
-            <span aria-hidden>{level.emoji}</span> {t(level.labelKey)}
+            <level.icon size={17} aria-hidden className="s-inline-icon"/> {t(level.labelKey)}
           </strong>
         ) : me.isError ? (
           <strong>{tx("讀取失敗", "Unavailable")}</strong>
@@ -66,7 +67,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
       <Link to="/wallet" className="s-stat">
         <small>{tx("可用積分", "Available points")}</small>
         {points ? (
-          <strong aria-live="polite">✦ {points.balance.toLocaleString()}</strong>
+          <strong aria-live="polite"><Coins size={17} aria-hidden className="s-inline-icon"/> {points.balance.toLocaleString()}</strong>
         ) : balance.isError ? (
           <strong>{tx("讀取失敗", "Unavailable")}</strong>
         ) : (

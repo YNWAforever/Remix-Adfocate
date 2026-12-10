@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Gift as GiftIcon } from "lucide-react";
 import type { Gift } from "@/lib/queries/kocmax";
 import { useBalance, useGifts } from "@/lib/queries/kocmax";
 import { useI18n } from "@/lib/i18n";
@@ -33,7 +33,7 @@ export function StudioRewardCard() {
   return (
     <section className="s-card peach s-stack">
       <div className="s-row">
-        <span className="s-task-icon" aria-hidden>🎁</span>
+        <span className="s-task-icon" aria-hidden><GiftIcon size={20}/></span>
         <h3>{tx("下一份小獎賞", "Your next little reward")}</h3>
       </div>
 
