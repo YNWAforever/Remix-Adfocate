@@ -7,8 +7,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
-    Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: React.ReactNode }) => {
-      const href = to.replace("$missionSlug", params?.missionSlug ?? "").replace("$submissionId", params?.submissionId ?? "");
+    Link: ({ to, params, hash, children }: { to: string; params?: Record<string, string>; hash?: string; children: React.ReactNode }) => {
+      const href = to.replace("$missionSlug", params?.missionSlug ?? "").replace("$submissionId", params?.submissionId ?? "") + (hash ? `#${hash}` : "");
       return <a href={href}>{children}</a>;
     },
   };
@@ -59,6 +59,6 @@ describe("My Missions", () => {
     ];
     renderMy();
     expect(screen.getByRole("link", { name: /Active mission/ })).toHaveAttribute("href", "/my/active-sub");
-    expect(screen.getByRole("link", { name: /Legacy mission/ })).toHaveAttribute("href", "/mission/legacy");
+    expect(screen.getByRole("link", { name: /Legacy mission/ })).toHaveAttribute("href", "/mission/legacy#my-submission");
   });
 });

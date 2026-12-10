@@ -36,6 +36,18 @@ function MissionDetail() {
   const [showHooks, setShowHooks] = useState(false);
   const viewedMissions = useRef(new Set<string>());
   const activationTracked = useRef(false);
+  const submissionScrolled = useRef(false);
+  const hasOwnSubmission = Boolean(showSavedMissions && mine.data?.some((submission) => submission.missions.slug === missionSlug));
+  // /my links legacy missions here with #my-submission; the section renders only after both queries load.
+  useEffect(() => {
+    if (submissionScrolled.current || !hasOwnSubmission || !m.data || window.location.hash !== "#my-submission") return;
+    // Wait out the router's own scroll reset after navigation.
+    const timer = window.setTimeout(() => {
+      submissionScrolled.current = true;
+      document.getElementById("my-submission")?.scrollIntoView({ block: "start" });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [hasOwnSubmission, m.data]);
   const missionId = m.data?.id;
   const missionType = m.data?.mission_type;
 
@@ -112,7 +124,7 @@ function MissionDetail() {
           <MissionBrief mission={m.data} hideDeliverables={showCommitment} />
         </div>
 
-        <div className="mt-4 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
+        <div id="my-submission" className="mt-4 scroll-mt-20 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
           {mine.isError && <RequestFeedback error={mine.error} stale={showSavedMissions && Boolean(mine.data)} retry={() => void mine.refetch()} />}
           {!showSavedMissions || (mine.isError && !mine.data) ? null : mine.isLoading ? <p role="status">{t("common.loading")}</p> : !sub ? (
             <>
@@ -212,7 +224,7 @@ function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], dis
 
   return (
     <section className="pastel-card space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4">
-      <h3 className="font-heading font-bold">{t("app.mission.submitContent")}</h3>
+      <h3 className="font-heading font-bold">{t("app.mission.yourSubmission")}</h3>
       {validationError && <p role="alert">{validationError}</p>}
       {submitCode === "revision_limit_reached" ? (
         <p role="alert">{t("app.mission.errorRevisionLimit")}</p>
