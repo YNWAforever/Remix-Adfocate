@@ -26,7 +26,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { STUDIO_SHELL } from "@/lib/features";
-import { StudioPublicHome } from "@/components/studio/StudioPublic";
+import { AdfocateHome } from "@/components/studio/AdfocateHome";
 
 function InstagramIcon({ className }: { className?: string }) {
   return (
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/_site/")({
     const { data } = await supabase.auth.getSession();
     if (data.session) throw redirect({ to: "/home" });
   },
-  component: STUDIO_SHELL ? StudioPublicHome : Home,
+  component: STUDIO_SHELL ? AdfocateHome : Home,
 });
 
 const levelPillClass: Record<string, string> = {

@@ -128,7 +128,7 @@ function ResetPassword() {
     <main className="s-auth relative flex min-h-screen items-center justify-center px-6">
       <div className="dot-pattern absolute inset-0 opacity-30" aria-hidden="true" />
       <div className="pastel-card relative z-10 w-full max-w-sm space-y-5 p-8">
-        <span className="sticker">{STUDIO_SHELL ? "KOCmax" : "ADFOCATE"}</span>
+        <span className="sticker">{STUDIO_SHELL ? "KOCmax" : "Adfocate"}</span>
         <h1 className="font-display text-lg font-bold text-[var(--color-ink)]">
           {t("app.resetPassword.title")}
         </h1>

@@ -1,4 +1,5 @@
 import { Sprout } from "@/components/studio/StudioPrimitives";
+import { BrandLockup } from "@/components/BrandLockup";
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
@@ -55,9 +56,7 @@ function AuthShell({ children }: { children: React.ReactNode }) {
       />
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-4 flex items-center justify-between">
-          <span className="font-display text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            {STUDIO_SHELL ? "KOCmax" : "Adfocate"}<span className="text-[var(--color-magenta)]">.</span>
-          </span>
+          <BrandLockup product={STUDIO_SHELL} />
           <button
             type="button"
             onClick={() => setLang(lang === "en" ? "zh" : "en")}
