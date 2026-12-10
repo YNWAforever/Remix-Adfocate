@@ -20,7 +20,16 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Static first paint until React mounts and replaces #root's children. -->
+    <div id="root"><div class="boot" role="status" aria-label="Loading Adfocate"><img src="/brand/adfocate-logo-color.png" alt="" width="148" height="38" /><span class="boot-bar"></span></div></div>
+    <style>
+      .boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#F5F5F3}
+      .boot img{width:148px;height:auto}
+      .boot-bar{position:relative;width:120px;height:3px;border-radius:3px;background:#E6E6E4;overflow:hidden}
+      .boot-bar::after{content:"";position:absolute;inset:0;width:40%;background:#C4007A;border-radius:3px;animation:boot 1.1s ease-in-out infinite}
+      @keyframes boot{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+      @media (prefers-reduced-motion:reduce){.boot-bar::after{animation:none;width:100%;opacity:.5}}
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

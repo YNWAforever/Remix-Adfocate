@@ -69,7 +69,7 @@ export function McpSkills() {
     <section id="data-skills" className="s-card s-stack" aria-label={tx("資料技能", "Data skills")} style={{ scrollMarginTop: 24 }}>
       <div className="s-between">
         <div>
-          <span className="s-eyebrow">MCP SKILLS</span>
+          <span className="s-eyebrow">{tx("連接技能", "Connected skills")}</span>
           <h2>{tx("資料技能", "Data skills")}</h2>
         </div>
         <span className="s-tag ghost">{tx("唯讀", "Read only")}</span>

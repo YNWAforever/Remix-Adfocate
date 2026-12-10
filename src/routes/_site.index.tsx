@@ -50,7 +50,9 @@ function YoutubeIcon({ className }: { className?: string }) {
 export const Route = createFileRoute("/_site/")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/home" });
+    // The Adfocate company home is for everyone (brand clients included); its header
+    // offers signed-in creators a way into the studio instead of forcing them there.
+    if (data.session && !STUDIO_SHELL) throw redirect({ to: "/home" });
   },
   component: STUDIO_SHELL ? AdfocateHome : Home,
 });

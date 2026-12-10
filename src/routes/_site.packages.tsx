@@ -18,10 +18,10 @@ function PackagesPage() {
     <div className="s-public-main s-stack">
       <section className="s-stack">
         <span className="s-tag mint">📦 {tx("合作方案 · PACKAGES", "Packages")}</span>
-        <h1>{tx("揀啱你嘅方案。", "Pick the plan that fits.")}</h1>
+        <h1>{tx("選擇合適的方案。", "Pick the plan that fits.")}</h1>
         <p>
           {tx(
-            "12 種產品化創作者活動格式。揀一個現成方案，或者同我們組合出配合品牌目標的活動。",
+            "12 種產品化創作者活動格式。選擇現成方案，或與我們組合出配合品牌目標的活動。",
             "12 productized creator campaign formats. Start from a ready package or mix one for your brand goals.",
           )}
         </p>

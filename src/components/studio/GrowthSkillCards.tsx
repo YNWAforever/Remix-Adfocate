@@ -81,7 +81,7 @@ export function GrowthSkillCards({
     <section className="s-growth-skills" aria-labelledby="growth-skills-title">
       <div className="s-between s-growth-heading">
         <div>
-          <span className="s-eyebrow">SKILL DECK</span>
+          <span className="s-eyebrow">{tx("成長技能", "Growth skills")}</span>
           <h2 id="growth-skills-title">{tx("挑一個成長技能", "Pick a growth skill")}</h2>
         </div>
         <span className="s-tag ghost">4 {tx("張卡", "cards")}</span>

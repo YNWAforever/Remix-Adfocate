@@ -68,7 +68,7 @@ export function StudioRewardCard() {
         </>
       ) : (
         <p className="s-muted">
-          {tx("暫時未有可兌換獎賞，遲啲再嚟睇。", "No rewards are open right now — check back soon.")}
+          {tx("暫時未有可兌換獎賞，請稍後再查看。", "No rewards are open right now — check back soon.")}
         </p>
       )}
 

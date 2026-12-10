@@ -43,7 +43,31 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 15. **First load is a blank grey screen** for several seconds (no shell/skeleton before JS). → Add a static logo + spinner in `index.html`'s `#root`.
 16. **Logged-in visitors to `/` are sent straight into the app**, so they never see the company site; fine for creators, but brand clients signed in to `/brand` lose the marketing page. Consider only redirecting creator roles.
 
+## Status of fixes (PR #174)
+
+| # | Status | What changed |
+|---|---|---|
+| 1 | Fixed | Never greets by email; generic greeting when no name is set. |
+| 2 | Fixed | "Studio off" shows a quiet notice; real load errors keep the retry card. |
+| 3 | Fixed | Unconfirmed send shows as "已送出 · 等待結果" with one "查看結果"; same text can't be re-sent. |
+| 4 | Fixed | "已登入，但未完成帳戶設定" with in-place retry; no second sign-up. |
+| 5 | Fixed | `studio_disabled` gets a plain notice on home and the starter; both flags documented in `.env.example`. |
+| 6 | Partly | Title shown once; deliverables listed once. Missing cash/deadline still read "未提供" on purpose (D09 contract: unknown must not look like zero). |
+| 7 | Fixed | "生成內容靈感" is secondary; one magenta primary. |
+| 8 | Fixed | Sidebar grouped into 創作, 任務, 獎賞, 學習與動態, 帳戶; Explore has its own icon. |
+| 9 | Fixed | All English eyebrows translated. |
+| 10 | Fixed | Cantonese strings in the creator app and live public pages rewritten in written Chinese. |
+| 11 | Mostly | Mascot replaced by the brand ring-and-disc motif; peach surfaces and progress bars use brand colours. Emoji icons remain. |
+| 12 | Fixed | L0 is now "新加入創作者 / Newcomer" with ✨ instead of 🛒. |
+| 13 | Revised | `/my/$submissionId` only serves active-workspace missions (already linked). Legacy missions now open at `#my-submission` on the mission page; heading "你的提交". |
+| 14 | Fixed | "回到剛才的頁面" (it returns to the requested page, so "前往工作室" would be wrong). |
+| 15 | Fixed | Static branded loader in `index.html` plus the same loader as the router's pending view. |
+| 16 | Fixed | With the studio shell, `/` shows the company site to everyone; signed-in visitors get "進入工作室" in the header. |
+
 ## Not done / still open
+
+- Emoji icons in mission cards and steps (item 11).
+- Old pre-shell pages (`_site.index` Home, Brands/Creators legacy bodies) keep their Cantonese copy; they only render with `VITE_STUDIO_SHELL=false`.
 
 - Copy marked 待確認 in the guideline (positioning line "Creator marketing that works like a system") is not used.
 - Client logo wall from the mockup is not included: the guideline requires authorisation before naming clients.

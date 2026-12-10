@@ -25,7 +25,7 @@ describe("MissionFacts", () => {
 
   it("shows a locked eligibility label when under-levelled", () => {
     render(<MissionFacts mission={{ ...base, required_level: "L2" }} creatorLevel="L1" />);
-    expect(screen.getByText("需 L2 · 你係 L1")).toBeInTheDocument();
+    expect(screen.getByText("需 L2 · 你是 L1")).toBeInTheDocument();
   });
 
   it("formats cash and deadline for the creator locale", () => {

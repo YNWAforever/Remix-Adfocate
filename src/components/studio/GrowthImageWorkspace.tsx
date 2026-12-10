@@ -329,7 +329,7 @@ function GrowthWorkspaceBoundary({
     >
       <div className="s-between s-growth-workspace-head">
         <div>
-          <span className="s-eyebrow">IMAGE QUEST</span>
+          <span className="s-eyebrow">{tx("圖片練習", "Image practice")}</span>
           <h2>{tx("把一張圖，整理成下一步", "Turn one image into a next step")}</h2>
           <span className="s-growth-skill-name">{skill?.titleZh}</span>
         </div>

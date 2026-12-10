@@ -62,12 +62,12 @@ describe("Match page", () => {
     expect(screen.getByText("92%")).toBeInTheDocument();
     expect(screen.getByText("啱你嘅美妝範疇")).toBeInTheDocument();
     expect(screen.queryByText("可參加")).not.toBeInTheDocument();
-    expect(screen.getByText("需 L2 · 你係 L0")).toBeInTheDocument();
+    expect(screen.getByText("需 L2 · 你是 L0")).toBeInTheDocument();
   });
 
   it("shows the empty state when there are no matches", () => {
     renderMatch();
-    expect(screen.getByText("暫時冇啱你嘅任務，遲啲再嚟睇睇")).toBeInTheDocument();
+    expect(screen.getByText("暫時沒有合適的任務，請稍後再查看")).toBeInTheDocument();
   });
 
   it("shows the error state", () => {

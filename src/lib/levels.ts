@@ -18,7 +18,7 @@ export type LevelDef = {
 };
 
 export const LEVELS: LevelDef[] = [
-  { id: "L0", labelKey: "app.level.l0", emoji: "🛒", xpRequired: 0, unlockKey: "",
+  { id: "L0", labelKey: "app.level.l0", emoji: "✨", xpRequired: 0, unlockKey: "",
     goal: "Discover missions and rewards", unlocks: ["Product trials", "Points", "Coupons"], incomeExample: "Points & coupons", color: "cream" },
   { id: "L1", labelKey: "app.level.l1", emoji: "🌱", xpRequired: 500, unlockKey: "app.levelUnlock.l1",
     goal: "Complete first missions", unlocks: ["Review tasks", "Simple submissions", "Starter badge"], incomeExample: "Points, product samples", color: "pink" },

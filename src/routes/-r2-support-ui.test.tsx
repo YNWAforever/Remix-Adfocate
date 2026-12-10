@@ -67,14 +67,14 @@ describe("R2 original empty/list UI acceptance", () => {
     expect(screen.queryByText(/PRIVATE-CODE/)).not.toBeInTheDocument();
   });
   it("UC-C16 shows no active challenge only after a successful read", async () => {
-    show(Campaigns); expect(await screen.findByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。" )).toBeInTheDocument();
+    show(Campaigns); expect(await screen.findByText("暫時未有進行中的挑戰，請稍後再查看。" )).toBeInTheDocument();
   });
   it("UC-C16 failure is recoverable and is not an empty challenge result", async () => {
     h.creator.mockRejectedValueOnce(unavailable()); show(Campaigns);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。")).not.toBeInTheDocument();
+    expect(screen.queryByText("暫時未有進行中的挑戰，請稍後再查看。")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
-    expect(await screen.findByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。")).toBeInTheDocument();
+    expect(await screen.findByText("暫時未有進行中的挑戰，請稍後再查看。")).toBeInTheDocument();
   });
   it("UC-C17 names an empty Academy instead of rendering a blank course section", async () => {
     show(Guide); expect(await screen.findByText(/No courses available/)).toBeInTheDocument();

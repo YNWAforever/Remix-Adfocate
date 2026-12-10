@@ -155,3 +155,15 @@
 .s-rail .s-rail-group { display: grid; gap: 2px; }
 .s-rail .s-rail-label { padding: 0 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--a-muted, #6B6B6A); }
 .s-rail .s-rail-links a { min-height: 40px; padding: 8px 12px; }
+
+/* Off-brand leftovers: peach surfaces become Soft Pink/Green, progress uses brand colours. */
+.studio .s-card.peach { background: var(--a-pink); }
+.studio .s-tag.peach { background: var(--a-pink); color: var(--a-magenta); }
+.studio .s-journey.peach { background: var(--a-pink); border-color: #F6C6E1; }
+.studio .s-journey.mint { background: var(--a-green); border-color: #D3EABB; }
+.studio progress { appearance: none; -webkit-appearance: none; height: 8px; border: 0; border-radius: 8px; background: var(--a-line); overflow: hidden; }
+.studio progress::-webkit-progress-bar { background: var(--a-line); border-radius: 8px; }
+.studio progress::-webkit-progress-value { background: var(--a-lime); border-radius: 8px; }
+.studio progress::-moz-progress-bar { background: var(--a-lime); border-radius: 8px; }
+.studio .a-motif { width: 96px; height: 96px; }
+.studio .a-motif.small { width: 56px; height: 56px; }

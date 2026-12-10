@@ -170,12 +170,12 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
         <button className="s-btn s-primary" disabled={!prompt.trim() || command.isPending}><Send size={16}/>{command.isPending ? tx("準備中…", "Starting…") : tx("開始討論", "Start chatting")}</button>
       </div>
     </form>
-    {command.isError && <StudioError>{tx("未能確認討論是否已建立。你的文字已保留；再按「開始討論」只會查看同一個要求，不會重複建立。", "We could not confirm the chat was created. Your text is kept; pressing Start again checks the same request and never creates a duplicate.")}</StudioError>}
+    {command.isError && command.error instanceof ApiError && command.error.code === "studio_disabled" ? <StudioError>{tx("工作室對話尚未開放，你的文字已保留。你仍可照常完成任務。", "Studio chat isn't open yet. Your text is kept, and missions work as usual.")}</StudioError> : command.isError && <StudioError>{tx("未能確認討論是否已建立。你的文字已保留；再按「開始討論」只會查看同一個要求，不會重複建立。", "We could not confirm the chat was created. Your text is kept; pressing Start again checks the same request and never creates a duplicate.")}</StudioError>}
     <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={selectedSkill} disabled={command.isPending}/>
     {selected && <div className="s-growth-selection" aria-live="polite"><span className="s-tag">{tx("已選技能", "Selected skill")}</span><div><h3>{tx(selected.titleZh, selected.titleEn)}</h3><p>{tx("只套用在這段討論。", "Applies to this chat only.")}</p></div><div className="s-growth-selection-actions"><span className="s-tag ghost">{selected.estimatedMinutes} {tx("分鐘", "min")}</span><button type="button" className="s-btn" onClick={() => setSelectedSkill(null)}>{tx("一般討論", "General chat")}</button></div></div>}
     <div className="s-between">
       <div>
-        <span className="s-eyebrow">MORE WAYS TO BEGIN</span>
+        <span className="s-eyebrow">{tx("提問靈感", "Prompt ideas")}</span>
         <h2>{tx("更多提問靈感", "More ways to begin")}</h2>
       </div>
       {appliedTemplate ? <button type="button" className="s-btn" onClick={undoTemplate}>{tx("還原", "Undo")}</button> : null}

@@ -204,7 +204,7 @@ describe("Home", () => {
     renderHome();
 
     const headings = [
-      screen.getByRole("heading", { name: /歡迎返嚟/ }),
+      screen.getByRole("heading", { name: /歡迎回來/ }),
       screen.getByRole("heading", { name: dict.zh["app.activation.next.submitProof.title"] }),
       screen.getByRole("heading", { name: dict.zh["app.activation.missions.heading"] }),
       screen.getByRole("heading", { name: dict.zh["app.activation.earnings.heading"] }),

@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { AdfocateFooter, AdfocateHome } from "./AdfocateHome";
 import { StudioPublicShell } from "./StudioPublic";
 
+const auth = vi.hoisted(() => ({ session: null as null | { access_token: string } }));
+vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: auth.session } }) } } }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", setLang: vi.fn(), t: (key: string) => key }) }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => <a href={to} className={className}>{children}</a>,
@@ -38,5 +40,13 @@ describe("Adfocate company home", () => {
       expect(link).toHaveAttribute("href", href);
       expect(link).toHaveClass("a-menu-primary");
     }
+  });
+
+  it("offers signed-in visitors the studio instead of a sign-in button", async () => {
+    auth.session = { access_token: "t" };
+    render(<StudioPublicShell><p>page</p></StudioPublicShell>);
+    expect(await screen.findByRole("link", { name: "Open studio" })).toHaveAttribute("href", "/home");
+    expect(screen.queryByRole("link", { name: "Creator sign in" })).not.toBeInTheDocument();
+    auth.session = null;
   });
 });

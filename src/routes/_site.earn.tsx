@@ -33,16 +33,16 @@ function EarnPage() {
     <div className="s-public-main s-stack">
       <section className="s-stack">
         <span className="s-tag mint">💸 {tx("收入方式 · EARN", "Earn")}</span>
-        <h1>{tx("你嘅創作，變收入。", "Turn your content into income.")}</h1>
+        <h1>{tx("讓你的創作，成為收入。", "Turn your content into income.")}</h1>
         <p>
           {tx(
-            "三條收入線，集中喺一個平台：積分與獎賞、Affiliate 佣金，以及結算後的現金獎賞。",
+            "三條收入線，集中在一個平台：積分與獎賞、Affiliate 佣金，以及結算後的現金獎賞。",
             "Three income lines on one platform: points and rewards, affiliate commissions, and cash rewards after settlement.",
           )}
         </p>
         <div className="s-row">
           <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("開始創作", "Start creating")}<ArrowRight size={17}/></Link>
-          <Link to="/packages" className="s-btn">{tx("睇合作方案", "See packages")}</Link>
+          <Link to="/packages" className="s-btn">{tx("查看合作方案", "See packages")}</Link>
         </div>
         <small>{tx("以上為收入結構說明，並非收益承諾；實際金額以核實及結算記錄為準。", "This explains the income structure, not an earnings promise. Amounts follow verification and settlement records.")}</small>
       </section>
@@ -92,8 +92,8 @@ function EarnPage() {
 
       <section className="s-card lilac s-between">
         <div className="s-stack">
-          <h2>{tx("喺 Adfoplace 開始賺錢。", "Start earning on Adfoplace.")}</h2>
-          <p>{tx("瀏覽公開 Offer、配對品牌 — 你嘅第一條收入線，撳一下就開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
+          <h2>{tx("在 Adfoplace 開始賺取收入。", "Start earning on Adfoplace.")}</h2>
+          <p>{tx("瀏覽公開 Offer、配對品牌 — 你的第一條收入線，一按即可開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
           <div className="s-row">
             <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
             <Link to="/explore" className="s-btn">{tx("瀏覽 Offer", "Browse offers")}</Link>

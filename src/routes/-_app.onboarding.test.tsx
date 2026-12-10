@@ -95,7 +95,7 @@ describe("Onboarding wizard", () => {
     window.history.replaceState({}, "", "/onboarding?next=" + encodeURIComponent("/profile"));
     renderWizard();
     expect(screen.queryByRole("button", { name: dict.zh["app.onboarding.claimCta"] })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "繼續原先操作" })).toHaveAttribute("href", "/profile");
+    expect(screen.getByRole("link", { name: "回到剛才的頁面" })).toHaveAttribute("href", "/profile");
     expect(hoisted.complete).not.toHaveBeenCalled();
   });
 
