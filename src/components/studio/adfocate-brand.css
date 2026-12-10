@@ -145,3 +145,7 @@
   .s-top .s-kocmax { display: none; }
   .s-top .s-logo-img { width: 120px; }
 }
+
+/* Primary destinations live in the "More" menu only where the header hides them. */
+.a-site .s-public-menu .a-menu-primary { display: none; }
+@media (max-width: 767px) { .a-site .s-public-menu .a-menu-primary { display: flex; } }

@@ -11,12 +11,14 @@ import { AdfocateFooter } from "./AdfocateHome";
 
 export function StudioPublicShell({ children }: { children: ReactNode }) {
   const tx = useStudioText();
+  // Shown in the menu only on mobile, where the header hides these direct links.
+  const primary = [["/brands","品牌合作","For brands"],["/creators","創作者","For creators"],["/contact","聯絡我們","Contact"]] as const;
   const more = [["/earn","獎勵方式","Rewards"],["/packages","合作方案","Packages"],["/stories","創作故事","Stories"],["/playbooks","成長指南","Playbooks"],["/brand","品牌入口","Brand workspace"]] as const;
   return <div className="studio a-site"><a href="#main" className="s-skip">{tx("跳至主要內容", "Skip to content")}</a>
     <div className="a-site-header"><header className="s-public-header"><StudioLogo home="/" product={false}/>
       <nav className="s-public-links" aria-label={tx("網站導覽", "Website navigation")}>
         <Link to="/brands">{tx("品牌合作", "For brands")}</Link><Link to="/creators">{tx("創作者", "For creators")}</Link><Link to="/contact">{tx("聯絡我們", "Contact")}</Link>
-        <details className="s-public-menu"><summary>{tx("更多", "More")}</summary><nav aria-label={tx("更多網站頁面", "More pages")}>{more.map(([to,zh,en])=><Link key={to} to={to} onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}>{tx(zh,en)}</Link>)}</nav></details>
+        <details className="s-public-menu"><summary>{tx("更多", "More")}</summary><nav aria-label={tx("更多網站頁面", "More pages")}>{primary.map(([to,zh,en])=><Link key={to} to={to} className="a-menu-primary" onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}>{tx(zh,en)}</Link>)}{more.map(([to,zh,en])=><Link key={to} to={to} onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}>{tx(zh,en)}</Link>)}</nav></details>
         <LangToggle/><Link to="/login" className="s-btn s-primary">{tx("創作者登入", "Creator sign in")}</Link>
       </nav></header></div>
     <main id="main">{children}</main><AdfocateFooter/></div>;

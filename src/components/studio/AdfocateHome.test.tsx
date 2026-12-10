@@ -2,8 +2,9 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AdfocateFooter, AdfocateHome } from "./AdfocateHome";
+import { StudioPublicShell } from "./StudioPublic";
 
-vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", t: (key: string) => key }) }));
+vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", setLang: vi.fn(), t: (key: string) => key }) }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => <a href={to} className={className}>{children}</a>,
 }));
@@ -27,5 +28,15 @@ describe("Adfocate company home", () => {
     expect(screen.getByRole("link", { name: "business@adfocate.com" })).toHaveAttribute("href", "mailto:business@adfocate.com");
     expect(screen.getByText(/Dorset House Taikoo Place, 979 King's Road, Quarry Bay/)).toBeVisible();
     expect(screen.queryByText(/Kwun Tong/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps brands, creators and contact reachable from the More menu for mobile", () => {
+    render(<StudioPublicShell><p>page</p></StudioPublicShell>);
+    const menu = screen.getByRole("navigation", { name: "More pages" });
+    for (const [name, href] of [["For brands", "/brands"], ["For creators", "/creators"], ["Contact", "/contact"]]) {
+      const link = Array.from(menu.querySelectorAll("a")).find(a => a.textContent === name);
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveClass("a-menu-primary");
+    }
   });
 });
