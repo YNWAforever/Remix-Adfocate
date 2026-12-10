@@ -139,11 +139,27 @@ it("checks an unresolved request and refreshes when it was saved",async()=>{
   render(<StudioWorkspace threadId="thread"/>);
   fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查未完成事項"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
-  fireEvent.click(await screen.findByRole("button",{name:"查看要求"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
   await waitFor(()=>expect(api.apiFetch).toHaveBeenCalledWith("/assistant/requests/req-check"));
   await waitFor(()=>expect(document.body).toHaveTextContent("要求已保存"));
   expect(h.invalidate).toHaveBeenCalledWith({queryKey:["thread"]});
-  expect(screen.queryByRole("button",{name:"查看要求"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"查看結果"})).not.toBeInTheDocument();
+});
+it("shows an unconfirmed send as sent and blocks a duplicate send of the same text",async()=>{
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-wait"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我寫腳本"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await screen.findByText("已送出 · 等待結果");
+  expect(document.querySelector(".s-chat")).toHaveTextContent("幫我寫腳本");
+  expect(input).toHaveValue("幫我寫腳本");
+  expect(screen.getByRole("button",{name:"送出"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"查看結果"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"查看上次要求結果"})).not.toBeInTheDocument();
+  fireEvent.change(input,{target:{value:"換個問題"}});
+  expect(screen.getByRole("button",{name:"送出"})).toBeEnabled();
+  expect(h.chat).toHaveBeenCalledTimes(1);
 });
 it("shows an assistant working indicator while the reply is pending",()=>{
   h.pending=true;

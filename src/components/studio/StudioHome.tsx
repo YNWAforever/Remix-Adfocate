@@ -23,7 +23,9 @@ export function StudioHome() {
   const tx = useStudioText(), me = useMe(), balance = useBalance();
   const history = useStudioThreads(0, STUDIO_THREADS);
   const badges = useStudioBadges();
-  const name = me.data?.display_name?.trim();
+  // An unset profile name can fall back to the sign-in email; never greet anyone by their address.
+  const rawName = me.data?.display_name?.trim();
+  const name = rawName && !rawName.includes("@") ? rawName : undefined;
   const [loginRequired, setLoginRequired] = useState(false);
   const sessionQueries = STUDIO_THREADS ? [me, balance, history] : [me, balance];
   const readLoginRequired = sessionQueries.some(query => query.isError && query.error instanceof ApiError && query.error.status === 401);
@@ -37,7 +39,7 @@ export function StudioHome() {
       <div className="s-stack">
         <div className="s-between s-welcome">
           <div>
-            <span className="s-eyebrow">YOUR NEXT LITTLE WIN</span>
+            <span className="s-eyebrow">{tx("今日的一小步", "Your next small win")}</span>
             <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
             <p>{tx("問一句，我們一起把靈感變成成果。", "Ask a question. Turn your idea into something real.")}</p>
           </div>
@@ -168,7 +170,7 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
         <button className="s-btn s-primary" disabled={!prompt.trim() || command.isPending}><Send size={16}/>{command.isPending ? tx("準備中…", "Starting…") : tx("開始討論", "Start chatting")}</button>
       </div>
     </form>
-    {command.isError && <StudioError>{tx("未確認建立成功。輸入已保留，再按開始會查看同一要求。", "Creation is not confirmed. Your input is retained; retry uses the same request.")}</StudioError>}
+    {command.isError && <StudioError>{tx("未能確認討論是否已建立。你的文字已保留；再按「開始討論」只會查看同一個要求，不會重複建立。", "We could not confirm the chat was created. Your text is kept; pressing Start again checks the same request and never creates a duplicate.")}</StudioError>}
     <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={selectedSkill} disabled={command.isPending}/>
     {selected && <div className="s-growth-selection" aria-live="polite"><span className="s-tag">{tx("已選技能", "Selected skill")}</span><div><h3>{tx(selected.titleZh, selected.titleEn)}</h3><p>{tx("只套用在這段討論。", "Applies to this chat only.")}</p></div><div className="s-growth-selection-actions"><span className="s-tag ghost">{selected.estimatedMinutes} {tx("分鐘", "min")}</span><button type="button" className="s-btn" onClick={() => setSelectedSkill(null)}>{tx("一般討論", "General chat")}</button></div></div>}
     <div className="s-between">

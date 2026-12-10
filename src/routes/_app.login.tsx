@@ -8,7 +8,7 @@ import { WHATSAPP_LOGIN, GOOGLE_LOGIN, STUDIO_SHELL } from "@/lib/features";
 import "@/components/studio/studio.css";
 import { useI18n } from "@/lib/i18n";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
-import { classifyAuthError, type AuthFeedbackState } from "@/lib/authFeedback";
+import { classifyAuthError, SETUP_INCOMPLETE_FEEDBACK, type AuthFeedbackState } from "@/lib/authFeedback";
 import { AuthFeedback } from "@/components/AuthFeedback";
 import { BoldValue } from "@/components/RichText";
 
@@ -275,11 +275,31 @@ function PasswordAuth() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<AuthFeedbackState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [setupPending, setSetupPending] = useState(false);
+
+  // Auth already succeeded; only profile setup failed, so retry it in place.
+  async function completeSetup() {
+    try {
+      await finishAuth(navigate);
+      setSetupPending(false);
+    } catch {
+      setSetupPending(true);
+      setFeedback(SETUP_INCOMPLETE_FEEDBACK);
+      trackActivationEvent("auth_link_failed", { locale: lang, method: "email_password", errorCategory: "unknown" });
+    }
+  }
+
+  async function retrySetup() {
+    setBusy(true);
+    setFeedback(null);
+    try { await completeSetup(); } finally { setBusy(false); }
+  }
 
   // Each mode owns its result: a stale error or "link sent" must never follow the
   // creator into the next form.
   function switchMode(next: PasswordMode) {
     setMode(next);
+    setSetupPending(false);
     setFeedback(null);
     setNotice(null);
     setRevealed(false);
@@ -316,7 +336,7 @@ function PasswordAuth() {
         fail(error);
         return;
       }
-      await finishAuth(navigate);
+      await completeSetup();
     } catch (error) {
       fail(error);
     } finally {
@@ -342,7 +362,7 @@ function PasswordAuth() {
         setNotice(t("app.login.magicLinkSent"));
         return;
       }
-      await finishAuth(navigate);
+      await completeSetup();
     } catch (error) {
       fail(error);
     } finally {
@@ -475,7 +495,7 @@ function PasswordAuth() {
       </h2>
       {feedback && (
         <div id="login-password-error">
-          <AuthFeedback feedback={feedback} onRetry={() => mode === "magicLink" ? void requestLink() : setFeedback(null)} />
+          <AuthFeedback feedback={feedback} onRetry={() => mode === "magicLink" ? void requestLink() : setupPending ? void retrySetup() : setFeedback(null)} />
         </div>
       )}
       {notice && (

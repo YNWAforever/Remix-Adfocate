@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
 import { useStudioThreads } from "@/lib/studio/queries";
@@ -40,6 +41,10 @@ export function StudioRecentThreads({ badgeCount = 0 }: { badgeCount?: number } 
           <StudioSkeleton width="85%" height={16} />
           <StudioSkeleton width="70%" height={16} />
         </div>
+      ) : threads.isError && threads.error instanceof ApiError && threads.error.code === "studio_disabled" ? (
+        <p className="s-muted">
+          {tx("工作室對話尚未開放，你仍可照常完成任務。", "Studio chat isn't open yet. Missions work as usual.")}
+        </p>
       ) : threads.isError ? (
         <StudioError onRetry={() => void threads.refetch()} />
       ) : rows.length === 0 ? (

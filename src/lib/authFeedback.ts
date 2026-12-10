@@ -76,6 +76,18 @@ const feedbackByCategory: Record<AuthErrorCategory, AuthFeedbackState> = {
   },
 };
 
+/**
+ * Sign-in or sign-up succeeded but the follow-up profile setup (/me/bootstrap) failed.
+ * The session is valid, so the creator retries setup in place instead of signing in again.
+ */
+export const SETUP_INCOMPLETE_FEEDBACK: AuthFeedbackState = {
+  category: "unknown",
+  titleKey: "app.auth.feedback.setupIncomplete.title",
+  bodyKey: "app.auth.feedback.setupIncomplete.body",
+  actionKey: "app.auth.action.retry",
+  action: "retry",
+};
+
 function feedback(category: AuthErrorCategory): AuthFeedbackState {
   return { ...feedbackByCategory[category] };
 }
