@@ -149,3 +149,9 @@
 /* Primary destinations live in the "More" menu only where the header hides them. */
 .a-site .s-public-menu .a-menu-primary { display: none; }
 @media (max-width: 767px) { .a-site .s-public-menu .a-menu-primary { display: flex; } }
+
+/* Sidebar groups: five labelled areas instead of one flat list. */
+.s-rail .s-rail-links { gap: 14px; margin: 22px 0 18px; }
+.s-rail .s-rail-group { display: grid; gap: 2px; }
+.s-rail .s-rail-label { padding: 0 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--a-muted, #6B6B6A); }
+.s-rail .s-rail-links a { min-height: 40px; padding: 8px 12px; }

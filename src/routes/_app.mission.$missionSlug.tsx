@@ -86,6 +86,8 @@ function MissionDetail() {
 
   const sub = showSavedMissions ? mine.data?.find((submission) => submission.missions.slug === missionSlug) : undefined;
   const isApplication = m.data.access_type === "application";
+  // Mirrors the render condition of the pre-join commitment summary below.
+  const showCommitment = showSavedMissions && !(mine.isError && !mine.data) && !mine.isLoading && !sub;
   const closedSupport = sub ? supportHref({ reason: "rejected_closed", submissionId: sub.id }) : null;
 
 
@@ -93,7 +95,7 @@ function MissionDetail() {
     <div className="mx-auto max-w-lg pb-6 lg:max-w-5xl">
       <header className="glass-panel sticky top-0 z-30 flex items-center gap-3 border-b-2 border-[var(--color-ink)] p-3">
         <Link to="/mission" aria-label={t("common.back")} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--color-ink)] bg-white"><ArrowLeft size={18} /></Link>
-        <h1 className="truncate font-heading font-semibold">{m.data.title}</h1>
+        <span className="truncate font-heading font-semibold" aria-hidden="true">{m.data.title}</span>
       </header>
 
       <div className="p-4 lg:grid lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-6">
@@ -106,8 +108,8 @@ function MissionDetail() {
             {m.data.category && <BadgePill>{m.data.category}</BadgePill>}
             <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-xs font-heading font-bold">{t(missionTypeLabelKey(m.data.mission_type))}</span>
           </div>
-          <h2 className="font-display text-xl font-bold">{m.data.title}</h2>
-          <MissionBrief mission={m.data} />
+          <h1 className="font-display text-xl font-bold">{m.data.title}</h1>
+          <MissionBrief mission={m.data} hideDeliverables={showCommitment} />
         </div>
 
         <div className="mt-4 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
@@ -173,7 +175,7 @@ function MissionDetail() {
             <>
               <button
                 onClick={() => setShowHooks((visible) => !visible)}
-                className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-magenta)] py-3 text-center font-heading font-bold text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--color-ink)] bg-white py-3 text-center font-heading font-bold text-[var(--color-ink)]"
               >
                 <Lightbulb size={18} aria-hidden /> {t("app.mission.hooksCta")}
               </button>

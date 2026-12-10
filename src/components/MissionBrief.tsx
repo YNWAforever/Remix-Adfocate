@@ -12,9 +12,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function MissionBrief({ mission }: { mission: Mission }) {
+/** hideDeliverables: set when the pre-join commitment summary already lists them on the same page. */
+export function MissionBrief({ mission, hideDeliverables = false }: { mission: Mission; hideDeliverables?: boolean }) {
   const { t } = useI18n();
-  const deliverables = mission.deliverables ?? [];
+  const deliverables = hideDeliverables ? [] : mission.deliverables ?? [];
   const requirements = mission.requirements ?? [];
   const platforms = mission.platforms ?? [];
   const effortKey = effortLabelKey(mission.effort);
