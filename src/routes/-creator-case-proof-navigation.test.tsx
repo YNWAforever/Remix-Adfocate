@@ -223,9 +223,9 @@ describe("creator case proof navigation", () => {
   });
 
   it.each([
-    { action: "start", initialState: "awaiting_review", nextState: "in_review", label: "in review", pending: true },
-    { action: "corrections", initialState: "in_review", nextState: "correction_requested", label: "correction requested", pending: true },
-    { action: "verify", initialState: "in_review", nextState: "verified", label: "verified", pending: false },
+    { action: "start", initialState: "awaiting_review", nextState: "in_review", label: "In review", pending: true },
+    { action: "corrections", initialState: "in_review", nextState: "correction_requested", label: "Correction requested", pending: true },
+    { action: "verify", initialState: "in_review", nextState: "verified", label: "Verified", pending: false },
   ] as const)("refetches a fresh creator case after a successful $action review", async ({ action, initialState, nextState, label, pending }) => {
     window.history.replaceState(null, "", "/operator/creators/creator-1?ws=workspace-owner");
     const initialProof = { ...proof, reviewState: initialState };
@@ -349,9 +349,9 @@ describe("creator case proof navigation", () => {
 
     await act(async () => { history.back(); });
     const panel = await screen.findByRole("region", { name: "Publication proofs" });
-    expect(within(panel).getByText("in review")).toBeVisible();
+    expect(within(panel).getByText("In review")).toBeVisible();
     expect(within(panel).getByText("1 pending")).toBeVisible();
-    expect(within(panel).queryByText("verified")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Verified")).not.toBeInTheDocument();
     expect(requests.mock.calls.filter(([url]) => url === caseProofUrl)).toHaveLength(0);
     expect(queryClient.getQueryData(caseProofKey)).toEqual({ proofs: { status: "available", value: [initialProof] } });
   });

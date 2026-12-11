@@ -21,7 +21,7 @@ import {
   type AdminNoteCategory,
 } from "@/lib/admin";
 import { useI18n } from "@/lib/i18n";
-import { AUDIT_EVENT_LABELS, SCORE_LABELS, useAdminText } from "@/lib/adminLabels";
+import { AUDIT_EVENT_LABELS, PARTICIPATION_STATUS_LABELS, SCORE_LABELS, SOCIAL_LABELS, useAdminText } from "@/lib/adminLabels";
 import { creatorQueueUrl, parseCreatorQueueSearch, safeCreatorQueueReturn } from "@/lib/creatorQueueSearch";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 
@@ -217,7 +217,7 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                     <div className="flex flex-wrap gap-2">
                       <SocialSyncBadge label={detailData.social.label} />
                       <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-2 py-0.5 text-xs font-bold">
-                        {detailData.social.ownershipLabel}
+                        {label(SOCIAL_LABELS, detailData.social.ownershipLabel)}
                       </span>
                     </div>
                     <p className="text-xs text-[var(--color-soft-ink)]">
@@ -228,11 +228,11 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
 
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                   {[
-                    formatCount(detailData.social.followerCount, "followers"),
+                    formatCount(detailData.social.followerCount, tx("追蹤者", "followers")),
                     formatPercent(detailData.social.engagementRate),
-                    formatCount(selectedSocial?.avg_likes ?? null, "avg likes"),
-                    formatCount(selectedSocial?.avg_comments ?? null, "avg comments"),
-                    formatCount(selectedSocial?.freshness_score ?? null, "freshness"),
+                    formatCount(selectedSocial?.avg_likes ?? null, tx("平均讚好", "avg likes")),
+                    formatCount(selectedSocial?.avg_comments ?? null, tx("平均留言", "avg comments")),
+                    formatCount(selectedSocial?.freshness_score ?? null, tx("資料新鮮度", "freshness")),
                   ]
                     .filter((value): value is string => !!value)
                     .map((value) => (
@@ -322,7 +322,7 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                     <ReviewBadge status={review.status} />
                     <RiskBadge risk={review.riskLevel} />
                   </div>
-                  <p className="text-sm">{review.summary?.trim() ? review.summary : "No review summary yet."}</p>
+                  <p className="text-sm">{review.summary?.trim() ? review.summary : tx("暫未有審核摘要。", "No review summary yet.")}</p>
                   <dl className="grid gap-2 text-sm sm:grid-cols-3">
                     <div className="rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-3 py-2">
                       <dt className="text-xs font-bold uppercase text-[var(--color-soft-ink)]">{tx("審核人", "Reviewed by")}</dt>
@@ -343,10 +343,10 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                   <h3 className="font-heading font-bold">{tx("個人檔案媒體", "Profile media")}</h3>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-2 py-0.5 text-xs font-bold">
-                      {detailData.profileMedia.completeness.score}% complete
+                      {tx(`完成度 ${detailData.profileMedia.completeness.score}%`, `${detailData.profileMedia.completeness.score}% complete`)}
                     </span>
                     <span className="text-sm text-[var(--color-soft-ink)]">
-                      {detailData.profileMedia.portfolioLinks.length} portfolio links
+                      {tx(`${detailData.profileMedia.portfolioLinks.length} 個作品集連結`, `${detailData.profileMedia.portfolioLinks.length} portfolio links`)}
                     </span>
                   </div>
                   <div className="space-y-2">
@@ -366,7 +366,7 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                             </span>
                             {item.publicHighlight ? (
                               <span className="rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-sky)] px-2 py-0.5 text-xs font-bold">
-                                Public highlight
+                                {tx("公開精選", "Public highlight")}
                               </span>
                             ) : null}
                           </div>
@@ -389,7 +389,7 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                           className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-3 py-2 text-sm"
                         >
                           <span>{readString(maybeRecord(entry.missions) ?? {}, "title") ?? tx("未命名任務", "Untitled mission")}</span>
-                          <span className="font-bold text-[var(--color-soft-ink)]">{readString(entry, "status") ?? "unknown"}</span>
+                          <span className="font-bold text-[var(--color-soft-ink)]">{label(PARTICIPATION_STATUS_LABELS, readString(entry, "status") ?? "unknown")}</span>
                         </div>
                       ))
                     ) : (

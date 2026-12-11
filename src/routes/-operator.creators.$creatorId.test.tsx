@@ -229,7 +229,7 @@ describe("operator creator detail", () => {
     expect(screen.getByRole("heading", { name: "Review status" })).toBeInTheDocument();
     expect(screen.getByText("Strong fit for skincare launch.", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("operator@adfocate.test")).toBeInTheDocument();
-    expect(screen.getAllByText("approved").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Approved").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Risk: Low").length).toBeGreaterThan(0);
     expect(screen.getByText("45,000 followers")).toBeInTheDocument();
     expect(screen.getByText("Ownership not verified")).toBeInTheDocument();

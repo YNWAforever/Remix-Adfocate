@@ -203,7 +203,7 @@ export function ReviewActionPanel({ creator, variant = "compact", workspace, onS
           mutation.mutate({
             status: "approved",
             riskLevel: "low",
-            summary: "Approved from creator review queue.",
+            summary: tx("已在創作者審核列表核准。", "Approved from creator review queue."),
           })
         }
         className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] disabled:opacity-50"

@@ -65,6 +65,27 @@ export const CONTENT_KIND_LABELS: Record<string, Pair> = {
   resource: ["資源", "Resource"],
 };
 
+/** Creator participation status in mission history. */
+export const PARTICIPATION_STATUS_LABELS: Record<string, Pair> = {
+  applied: ["已申請", "Applied"],
+  joined: ["已參加", "Joined"],
+  submitted: ["已交稿", "Submitted"],
+  under_review: ["審核中", "Under review"],
+  approved: ["已核准", "Approved"],
+  rejected: ["未獲接納", "Rejected"],
+  expired: ["已過期", "Expired"],
+  declined: ["已婉拒", "Declined"],
+  unknown: ["未知", "Unknown"],
+};
+
+/** Publication proof review state. */
+export const PROOF_STATE_LABELS: Record<string, Pair> = {
+  awaiting_review: ["待審核", "Awaiting review"],
+  correction_requested: ["已要求修正", "Correction requested"],
+  in_review: ["審核中", "In review"],
+  verified: ["已核實", "Verified"],
+};
+
 /** Event names written to operator_audit_events (creator detail timeline). */
 export const AUDIT_EVENT_LABELS: Record<string, Pair> = {
   "application.decided": ["已處理任務申請", "Application decided"],

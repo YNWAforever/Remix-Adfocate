@@ -2,6 +2,12 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { CreatorCaseProofItem } from "@/lib/admin";
 import { CreatorCaseProofPanel } from "./CreatorCaseProofPanel";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 
 vi.mock("@tanstack/react-router", async () => ({
   ...(await vi.importActual<object>("@tanstack/react-router")),
@@ -42,8 +48,8 @@ describe("CreatorCaseProofPanel", () => {
       />,
     );
 
-    expect(screen.getByText("awaiting review")).toBeInTheDocument();
-    expect(screen.getByText("verified")).toBeInTheDocument();
+    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
+    expect(screen.getByText("Verified")).toBeInTheDocument();
     expect(screen.getByText("1 pending")).toBeInTheDocument();
   });
 
@@ -57,7 +63,7 @@ describe("CreatorCaseProofPanel", () => {
     ] }} />);
     if (pendingCount) expect(screen.getByText(`${pendingCount} pending`)).toBeInTheDocument();
     else expect(screen.queryByText(/pending/)).not.toBeInTheDocument();
-    expect(screen.getByText("correction requested")).toBeInTheDocument();
+    expect(screen.getByText("Correction requested")).toBeInTheDocument();
     expect(screen.getByText("Add disclosure")).toBeInTheDocument();
     expect(screen.getByText(/historical attempt/)).toBeInTheDocument();
   });
