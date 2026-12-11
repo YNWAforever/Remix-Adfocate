@@ -4,7 +4,8 @@ import tsconfigPaths from "vite-tsconfig-paths";
 const integration = process.env.RUN_INTEGRATION === "1";
 
 export default defineConfig({
-  plugins: [tsconfigPaths()],
+  // Only this app's tsconfig: skip searching worktrees/ and other checkouts for more.
+  plugins: [tsconfigPaths({ projects: ["./tsconfig.json"] })],
   test: {
     environment: "jsdom",
     globals: true,

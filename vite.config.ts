@@ -12,7 +12,14 @@ export default defineConfig(({ command }) => {
   let pilotClosing: Promise<void> | undefined;
   const closeLocalPilot = () => pilotClosing ??= Promise.resolve().then(() => closePilot?.());
   return ({
-  server: {watch: {ignored: ["**/.superpowers/**"]}},
+  // worktrees/ holds other full checkouts (thousands of folders). Watching them cost over a
+  // minute on every cold start and never affects this app.
+  server: {watch: {ignored: ["**/.superpowers/**", "**/worktrees/**"]}},
+  // Scan only the app's entries for dependency pre-bundling. Vite's default scans every
+  // .html file in the repo, including e2e/fixtures/*.html, whose `@/` imports don't
+  // resolve there; that failed scan made Vite skip pre-bundling, so a cold first page
+  // fetched hundreds of unbundled library files one by one.
+  optimizeDeps: { entries: ["index.html", "src/studio-preview.tsx"] },
   resolve: {
     alias: {
       "@/components/studio/GrowthImageWorkspaceDev": fileURLToPath(
@@ -75,7 +82,9 @@ export default defineConfig(({ command }) => {
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
-    tsconfigPaths(),
+    // Read only this app's tsconfig. By default the plugin searches the whole folder for
+    // tsconfig files, including every checkout under worktrees/, which slowed every cold start.
+    tsconfigPaths({ projects: ["./tsconfig.json"] }),
   ],
 });
 });

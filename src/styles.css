@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* Only scan the app for class names. Tailwind's default scans every file git doesn't
+   ignore (the large docs/ folder and local audit and test output included), which made a
+   cold dev start spend minutes building this file before the first page could load. */
+@import "tailwindcss" source(none);
+@source "../src";
+@source "../index.html";
 @import "tw-animate-css";
 
 @theme {
