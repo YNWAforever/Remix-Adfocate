@@ -15,18 +15,18 @@ import {
 } from "@/lib/queries/kocmax";
 
 // Platform labels are brand names — not translated. Only the non-brand labels are localised below.
-const PLATFORM_OPTIONS_VALUES: Array<{ value: PortfolioPlatformType; enLabel: string }> = [
+const PLATFORM_OPTIONS_VALUES: Array<{ value: PortfolioPlatformType; enLabel: string; zhLabel?: string }> = [
   { value: "instagram", enLabel: "Instagram" },
   { value: "threads", enLabel: "Threads" },
   { value: "tiktok", enLabel: "TikTok" },
   { value: "youtube", enLabel: "YouTube" },
-  { value: "website", enLabel: "Website" },
-  { value: "case_study", enLabel: "Case study" },
-  { value: "other", enLabel: "Other" },
+  { value: "website", enLabel: "Website", zhLabel: "個人網站" },
+  { value: "case_study", enLabel: "Case study", zhLabel: "案例" },
+  { value: "other", enLabel: "Other", zhLabel: "其他" },
 ];
 
 export function CreatorProfileMediaPanel() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const media = useProfileMedia();
   const createUpload = useCreateAvatarUpload();
   const selectAvatar = useSelectUploadedAvatar();
@@ -50,8 +50,8 @@ export function CreatorProfileMediaPanel() {
   const [deletingLinkId, setDeletingLinkId] = useState<string | null>(null);
 
   const platformOptions = useMemo<Array<{ value: PortfolioPlatformType; label: string }>>(
-    () => PLATFORM_OPTIONS_VALUES.map((o) => ({ value: o.value, label: o.enLabel })),
-    [],
+    () => PLATFORM_OPTIONS_VALUES.map((o) => ({ value: o.value, label: lang === "en" ? o.enLabel : (o.zhLabel ?? o.enLabel) })),
+    [lang],
   );
 
   async function uploadAvatar(file: File) {

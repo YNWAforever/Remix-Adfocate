@@ -66,7 +66,7 @@ function EarnPage() {
         <div className="s-card-grid-3">
           {FLOW.map(([number, zh, en, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={number}>
-              <span className="s-step-number">{tx("STEP", "STEP")} {number}</span>
+              <span className="s-step-number">{tx(`第 ${Number(number)} 步`, `STEP ${number}`)}</span>
               <h3>{tx(zh, en)}</h3>
               <p className="s-muted">{tx(detailZh, detailEn)}</p>
             </article>
