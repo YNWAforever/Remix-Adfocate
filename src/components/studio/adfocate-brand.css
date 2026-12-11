@@ -30,10 +30,6 @@
 .a-site { background: #FFFFFF; }
 .a-site .s-public-header { max-width: 1200px; padding: 14px 28px; }
 .a-site-header { position: sticky; top: 0; z-index: 40; background: rgba(255,255,255,.94); backdrop-filter: blur(12px); border-bottom: 1px solid var(--a-line); }
-.a-site .s-public-links { gap: 26px; }
-.a-site .s-public-links a:not(.s-btn) { color: var(--a-ink); font-weight: 500; }
-.a-site .s-public-links a:not(.s-btn):hover, .a-site .s-public-links a[data-status=active]:not(.s-btn) { color: var(--a-magenta); }
-.a-site .s-public-menu summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 500; }
 
 .a-wrap { max-width: 1200px; margin: 0 auto; padding: 0 28px; }
 .a-section { padding: 88px 0; }
@@ -160,9 +156,53 @@
   .s-top .s-logo-img { width: 120px; }
 }
 
-/* Primary destinations live in the "More" menu only where the header hides them. */
-.a-site .s-public-menu .a-menu-primary { display: none; }
-@media (max-width: 767px) { .a-site .s-public-menu .a-menu-primary { display: flex; } }
+/* ── Site mega menu ── */
+.a-site .s-public-header { flex-wrap: nowrap; gap: 24px; }
+.a-site h2[id] { scroll-margin-top: 140px; }
+.a-nav { flex: 1; min-width: 0; }
+.a-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.a-nav-top { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.a-nav-top button, .a-nav-top a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 15px; font-weight: 500; color: var(--a-ink); text-decoration: none; cursor: pointer; }
+.a-nav-top button:hover, .a-nav-top a:hover, .a-nav-top button[aria-expanded=true] { background: var(--a-pink); color: var(--a-magenta); }
+.a-nav-top .is-current { color: var(--a-magenta); }
+.a-nav-top svg { transition: transform .15s ease; }
+.a-nav-top button[aria-expanded=true] svg { transform: rotate(180deg); }
+.a-nav-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.a-nav-actions .s-btn { white-space: nowrap; }
+.a-nav-burger { display: none; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--a-line); border-radius: 999px; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #141414; cursor: pointer; }
+
+.a-mega { position: absolute; left: 0; right: 0; top: 100%; background: #FFFFFF; border-top: 1px solid var(--a-line); border-bottom: 1px solid var(--a-line); }
+.a-mega-grid { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 40px; padding-top: 32px; padding-bottom: 36px; }
+.a-mega-group h2, .a-drawer-links h2 { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: var(--a-muted); letter-spacing: .02em; }
+.a-mega-group ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.a-mega-group a { display: block; margin-left: -12px; padding: 9px 12px; border-radius: 10px; font-size: 15px; font-weight: 500; color: #141414; text-decoration: none; }
+.a-mega-group a:hover { background: var(--a-gray); color: var(--a-magenta); }
+.a-mega-feature { display: grid; align-content: start; gap: 12px; padding: 26px; border-radius: 16px; background: var(--a-pink); }
+.a-mega-feature h2 { margin: 0; font-size: 20px; }
+.a-mega-feature p { margin: 0; font-size: 15px; line-height: 1.7; color: var(--a-ink); }
+
+.a-nav-drawer { display: none; }
+@media (max-width: 1023px) {
+  .a-nav-top { display: none; }
+  .a-nav-bar { justify-content: flex-end; }
+  .a-nav-burger { display: inline-flex; }
+  .a-mega { display: none; }
+  .a-nav-drawer { display: block; position: absolute; left: 0; right: 0; top: 100%; max-height: calc(100dvh - 72px); overflow-y: auto; padding: 8px 28px 28px; background: #FFFFFF; border-top: 1px solid var(--a-line); border-bottom: 1px solid var(--a-line); }
+  .a-drawer-section > button { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 56px; padding: 0; border: 0; border-bottom: 1px solid var(--a-line); background: none; font: inherit; font-size: 17px; font-weight: 700; color: #141414; cursor: pointer; }
+  .a-drawer-section > button[aria-expanded=true] svg { transform: rotate(180deg); }
+  .a-drawer-links { display: grid; gap: 18px; padding: 16px 0 20px; border-bottom: 1px solid var(--a-line); }
+  .a-drawer-links a { display: block; padding: 8px 0; font-size: 15px; color: var(--a-ink); text-decoration: none; }
+  .a-drawer-plain { display: flex; align-items: center; min-height: 56px; margin-bottom: 20px; border-bottom: 1px solid var(--a-line); font-size: 17px; font-weight: 700; color: #141414; text-decoration: none; }
+}
+@media (max-width: 767px) {
+  .a-site .s-public-header { gap: 10px; }
+  .a-nav-drawer { padding: 8px 18px 24px; }
+  .a-nav-actions { gap: 6px; }
+}
+@media (max-width: 420px) {
+  .a-nav-actions .s-btn { display: none; }
+  .a-nav-burger span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 
 /* Sidebar groups: five labelled areas instead of one flat list. */
 .s-rail .s-rail-links { gap: 14px; margin: 22px 0 18px; }

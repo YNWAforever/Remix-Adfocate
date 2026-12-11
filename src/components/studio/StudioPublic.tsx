@@ -3,12 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BadgeCheck, Check, Clapperboard, Coins, MessageCircle, Paperclip, ShieldCheck, Target } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
-import { LangToggle } from "@/components/LangToggle";
 import { PUBLIC_MISSION_PREVIEW } from "@/lib/features";
 import { resolveWorkspace } from "@/lib/workspace";
 import type { PublicMission } from "@/lib/studio/types";
 import { StudioLogo, useStudioText } from "./StudioPrimitives";
 import { AdfocateFooter } from "./AdfocateHome";
+import { SiteMegaMenu } from "./SiteMegaMenu";
 
 export function useSignedIn() {
   const [signedIn, setSignedIn] = useState(false);
@@ -23,16 +23,8 @@ export function useSignedIn() {
 export function StudioPublicShell({ children }: { children: ReactNode }) {
   const tx = useStudioText();
   const signedIn = useSignedIn();
-  // Shown in the menu only on mobile, where the header hides these direct links.
-  const primary = [["/brands","品牌合作","For brands"],["/creators","創作者","For creators"],["/contact","聯絡我們","Contact"]] as const;
-  const more = [["/earn","獎勵方式","Rewards"],["/packages","合作方案","Packages"],["/stories","創作故事","Stories"],["/playbooks","成長指南","Playbooks"],["/brand","品牌入口","Brand workspace"]] as const;
   return <div className="studio a-site"><a href="#main" className="s-skip">{tx("跳至主要內容", "Skip to content")}</a>
-    <div className="a-site-header"><header className="s-public-header"><StudioLogo home="/" product={false}/>
-      <nav className="s-public-links" aria-label={tx("網站導覽", "Website navigation")}>
-        <Link to="/brands">{tx("品牌合作", "For brands")}</Link><Link to="/creators">{tx("創作者", "For creators")}</Link><Link to="/contact">{tx("聯絡我們", "Contact")}</Link>
-        <details className="s-public-menu"><summary>{tx("更多", "More")}</summary><nav aria-label={tx("更多網站頁面", "More pages")}>{primary.map(([to,zh,en])=><Link key={to} to={to} className="a-menu-primary" onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}>{tx(zh,en)}</Link>)}{more.map(([to,zh,en])=><Link key={to} to={to} onClick={e=>e.currentTarget.closest("details")?.removeAttribute("open")}>{tx(zh,en)}</Link>)}</nav></details>
-        <LangToggle/>{signedIn ? <Link to="/login" className="s-btn s-primary">{tx("進入工作室", "Open studio")}</Link> : <Link to="/login" className="s-btn s-primary">{tx("登入", "Sign in")}</Link>}
-      </nav></header></div>
+    <div className="a-site-header"><header className="s-public-header"><StudioLogo home="/" product={false}/><SiteMegaMenu signedIn={signedIn}/></header></div>
     <main id="main">{children}</main><AdfocateFooter/></div>;
 }
 export function StudioPublicHome({ audience = "creator" }: { audience?: "creator" | "brand" }) {

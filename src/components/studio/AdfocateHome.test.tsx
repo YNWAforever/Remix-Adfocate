@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AdfocateFooter, AdfocateHome } from "./AdfocateHome";
@@ -8,7 +8,9 @@ const auth = vi.hoisted(() => ({ session: null as null | { access_token: string 
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: auth.session } }) } } }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", setLang: vi.fn(), t: (key: string) => key }) }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => <a href={to} className={className}>{children}</a>,
+  Link: ({ to, hash, children, className }: { to: string; hash?: string; children: ReactNode; className?: string }) =>
+    <a href={hash ? `${to}#${hash}` : to} className={className}>{children}</a>,
+  useLocation: ({ select }: { select?: (l: { pathname: string }) => unknown } = {}) => select ? select({ pathname: "/" }) : { pathname: "/" },
 }));
 
 describe("Adfocate company home", () => {
@@ -32,13 +34,42 @@ describe("Adfocate company home", () => {
     expect(screen.queryByText(/Kwun Tong/i)).not.toBeInTheDocument();
   });
 
-  it("keeps brands, creators and contact reachable from the More menu for mobile", () => {
+  it("opens a mega menu panel with section links and a call to action", () => {
     render(<StudioPublicShell><p>page</p></StudioPublicShell>);
-    const menu = screen.getByRole("navigation", { name: "More pages" });
-    for (const [name, href] of [["For brands", "/brands"], ["For creators", "/creators"], ["Contact", "/contact"]]) {
-      const link = Array.from(menu.querySelectorAll("a")).find(a => a.textContent === name);
-      expect(link).toHaveAttribute("href", href);
-      expect(link).toHaveClass("a-menu-primary");
+    const trigger = screen.getByRole("button", { name: "For brands" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const panel = screen.getByRole("region", { name: "For brands" });
+    expect(within(panel).getByRole("link", { name: "What we run" })).toHaveAttribute("href", "/brands#a-b-services");
+    expect(within(panel).getByRole("link", { name: "Campaign packages" })).toHaveAttribute("href", "/packages");
+    expect(within(panel).getByRole("link", { name: /contact us/i })).toHaveAttribute("href", "/contact");
+  });
+
+  it("closes the panel on Escape and returns focus to its button", () => {
+    render(<StudioPublicShell><p>page</p></StudioPublicShell>);
+    const trigger = screen.getByRole("button", { name: "Resources" });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Resources" })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("gives phones a menu with collapsible groups", () => {
+    render(<StudioPublicShell><p>page</p></StudioPublicShell>);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    const drawer = document.getElementById("a-nav-drawer")!;
+    fireEvent.click(within(drawer).getByRole("button", { name: "For creators" }));
+    expect(within(drawer).getByRole("link", { name: "Creator levels" })).toHaveAttribute("href", "/creators#a-c-levels");
+    expect(within(drawer).getByRole("link", { name: "Contact" })).toHaveAttribute("href", "/contact");
+  });
+
+  it("does not link the rewards page that describes unlaunched earning features", () => {
+    const { container } = render(<StudioPublicShell><p>page</p></StudioPublicShell>);
+    for (const name of ["For brands", "For creators", "Resources"]) {
+      fireEvent.click(screen.getAllByRole("button", { name })[0]);
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+      expect(container.querySelector('a[href="/earn"]')).toBeNull();
     }
   });
 
