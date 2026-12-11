@@ -12,7 +12,7 @@ describe("buildHooks", () => {
     const hooks = buildHooks(base);
     expect(hooks.every((h) => h.text.includes("夏日保濕面膜"))).toBe(true);
     expect(hooks.find((h) => h.angle === "優惠式")!.text).toContain("美容");
-    expect(hooks.find((h) => h.angle === "問題式")!.text).toContain("美容揀唔啱");
+    expect(hooks.find((h) => h.angle === "問題式")!.text).toContain("選錯美容產品");
   });
 
   it("falls back to creatorNiche for 優惠式 when category is null", () => {
@@ -22,7 +22,7 @@ describe("buildHooks", () => {
   it("uses neutral fallbacks when category and creatorNiche are both null (no null leaks)", () => {
     const hooks = buildHooks({ title: "神秘任務", description: null, category: null, creatorNiche: null });
     for (const h of hooks) expect(h.text).not.toMatch(/null|undefined/);
-    expect(hooks.find((h) => h.angle === "優惠式")!.text).toContain("呢個範疇");
-    expect(hooks.find((h) => h.angle === "問題式")!.text).toContain("揀唔啱嘢");
+    expect(hooks.find((h) => h.angle === "優惠式")!.text).toContain("這個範疇");
+    expect(hooks.find((h) => h.angle === "問題式")!.text).toContain("選錯產品");
   });
 });

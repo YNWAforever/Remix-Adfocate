@@ -71,7 +71,7 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 - **Brand portal:** mission types, platforms and effort levels show as words (原創內容, 小紅書, 低/中/高) instead of codes; this also covers the admin mission list and the shared mission editor.
 - **Creator studio:** remaining English labels translated (explore steps, More menu, portfolio types, notification label).
 - **Terms:** Chinese copy uses 簡報, 短片 and 經驗值 instead of Brief, Reels and XP. Seeded Academy content gets the same change through `supabase/migrations/20261211120000_academy_chinese_terms.sql`, which still has to be run by hand on the live database.
-- **Cantonese removed:** the old pre-shell Home, Brands, Creators and Earn pages, a few creator app and notification strings, and the server's match reasons now use written Chinese. The AI prompt that rewrites match reasons asks for written Chinese too. Generated social hooks (`server/lib/hookGen.ts`) stay colloquial on purpose, since they are draft post copy.
+- **Cantonese removed:** the old pre-shell Home, Brands, Creators and Earn pages, a few creator app and notification strings, and the server's match reasons now use written Chinese. The AI prompt that rewrites match reasons asks for written Chinese too. Generated social hooks (`server/lib/hookGen.ts`) and the AI prompt that polishes them use written Chinese too.
 - **Academy icons:** guides, playbooks, resources and courses show a lucide icon chosen from the staff-entered emoji (`src/components/AcademyIcon.tsx`); unknown emoji fall back to a book icon, and the admin editor previews the icon next to the field.
 
 ## Not done / still open
