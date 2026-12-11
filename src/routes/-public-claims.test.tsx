@@ -30,6 +30,7 @@ vi.mock("@/lib/academy", async (original) => ({ ...(await original<object>()), f
 import { Route as Home } from "./_site.index";
 import { Route as Creators } from "./_site.creators";
 import { Route as Contact } from "./_site.contact";
+import { buildContactMailto } from "@/lib/contactMailto";
 import { Route as Site } from "./_site";
 import { Route as Track } from "./_app.guide.track.$trackId";
 import { AcademyTrackCard } from "@/components/AcademyTrackCard";
@@ -79,20 +80,29 @@ describe("D14 public promises", () => {
     expect(await screen.findByText(lang === "en" ? "Course topics preview · content in preparation" : "課程主題預覽 · 內容準備中")).toBeInTheDocument();
   });
   for (const lang of ["en", "zh"] as const) {
-    it(`contact ${lang}: collects nothing and never claims receipt or storage`, async () => {
+    it(`contact ${lang}: stores nothing, sends only through the visitor's email app, never claims receipt`, async () => {
       localStorage.setItem("lang", lang);
       const { container } = page(Contact);
       await screen.findByRole("heading", { level: 1 });
-      // The preview form was removed rather than made to look functional.
-      expect(container.querySelectorAll("form")).toHaveLength(0);
-      expect(container.querySelectorAll("input, textarea")).toHaveLength(0);
-      expect(container.textContent).toMatch(lang === "en" ? /does not collect or send/i : /不會收集或傳送/);
+      // The form has no server action: it only builds a mailto: draft on the visitor's device.
+      const forms = container.querySelectorAll("form");
+      expect(forms).toHaveLength(1);
+      expect(forms[0].getAttribute("action")).toBeNull();
+      expect(container.textContent).toMatch(lang === "en" ? /does not store/i : /不會儲存/);
+      expect(container.textContent).toContain("business@adfocate.com");
       expect(container.textContent).not.toMatch(/Received|we got it|recorded your interest|已收到|收到喇|本機記低|24h|真人回覆/);
       const fetch = vi.spyOn(globalThis, "fetch");
       expect(fetch).not.toHaveBeenCalled();
       fetch.mockRestore();
     });
   }
+  it("contact mailto carries the topic, sender and message to the business inbox", () => {
+    const href = buildContactMailto({ topic: "品牌合作", name: "Amy", company: "Tea Co", email: "amy@example.com", message: "Hello\nworld" });
+    expect(href.startsWith("mailto:business@adfocate.com?subject=")).toBe(true);
+    const url = new URL(href);
+    expect(url.searchParams.get("subject")).toBe("[品牌合作] Tea Co");
+    expect(url.searchParams.get("body")).toBe("Amy · Tea Co\namy@example.com\n\nHello\nworld");
+  });
 });
 
 describe("D14 Academy availability is separate from eligibility", () => {

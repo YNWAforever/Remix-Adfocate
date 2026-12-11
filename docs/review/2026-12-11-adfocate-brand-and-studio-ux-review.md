@@ -73,9 +73,9 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 - **Terms:** Chinese copy uses 簡報, 短片 and 經驗值 instead of Brief, Reels and XP. Seeded Academy content gets the same change through `supabase/migrations/20261211120000_academy_chinese_terms.sql`, which still has to be run by hand on the live database.
 - **Cantonese removed:** the old pre-shell Home, Brands, Creators and Earn pages, a few creator app and notification strings, and the server's match reasons now use written Chinese. The AI prompt that rewrites match reasons asks for written Chinese too. Generated social hooks (`server/lib/hookGen.ts`) and the AI prompt that polishes them use written Chinese too.
 - **Academy icons:** guides, playbooks, resources and courses show a lucide icon chosen from the staff-entered emoji (`src/components/AcademyIcon.tsx`); unknown emoji fall back to a book icon, and the admin editor previews the icon next to the field.
+- **Contact page:** a real form (topic, name, company, email, message) that opens the visitor's email app with a draft to business@adfocate.com. Nothing is stored or sent by the site, and the page says so; it never claims a message was received. Direct email, copy-email and phone (+852 3622 5388) are listed; emoji and the English eyebrow are gone.
 
 ## Not done / still open
 
 - Copy marked 待確認 in the guideline (positioning line "Creator marketing that works like a system") is not used.
 - Client logo wall from the mockup is not included: the guideline requires authorisation before naming clients.
-- Contact form behaviour unchanged.

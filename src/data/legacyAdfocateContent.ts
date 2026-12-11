@@ -47,6 +47,7 @@ export type LegacyAffiliateStep = {
 
 export const legacyContact = {
   email: "business@adfocate.com",
+  phone: "+852 3622 5388",
 } as const;
 
 export function localized(text: LocalizedText, lang: ContentLang): string {
