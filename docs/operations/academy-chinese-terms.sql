@@ -1,4 +1,6 @@
--- Academy copy: use Chinese terms instead of Brief, Reels and XP in the Chinese fields.
+-- One-off content update (not a schema migration): Academy copy uses Chinese terms instead of
+-- Brief, Reels and XP in the Chinese fields. Run by hand against a database seeded by
+-- 0028_academy_content.sql, the same way that seed is applied (raw SQL).
 -- Brief → 簡報, Reels → 短片, XP → 經驗值. English fields (title_en, excerpt_en, body_en,
 -- *_en metadata) are left alone. Each statement only rewrites exact phrases from the
 -- 0028 seed, so it is safe to run twice and leaves staff-edited text that no longer
