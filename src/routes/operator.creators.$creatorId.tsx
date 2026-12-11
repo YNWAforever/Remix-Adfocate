@@ -21,7 +21,7 @@ import {
   type AdminNoteCategory,
 } from "@/lib/admin";
 import { useI18n } from "@/lib/i18n";
-import { SCORE_LABELS, useAdminText } from "@/lib/adminLabels";
+import { AUDIT_EVENT_LABELS, SCORE_LABELS, useAdminText } from "@/lib/adminLabels";
 import { creatorQueueUrl, parseCreatorQueueSearch, safeCreatorQueueReturn } from "@/lib/creatorQueueSearch";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 
@@ -491,7 +491,7 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
                             className="rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-3 py-2"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-sm font-bold">{eventType}</span>
+                              <span className="text-sm font-bold" title={eventType}>{label(AUDIT_EVENT_LABELS, eventType)}</span>
                               <span className="text-xs text-[var(--color-soft-ink)]">{fmtDate(readString(entry, "created_at"))}</span>
                             </div>
                           </div>

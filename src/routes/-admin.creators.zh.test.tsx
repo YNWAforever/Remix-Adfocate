@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { REVIEW_STATUS_LABELS, RISK_LABELS, SOCIAL_LABELS } from "@/lib/adminLabels";
+import { AUDIT_EVENT_LABELS, REVIEW_STATUS_LABELS, RISK_LABELS, SOCIAL_LABELS } from "@/lib/adminLabels";
 import { ReviewBadge, RiskBadge, SocialSyncBadge } from "@/components/operator/OperatorBadges";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
@@ -18,5 +18,11 @@ describe("admin labels in Chinese", () => {
     for (const value of ["needs_review", "approved", "flagged"]) expect(REVIEW_STATUS_LABELS[value]).toHaveLength(2);
     for (const value of ["low", "medium", "high", "unknown"]) expect(RISK_LABELS[value]).toHaveLength(2);
     for (const value of ["API-synced", "Not synced", "Ownership verified", "Ownership not verified"]) expect(SOCIAL_LABELS[value]).toHaveLength(2);
+  });
+
+  it("labels every audit event the database writes for creators", () => {
+    for (const value of ["application.decided", "creator_note.created", "creator_review.updated", "legacy_evidence.correction_requested", "mission_shortlist.created", "mission_shortlist.updated", "reward.settled", "submission.approved", "submission.rejected"]) {
+      expect(AUDIT_EVENT_LABELS[value]).toHaveLength(2);
+    }
   });
 });

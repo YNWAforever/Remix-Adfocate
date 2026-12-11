@@ -234,7 +234,7 @@ describe("operator creator detail", () => {
     expect(screen.getByText("45,000 followers")).toBeInTheDocument();
     expect(screen.getByText("Ownership not verified")).toBeInTheDocument();
     expect(screen.getByText("Good samples.")).toBeInTheDocument();
-    expect(screen.getByText("creator_review.updated")).toBeInTheDocument();
+    expect(screen.getByText("Creator review updated")).toBeInTheDocument();
     expect(screen.getByText("夏日面膜")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Profile media" })).toBeInTheDocument();
     expect(screen.getByText("71% complete")).toBeInTheDocument();

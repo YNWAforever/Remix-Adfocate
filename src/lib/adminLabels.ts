@@ -65,6 +65,20 @@ export const CONTENT_KIND_LABELS: Record<string, Pair> = {
   resource: ["資源", "Resource"],
 };
 
+/** Event names written to operator_audit_events (creator detail timeline). */
+export const AUDIT_EVENT_LABELS: Record<string, Pair> = {
+  "application.decided": ["已處理任務申請", "Application decided"],
+  "creator_note.created": ["新增內部備註", "Internal note added"],
+  "creator_review.updated": ["更新創作者審核", "Creator review updated"],
+  "legacy_evidence.correction_requested": ["要求修正作品網址", "Work URL correction requested"],
+  "mission_shortlist.created": ["加入任務入選名單", "Added to mission shortlist"],
+  "mission_shortlist.updated": ["更新任務入選狀態", "Mission shortlist updated"],
+  "reward.settled": ["獎勵已結算", "Reward settled"],
+  "submission.approved": ["作品已核准", "Submission approved"],
+  "submission.rejected": ["作品未獲接納", "Submission rejected"],
+  unknown_event: ["未知事件", "Unknown event"],
+};
+
 /** Picks the zh or en string for the current language. */
 export function useAdminText() {
   const { lang } = useI18n();
