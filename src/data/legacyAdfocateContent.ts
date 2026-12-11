@@ -66,7 +66,7 @@ export const legacyActivationServices: ActivationService[] = [
     },
     outcomes: [
       { en: "Creator shortlist and matching", zh: "創作者篩選及配對" },
-      { en: "Sponsored content briefs", zh: "贊助內容 Brief 及活動指引" },
+      { en: "Sponsored content briefs", zh: "贊助內容簡報及活動指引" },
       { en: "Campaign reporting and next-step learning", zh: "活動報告及下一步優化建議" },
     ],
     legacySource: "Adfocate service: Influencer and KOL marketing",
@@ -77,7 +77,7 @@ export const legacyActivationServices: ActivationService[] = [
     id: "reels-content",
     title: {
       en: "Reels and content creation",
-      zh: "Reels 及內容製作",
+      zh: "短片及內容製作",
     },
     summary: {
       en: "Turn brand messages into short videos, social-first photo assets, captions, and creator-ready content directions.",
@@ -233,7 +233,7 @@ export const legacyAffiliateSteps: LegacyAffiliateStep[] = [
     title: { en: "Create", zh: "創作" },
     description: {
       en: "Creators follow the brief, create original content with shoppable links or mission proof, and submit it for validation.",
-      zh: "創作者按 Brief 製作原創內容，加入可購物連結或任務證明，並提交審核。",
+      zh: "創作者按簡報製作原創內容，加入可購物連結或任務證明，並提交審核。",
     },
   },
   {
@@ -432,7 +432,7 @@ export const legacyPlaybookTopics: LegacyPlaybookTopic[] = [
       },
       {
         en: "Match format to behavior: Reels for discovery, Stories for warm audiences.",
-        zh: "按受眾行為選擇格式：Reels 負責觸及新受眾，Stories 面向熟悉受眾。",
+        zh: "按受眾行為選擇格式：短片負責觸及新受眾，Stories 面向熟悉受眾。",
       },
     ],
     format: "Playbook",

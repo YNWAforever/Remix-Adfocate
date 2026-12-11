@@ -170,7 +170,7 @@ function PreviewSession({ model, disabled = false, onConfirm, onEdit, onCancel, 
             <summary>{tx("審核版本詳情", "Approval version details")}</summary>
             <dl className="s-publish-facts"><div><dt>{tx("核准版本", "Approved version")}</dt><dd>{model.mission.approvedVersionId ?? tx("未核准", "Not approved")}</dd></div><div><dt>{tx("指示版本", "Instruction revision")}</dt><dd>{model.mission.instructionRevision}</dd></div></dl>
           </details>
-        </> : <p>{tx("個人創作，不另計積分或 XP。", "Personal creation; no additional points or XP.")}</p>}
+        </> : <p>{tx("個人創作，不另計積分或經驗值。", "Personal creation; no additional points or XP.")}</p>}
       </div>
     </div>
     <p className="s-publish-deadline">{tx("預覽有效至：", "Preview expires: ")}<span>{model.expiresAt}</span></p>

@@ -112,7 +112,7 @@ it("counts the verified badges next to the recent threads",()=>{
 });
 it("spells out the experience left before the next level",()=>{
   render(<StudioHome/>);
-  expect(screen.getByText(/還差 2,655 XP 到/)).toBeInTheDocument();
+  expect(screen.getByText(/還差 2,655 經驗值到/)).toBeInTheDocument();
 });
 it("shows how many points are left before the next reward",()=>{
   h.balance=98765;

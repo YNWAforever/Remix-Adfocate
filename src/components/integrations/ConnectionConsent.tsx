@@ -31,7 +31,7 @@ export function ProposedPermissions({ provider }: { provider: ProviderId }) {
   return <details className="i-details"><summary>{tx("擬議真實試點權限", "Proposed live pilot permissions")}</summary>
     <p>{tx("以下只作事前說明，尚未要求或授予真實權限。連接、選取、處理及轉存是四個獨立決定。", "For review only; no live permissions have been requested or granted. Connection, selection, processing and sharing are four separate decisions.")}</p>
     <ScopeDisclosure scopes={scopes} proposed />
-    <p className="i-note">{tx("來源及 Brief 預設私人。可讀取或下載不代表有處理或轉分享權。AI 與任務接收者用途均需另行確認。", "Sources and Briefs are private by default. Reading or downloading does not grant processing or sharing rights. AI and mission-recipient use each need separate confirmation.")}</p>
+    <p className="i-note">{tx("來源及簡報預設私人。可讀取或下載不代表有處理或轉分享權。AI 與任務接收者用途均需另行確認。", "Sources and Briefs are private by default. Reading or downloading does not grant processing or sharing rights. AI and mission-recipient use each need separate confirmation.")}</p>
   </details>;
 }
 

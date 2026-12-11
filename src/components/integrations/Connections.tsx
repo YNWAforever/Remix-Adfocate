@@ -110,7 +110,7 @@ function ConnectionsForOwner() {
   if (loginRequired || unauthorized) return <StudioLoginRequired context="connections"/>;
   const disabled = query.data?.mode === "disabled";
   return <div className="integration-ui i-page">
-    <header className="i-hero"><div><p className="i-eyebrow">{tx("你的創作技能收藏", "Your creative skill collection")}</p><h1>{tx("把靈感，連在一起。", "Make room for more ideas.")}</h1><p>{disabled ? tx("資料連接尚未開放。你仍可用手動來源創作、整理 Brief 及完成基本任務。", "Data connections are not open yet. You can still create with manual sources, build briefs and complete basic missions.") : tx("選一個小幫手，帶著自己的資料開始創作。每一步由你決定。", "Choose a little helper. Bring your own sources into your creative process, one choice at a time.")}</p>{disabled ? <span className="i-badge">{tx("規劃中 · 未開放", "Planned · not open")}</span> : <IntegrationModeBadge mode={query.data?.mode} />}</div><Sprout /></header>
+    <header className="i-hero"><div><p className="i-eyebrow">{tx("你的創作技能收藏", "Your creative skill collection")}</p><h1>{tx("把靈感，連在一起。", "Make room for more ideas.")}</h1><p>{disabled ? tx("資料連接尚未開放。你仍可用手動來源創作、整理簡報及完成基本任務。", "Data connections are not open yet. You can still create with manual sources, build briefs and complete basic missions.") : tx("選一個小幫手，帶著自己的資料開始創作。每一步由你決定。", "Choose a little helper. Bring your own sources into your creative process, one choice at a time.")}</p>{disabled ? <span className="i-badge">{tx("規劃中 · 未開放", "Planned · not open")}</span> : <IntegrationModeBadge mode={query.data?.mode} />}</div><Sprout /></header>
     {query.data?.mode === "live_pilot" && !live && <D0Notice />}
     {live && <LivePilotNotice />}
     {liveNotice && <p role="status" className="i-note">{liveNotice}</p>}
@@ -125,7 +125,7 @@ function ConnectionsForOwner() {
       </div>
     </> : <>
       <ol className="i-steps"><li><span aria-hidden>01</span>{tx("檢視連接權限", "Review access")}</li><li><span aria-hidden>02</span>{tx("挑選私人來源", "Choose private sources")}</li><li><span aria-hidden>03</span>{tx("另行確認 AI 與分享", "Decide AI & sharing")}</li></ol>
-      {!live && <p className="i-note">{tx("這裡是模擬體驗，不會連接真實平台。連接、同步及匯入不會發放積分或 XP，亦不代表帳號擁有權已核實。", "This is a mock experience with no live provider connection. Connecting, syncing and importing earn no points or XP, and do not verify account ownership.")}</p>}
+      {!live && <p className="i-note">{tx("這裡是模擬體驗，不會連接真實平台。連接、同步及匯入不會發放積分或經驗值，亦不代表帳號擁有權已核實。", "This is a mock experience with no live provider connection. Connecting, syncing and importing earn no points or XP, and do not verify account ownership.")}</p>}
       {live ? <LiveProviders connections={query.data?.connections ?? []} /> : <div className="i-grid">{(["instagram", "google_drive"] as const).map(provider => <ProviderConnection key={provider} provider={provider} mode={query.data?.mode} enabled={query.data?.mode === "mock"} connection={query.data?.connections.find(item => item.provider === provider)} onLoginRequired={() => setLoginRequired(true)} />)}</div>}
     </>}
     <section className="i-basic"><div><h2>{tx("先創作，也很好。", "You can start right here.")}</h2><p>{tx("連接是選項，基本任務隨時可做。", "Connections are optional. Basic missions are always available.")}</p></div><Link to="/home" className="i-button i-primary">{tx("先開始創作", "Start creating now")}</Link></section>

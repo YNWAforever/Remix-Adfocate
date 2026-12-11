@@ -14,24 +14,24 @@ vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.i
 import { StudioWorkspace } from "./StudioWorkspace";
 it("copies saved private content without writes, clears targets and focuses the editor",()=>{
   prepare();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
   expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
-  expect(screen.getByRole("heading",{name:"你的拍攝 Brief"})).toHaveFocus();
+  expect(screen.getByRole("heading",{name:"你的拍攝簡報"})).toHaveFocus();
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
   expect(screen.getByRole("textbox",{name:"段落 1"}).id).not.toBe("brief-private-section");
   expect(screen.getByRole("combobox",{name:"選擇已接任務"})).toHaveValue("");
-  expect(screen.getByRole("button",{name:"保存私人 Brief"})).toBeEnabled();
+  expect(screen.getByRole("button",{name:"保存私人簡報"})).toBeEnabled();
   expect(h.mutate).not.toHaveBeenCalled();
 });
 it("keeps unsaved edits on cancel and returns focus to the initiating card",()=>{
   prepare();fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Keep this"}});
-  const button=screen.getByRole("button",{name:"複製 Brief v1 成新草稿"});fireEvent.click(button);
+  const button=screen.getByRole("button",{name:"複製簡報 v1 成新草稿"});fireEvent.click(button);
   fireEvent.click(screen.getByRole("button",{name:"保留目前草稿"}));
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Keep this");expect(button).toHaveFocus();
 });
 it.each(["revoked","removed"])("revalidates %s while replacement is open",kind=>{
   const view=prepare();fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Keep this"}});
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
   if(kind==="revoked")h.detail!.sources[0].revoked_at="2026-11-05";else h.detail!.briefs=[];
   view.rerender(<StudioWorkspace threadId="thread"/>);
   fireEvent.click(screen.getByRole("button",{name:"以此版本建立草稿"}));
@@ -41,45 +41,45 @@ it.each(["revoked","removed"])("revalidates %s while replacement is open",kind=>
 it("retains unknown save request and blocks copying until the same request resolves",async()=>{
   h.mutate.mockRejectedValue(new Error("offline"));prepare();
   fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Edit"}});
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
   await waitFor(()=>expect(document.body).toHaveTextContent("未能保存"));
-  expect(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"})).toBeDisabled();
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+  expect(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
   await waitFor(()=>expect(h.mutate).toHaveBeenCalledTimes(2));
   expect(h.mutate.mock.calls[1][0].requestId).toBe(h.mutate.mock.calls[0][0].requestId);
 });
 it.each([false,true])("marks exactly saved copy saved without clobbering later edits (edit=%s)",async edit=>{
   let resolve!:(v:unknown)=>void;h.mutate.mockImplementation(()=>new Promise(r=>{resolve=r;}));prepare();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
-  expect(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
+  expect(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"})).toBeDisabled();
   const saved=h.mutate.mock.calls[0][0].payload.sections;
   if(edit)fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Later edit"}});
   resolve({result:{...h.detail!.briefs[0],id:"new",version:2,sections:saved}});
-  await waitFor(()=>expect(document.body).toHaveTextContent("私人 Brief 已保存"));
+  await waitFor(()=>expect(document.body).toHaveTextContent("私人簡報已保存"));
   expect(screen.getByText(edit?"由 v1 複製 · 未保存 · 私人":"由 v1 複製 · 已保存 · 私人")).toBeVisible();
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue(edit?"Later edit":"Private observation");
 });
 it("handles detail refetch before save resolution and never steals typing focus",async()=>{
   let resolve!:(v:unknown)=>void;h.mutate.mockImplementation(()=>new Promise(r=>{resolve=r;}));const view=prepare();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
   const saved={...h.detail!.briefs[0],id:"saved",version:2,sections:h.mutate.mock.calls[0][0].payload.sections};
   h.detail={...h.detail!,thread:{...h.detail!.thread,revision:3},briefs:[saved,...h.detail!.briefs]};
   view.rerender(<StudioWorkspace threadId="thread"/>);
   const input=screen.getByRole("textbox",{name:"段落 1"});input.focus();fireEvent.change(input,{target:{value:"Newer local edit"}});
-  resolve({result:saved});await waitFor(()=>expect(document.body).toHaveTextContent("私人 Brief 已保存"));
+  resolve({result:saved});await waitFor(()=>expect(document.body).toHaveTextContent("私人簡報已保存"));
   view.rerender(<StudioWorkspace threadId="thread"/>);
   expect(input).toHaveValue("Newer local edit");expect(input).toHaveFocus();
   expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
 });
 it("failed copied save retains origin and sections; 401 removes the replacement chooser",async()=>{
   h.mutate.mockRejectedValue(new ApiError(409,"stale","stale"));const view=prepare();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
   await waitFor(()=>expect(document.body).toHaveTextContent("未能保存"));
   expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
   expect(screen.getByRole("button",{name:"保留目前草稿"})).toBeVisible();
   h.error=new ApiError(401,"no_auth","no_auth");view.rerender(<StudioWorkspace threadId="thread"/>);
   expect(screen.queryByRole("button",{name:"保留目前草稿"})).not.toBeInTheDocument();
@@ -264,7 +264,7 @@ it("shows which read-only data backed a saved reply",async()=>{
 });
 function prepare() {
   const view=render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.click(screen.getByRole("tab",{name:"Brief 與成果"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
   fireEvent.change(screen.getByRole("combobox",{name:"選擇已接任務"}),{target:{value:"submission"}});
   fireEvent.change(screen.getByRole("combobox",{name:"選擇交付項目"}),{target:{value:"item"}});
   return view;
@@ -283,9 +283,9 @@ it.each(["chat","save","share","revoke"])("requires login after %s command 401 w
       fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"Private input"}});
       fireEvent.click(screen.getByRole("button",{name:"送出"}));
     } else if(action==="save") {
-      fireEvent.click(screen.getByRole("tab",{name:"Brief 與成果"}));
+      fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
       fireEvent.change(screen.getByRole("textbox",{name:"段落 2"}),{target:{value:"Edited private idea"}});
-      fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+      fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
     } else {
       fireEvent.click(screen.getByRole("tab",{name:"證據"}));
       fireEvent.click(screen.getByRole("button",{name:"撤銷來源"}));
@@ -333,9 +333,9 @@ it("contains the entire thread when its integration source panel requires login"
 it("retains the edited brief on a transient save failure",async()=>{
   h.mutate.mockRejectedValue(new ApiError(503,"offline","offline"));
   render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.click(screen.getByRole("tab",{name:"Brief 與成果"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
   fireEvent.change(screen.getByRole("textbox",{name:"段落 2"}),{target:{value:"Keep my draft"}});
-  fireEvent.click(screen.getByRole("button",{name:"保存私人 Brief"}));
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
   await screen.findByText("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。");
   expect(screen.getByRole("textbox",{name:"段落 2"})).toHaveValue("Keep my draft");
   expect(screen.queryByRole("link",{name:"前往登入"})).not.toBeInTheDocument();
@@ -349,10 +349,10 @@ it("blocks copy during sharing and clears receipt and all consent on an accepted
   let resolve!:(v:unknown)=>void;h.mutate.mockImplementation(()=>new Promise(r=>{resolve=r;}));prepare();
   fireEvent.click(screen.getByRole("checkbox",{name:/段落 2/}));fireEvent.click(screen.getByRole("checkbox",{name:/我已檢查所選內容/}));
   fireEvent.click(screen.getByRole("button",{name:"存入原任務草稿"}));
-  expect(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"})).toBeDisabled();
+  expect(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"})).toBeDisabled();
   resolve({result:{id:"receipt",brief_id:"brief",submission_id:"submission",work_item_id:"item",section_ids:["own"],draft_revision:3,created_at:"2026-11-05"}});
   await screen.findByRole("link",{name:"前往任務核對並提交"});
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"}));
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"}));
   expect(screen.queryByRole("link",{name:"前往任務核對並提交"})).not.toBeInTheDocument();
   expect(screen.getByRole("checkbox",{name:/段落 2/})).not.toBeChecked();
   expect(screen.getByRole("checkbox",{name:/我已檢查所選內容/})).not.toBeChecked();
@@ -383,24 +383,24 @@ it("keeps the composer before the four growth cards on the empty Studio entry",(
 it("asks for confirmation before applying a proposed brief",async()=>{
   h.chat.mockResolvedValue({persistence:"saved",request_id:"req-1",conversation_id:"conv-1",answer:"我建議兩段內容。",proposals:[{kind:"brief",sections:["第一段：真實體驗","第二段：產品限制"]}]});
   render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我擬一個 Brief"}});
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我擬一個簡報"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
-  expect(await screen.findByText("建議的私人 Brief")).toBeVisible();
-  expect(screen.getByText("不會自動保存；你仍可在 Brief 分頁檢查及保存。")).toBeVisible();
-  fireEvent.click(screen.getByRole("button",{name:"套用到 Brief 編輯器"}));
+  expect(await screen.findByText("建議的私人簡報")).toBeVisible();
+  expect(screen.getByText("不會自動保存；你仍可在簡報分頁檢查及保存。")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"套用到簡報編輯器"}));
   expect(await screen.findByDisplayValue("第一段：真實體驗")).toBeVisible();
 });
 it("executes a signed proposal only after the confirm click",async()=>{
   h.chat.mockResolvedValue({persistence:"saved",request_id:"req-2",conversation_id:"conv-2",answer:"我建議兩段內容。",proposals:[{kind:"brief",sections:["第一段：真實體驗"],token:"signed-token"}]});
   const apiFetch=vi.spyOn(api,"apiFetch").mockResolvedValue({ok:true} as never);
   render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我擬一個 Brief"}});
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我擬一個簡報"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
-  const confirm=await screen.findByRole("button",{name:"確認並保存私人 Brief"});
+  const confirm=await screen.findByRole("button",{name:"確認並保存私人簡報"});
   expect(apiFetch).not.toHaveBeenCalledWith("/studio/proposals/execute",expect.anything());
   fireEvent.click(confirm);
   await waitFor(()=>expect(apiFetch).toHaveBeenCalledWith("/studio/proposals/execute",{method:"POST",body:JSON.stringify({token:"signed-token",sections:["第一段：真實體驗"]})}));
-  expect(await screen.findByText("已保存私人 Brief。")).toBeVisible();
+  expect(await screen.findByText("已保存私人簡報。")).toBeVisible();
   apiFetch.mockRestore();
 });
 it("shows tools saved with an earlier reply after reload",()=>{
@@ -443,7 +443,7 @@ it("keeps the thread-local growth draft across existing Studio tabs",async()=>{
   await screen.findByText("合成示例 · 未驗證");
   const draft=screen.getByLabelText("下一篇貼文草稿");
   fireEvent.change(draft,{target:{value:"Keep this local draft"}});
-  fireEvent.click(screen.getByRole("tab",{name:"Brief 與成果"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
   fireEvent.click(screen.getByRole("tab",{name:"討論"}));
   expect(screen.getByLabelText("下一篇貼文草稿")).toHaveValue("Keep this local draft");
 });

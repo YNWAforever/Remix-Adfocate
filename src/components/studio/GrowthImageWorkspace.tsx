@@ -674,7 +674,7 @@ function GrowthWorkspaceBoundary({
               </button>
               {onOpenBrief && (
                 <button type="button" className="s-btn" onClick={onOpenBrief}>
-                  {tx("前往私人 Brief", "Open private brief")}
+                  {tx("前往私人簡報", "Open private brief")}
                   <ArrowRight size={16} />
                 </button>
               )}

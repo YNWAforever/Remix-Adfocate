@@ -280,7 +280,7 @@ function PillarsSection() {
       icon: TrendingUp,
       tag: "02 · Leveling",
       title: tx("Leveling Engine", "升級引擎"),
-      desc: tx("XP follows the applicable mission approval rules.", "XP 按各任務適用的審核規則計算。"),
+      desc: tx("XP follows the applicable mission approval rules.", "經驗值按各任務適用的審核規則計算。"),
       variant: "game-card-yellow",
     },
     {

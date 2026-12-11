@@ -29,7 +29,7 @@ function PackagesPage() {
           <Link to="/contact" className="s-btn s-primary">{tx("規劃活動", "Plan a campaign")}<ArrowRight size={17}/></Link>
           <Link to="/playbooks" className="s-btn">{tx("瀏覽成長指南", "Browse playbooks")}</Link>
         </div>
-        <small>{tx("香港市場 · 自由組合 · 每個方案均附 Brief、交付物及報告。", "Hong Kong market · mix & match · each package includes a brief, deliverables and a report.")}</small>
+        <small>{tx("香港市場 · 自由組合 · 每個方案均附簡報、交付物及報告。", "Hong Kong market · mix & match · each package includes a brief, deliverables and a report.")}</small>
       </section>
 
       <section className="s-stack" aria-label={tx("活動格式", "Campaign formats")}>

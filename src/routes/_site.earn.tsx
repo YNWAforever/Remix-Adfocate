@@ -15,7 +15,7 @@ const ENTRY_PRODUCTS = [
 const FLOW = [
   ["01", "申請", "Apply", "提交個人檔案、社交帳號與想接的 Offer。", "Submit your profile, social accounts and the offers you want."],
   ["02", "配對", "Match", "按受眾、內容類別與平台表現配對合適品牌。", "Get matched to brands by audience, category and platform performance."],
-  ["03", "創作", "Create", "按 Brief 製作原創內容，加入可追蹤連結或任務證明。", "Create original work from the brief with trackable links or mission proof."],
+  ["03", "創作", "Create", "按簡報製作原創內容，加入可追蹤連結或任務證明。", "Create original work from the brief with trackable links or mission proof."],
   ["04", "核實收益", "Earn after verification", "經驗證的成果累積積分、佣金與等級進度。", "Verified outcomes build points, commissions and level progress."],
 ];
 

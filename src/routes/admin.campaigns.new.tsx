@@ -132,8 +132,8 @@ function NewCampaign() {
             <input aria-label="完成獎勵分數" type="number" min={0} value={bonusPoints} onChange={(e) => setBonusPoints(Number(e.target.value))} className={field} />
           </label>
           <label className="block space-y-1">
-            <span className={labelCls}>完成獎勵 XP</span>
-            <input aria-label="完成獎勵 XP" type="number" min={0} value={bonusXp} onChange={(e) => setBonusXp(Number(e.target.value))} className={field} />
+            <span className={labelCls}>完成獎勵經驗值</span>
+            <input aria-label="完成獎勵經驗值" type="number" min={0} value={bonusXp} onChange={(e) => setBonusXp(Number(e.target.value))} className={field} />
           </label>
         </div>
 

@@ -9,9 +9,9 @@ it("renders private versions, latest by maximum version, and safe read-only prev
   const onCopy=vi.fn();render(<SavedOutputCards threadId="thread" briefs={[old,latest]} sources={[]} onCopy={onCopy}/>);
   expect(screen.getByText("最新版本")).toBeInTheDocument();expect(screen.getAllByText("私人")).toHaveLength(2);
   expect(document.body).not.toHaveTextContent("SECRET_UNAVAILABLE");
-  expect(screen.getByRole("button",{name:"複製 Brief v1 成新草稿"})).toBeDisabled();
-  fireEvent.click(screen.getByText("預覽 Brief v2"));expect(onCopy).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button",{name:"複製 Brief v2 成新草稿"}));expect(onCopy).toHaveBeenCalledWith("new");
+  expect(screen.getByRole("button",{name:"複製簡報 v1 成新草稿"})).toBeDisabled();
+  fireEvent.click(screen.getByText("預覽簡報 v2"));expect(onCopy).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"複製簡報 v2 成新草稿"}));expect(onCopy).toHaveBeenCalledWith("new");
 });
 it("explains command blocking and handles empty history",()=>{
   const view=render(<SavedOutputCards threadId="thread" briefs={[latest]} sources={[]} disabledReason="請先確認結果" onCopy={vi.fn()}/>);

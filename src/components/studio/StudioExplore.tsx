@@ -6,7 +6,7 @@ export function StudioExplore() {
   const tx=useStudioText();
   const steps=[
     ["選一張任務卡","Pick a mission","先看資格、交付要求、時間和獎勵。","Check eligibility, requirements, timing and rewards.",Compass],
-    ["把想法聊清楚","Talk through your idea","加入有權使用的來源，另存一份私人 Brief。","Use sources you may access, then save a private brief.",MessageCircle],
+    ["把想法聊清楚","Talk through your idea","加入有權使用的來源，另存一份私人簡報。","Use sources you may access, then save a private brief.",MessageCircle],
     ["交出可核實的作品","Submit verifiable work","沿原有任務流程審核、發佈並提交證明。","Follow the mission's review, publication and proof steps.",ShieldCheck],
     ["查看積分與獎賞","Check points and rewards","處理中的獎賞不是付款，亦不可提取。積分記錄以錢包為準。","A pending reward is not payment and cannot be withdrawn. Point records stay in your wallet.",Gift],
   ] as const;

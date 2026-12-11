@@ -149,7 +149,7 @@ export const academyTracks: AcademyTrack[] = [
   },
   {
     id: "a3",
-    title: { en: "Instagram Reels Growth", zh: "Instagram Reels 增長術" },
+    title: { en: "Instagram Reels Growth", zh: "Instagram 短片增長術" },
     level: "L2+",
     requiredLevel: "L2",
     duration: { en: "5 lessons", zh: "5堂課" },

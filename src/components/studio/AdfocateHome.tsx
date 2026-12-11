@@ -12,7 +12,7 @@ export function AdfocateHome() {
   const tx = useStudioText();
   const services = [
     ["01", "YouTube", tx("Shorts 與長片", "Shorts and long-form"), tx("Shorts 與長片創作者合作，交付廣告就緒成片、必要披露及授權文件。", "Shorts and long-form creator campaigns, delivered ad-ready with required disclosures and licensing.")],
-    ["02", "Instagram", tx("Reels 與 Feed", "Reels and Feed"), tx("Reels 與 Feed 創作者內容策劃與製作，強調品牌安全與清晰授權。", "Reels and Feed content, planned and produced with clear licensing and brand safety.")],
+    ["02", "Instagram", tx("短片與 Feed", "Reels and Feed"), tx("短片與 Feed 創作者內容策劃與製作，強調品牌安全與清晰授權。", "Reels and Feed content, planned and produced with clear licensing and brand safety.")],
     ["03", "Threads", tx("對話式內容", "Conversational"), tx("適合需要快速、對話式內容的品牌檔期，仍保留人工把關與品牌審批。", "Fast, conversational brand moments, with human QA and formal approval before publishing.")],
     ["04", "KOCmax", tx("大規模 KOC", "KOC at scale"), tx("Adfocate 使用 KOCmax 管理大規模 KOC 合作：配對、簡報、製作、質檢及成效分析。", "Adfocate uses KOCmax to run larger KOC campaigns: matching, briefing, production, quality checks and reporting.")],
   ] as const;
@@ -91,7 +91,7 @@ export function AdfocateHome() {
           <div>
             <span className="a-kicker">KOCmax</span>
             <h2 id="a-creators">{tx("香港創作者：在 KOCmax 工作室接任務", "Creators: take on missions in the KOCmax studio")}</h2>
-            <p className="a-lede">{tx("KOCmax 是 Adfocate 管理大規模 KOC 合作的工作流程。選任務、整理 Brief、提交作品，經人工審核及核實後才記錄獎勵。", "KOCmax is Adfocate’s workflow for KOC campaigns at scale. Pick a mission, plan a brief and submit your work. Rewards are recorded only after human review and verification.")}</p>
+            <p className="a-lede">{tx("KOCmax 是 Adfocate 管理大規模 KOC 合作的工作流程。選任務、整理簡報、提交作品，經人工審核及核實後才記錄獎勵。", "KOCmax is Adfocate’s workflow for KOC campaigns at scale. Pick a mission, plan a brief and submit your work. Rewards are recorded only after human review and verification.")}</p>
             <div className="s-row" style={{ marginTop: 20 }}>
               <Link className="s-btn s-primary" to="/login" search={{ mode: "signup", next: "/home" }}>{tx("加入創作者工作室", "Join the creator studio")}<ArrowRight size={17} aria-hidden/></Link>
               <Link className="s-btn" to="/login">{tx("登入", "Sign in")}</Link>

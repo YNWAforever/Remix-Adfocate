@@ -263,7 +263,7 @@ function HowItWorksSection() {
       label: t("creators.how.s2"),
       desc: tx(
         "Pick missions that match your niche, follow the brief, submit content, and get approved.",
-        "揀啱你風格的任務，跟住 Brief 交稿，等審批通過。",
+        "揀啱你風格的任務，跟住簡報交稿，等審批通過。",
       ),
     },
     {
@@ -279,7 +279,7 @@ function HowItWorksSection() {
       label: t("creators.how.s4"),
       desc: tx(
         "As your reliability and quality scores rise, unlock paid UGC jobs, campaign fees, and better brand briefs.",
-        "可靠度同質素分數上升後，解鎖付費 UGC 工作、活動費用同更好的品牌 Brief。",
+        "可靠度同質素分數上升後，解鎖付費 UGC 工作、活動費用同更好的品牌簡報。",
       ),
     },
     {
@@ -422,7 +422,7 @@ function CreatorLevelsSection() {
             <p className="mt-3 text-[var(--color-soft-ink)]">
               {tx(
                 "XP thresholds follow the current level rules. Opportunity and income examples below are illustrative; availability and rewards depend on each mission.",
-                "XP 門檻依照現行等級規則。以下機會及收入僅供示範，實際資格及獎勵以各任務為準。",
+                "經驗值門檻依照現行等級規則。以下機會及收入僅供示範，實際資格及獎勵以各任務為準。",
               )}
             </p>
           </div>
@@ -573,7 +573,7 @@ function CreatorPassportFullSection() {
               <div className="relative">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="font-heading text-xs font-semibold text-[var(--color-paper)]/80">
-                    {tx("XP Progress to Next Level", "距離下一級的 XP 進度")}
+                    {tx("XP Progress to Next Level", "距離下一級的經驗值進度")}
                   </span>
                   <span className="font-mono text-[11px] font-bold text-[var(--color-acid)]">
                     {passport.xp.toLocaleString()} / {passport.xpNext.toLocaleString()} XP

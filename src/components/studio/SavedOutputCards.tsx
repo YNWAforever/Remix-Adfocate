@@ -25,14 +25,14 @@ export function SavedOutputCards({ threadId, briefs, sources, disabledReason, on
         <small>{Number.isNaN(date.getTime()) ? tx("保存時間未提供", "Save time unavailable") : `${new Intl.DateTimeFormat("zh-HK", {dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(date)} HKT`}</small>
         <p className="s-saved-snippet">{inspected.sections[0]?.text?.slice(0,100) ?? unavailable}</p>
         <small>{sourceIds.length ? tx(`引用 ${sourceIds.length} 項來源`, `${sourceIds.length} sources cited`) : tx("創作者自訂構思", "Creator-authored idea")}</small>
-        <details><summary>{tx(`預覽 Brief v${brief.version}`, `Preview Brief v${brief.version}`)}</summary>
+        <details><summary>{tx(`預覽簡報 v${brief.version}`, `Preview Brief v${brief.version}`)}</summary>
           {inspected.sections.map((section,index) => <div className="s-stack" key={`${section.id}:${index}`}>
             <p className="s-saved-text">{section.text ?? unavailable}</p>
             {section.text !== null && section.sourceIds.map(id => <span key={id} className="s-tag ghost"><Paperclip size={13} aria-hidden/> {sources.find(s=>s.id===id)?.title} · {sources.find(s=>s.id===id)?.shareable ? tx("已聲明有分享權", "Sharing rights declared") : tx("只限私人整理", "Private use only")}</span>)}
           </div>)}
         </details>
         {!inspected.copyable && <small>{tx("來源或版本不可用，暫不能複製。", "Source or version unavailable; copying is disabled.")}</small>}
-        <button data-copy-brief={brief.id} className="s-btn s-lime-btn" aria-label={tx(`複製 Brief v${brief.version} 成新草稿`, `Copy Brief v${brief.version} to a new draft`)} disabled={Boolean(disabledReason) || !inspected.copyable} onClick={()=>onCopy(brief.id)}>{tx("複製成新草稿", "Copy to a new draft")}</button>
+        <button data-copy-brief={brief.id} className="s-btn s-lime-btn" aria-label={tx(`複製簡報 v${brief.version} 成新草稿`, `Copy Brief v${brief.version} to a new draft`)} disabled={Boolean(disabledReason) || !inspected.copyable} onClick={()=>onCopy(brief.id)}>{tx("複製成新草稿", "Copy to a new draft")}</button>
       </article>;
     })}
   </section>;

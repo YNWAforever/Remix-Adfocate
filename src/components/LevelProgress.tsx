@@ -19,7 +19,7 @@ export function LevelProgress({ xp, effectiveLevelId }: { xp: number; effectiveL
           <shownLevel.icon aria-hidden className="inline h-5 w-5" />
         </span>
         <span className="font-heading font-bold">{t(shownLevel.labelKey)}</span>
-        <span className="ml-auto text-sm text-[var(--color-soft-ink)]">{xp} XP</span>
+        <span className="ml-auto text-sm text-[var(--color-soft-ink)]">{xp} {t("app.unit.xp")}</span>
       </div>
       {capped ? (
         // XP already meets the next level but creator is unverified — show verify hint

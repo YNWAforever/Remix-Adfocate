@@ -2,7 +2,7 @@ import { BadgeCheck, CircleCheck, Compass, Film, Gift, Handshake, Lightbulb, Sea
 import type { StudioTopic } from "./types";
 export const STUDIO_TEMPLATES: Array<{ id: string; topic: StudioTopic; icon: LucideIcon; title: [string,string]; prompt: [string,string]; difficulty: [string,string]; minutes: number }> = [
   { id:"pick",topic:"missions",icon:Compass,title:["挑一個適合我的任務","Find my next mission"],prompt:["這週哪些任務最適合我的時間和內容方向？","Which missions fit my time and content this week?"],difficulty:["入門","Easy"],minutes:5 },
-  { id:"brief",topic:"creation",icon:Film,title:["把靈感變成拍攝 Brief","Turn an idea into a brief"],prompt:["幫我整理這個任務的腳本、鏡頭與拍攝清單。","Help me plan a script, shots and checklist for this mission."],difficulty:["入門","Easy"],minutes:15 },
+  { id:"brief",topic:"creation",icon:Film,title:["把靈感變成拍攝簡報","Turn an idea into a brief"],prompt:["幫我整理這個任務的腳本、鏡頭與拍攝清單。","Help me plan a script, shots and checklist for this mission."],difficulty:["入門","Easy"],minutes:15 },
   { id:"gap",topic:"creation",icon:Lightbulb,title:["發現受眾的新問題","Find an unanswered question"],prompt:["受眾還有哪些問題未被回答好？請列出證據不足的地方。","Which audience questions are underserved? Mark evidence gaps."],difficulty:["進階","Medium"],minutes:15 },
   { id:"review",topic:"performance",icon:Search,title:["看看這篇貼文的表現","Review a post"],prompt:["幫我檢討這篇貼文；未連接的指標請標示未驗證。","Review my post. Mark unavailable metrics as unverified."],difficulty:["進階","Medium"],minutes:10 },
   { id:"reward",topic:"rewards",icon:Gift,title:["規劃下一份小獎賞","Plan my next reward"],prompt:["根據已入帳積分和可做任務，規劃我的兌換路線。","Plan a reward using credited points and eligible missions."],difficulty:["入門","Easy"],minutes:5 },

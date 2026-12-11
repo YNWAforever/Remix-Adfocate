@@ -44,7 +44,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
 
       <div className="s-stat">
         <small>{tx("經驗值", "Experience")}</small>
-        {profile ? <strong>{profile.xp.toLocaleString()} XP</strong> : <StudioSkeleton width="55%" height={20} />}
+        {profile ? <strong>{profile.xp.toLocaleString()} {t("app.unit.xp")}</strong> : <StudioSkeleton width="55%" height={20} />}
         {progress?.next ? (
           <>
             <progress
@@ -54,7 +54,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
             />
             <small>
               {tx(
-                `還差 ${xpToNext.toLocaleString()} XP 到 ${t(progress.next.labelKey)}`,
+                `還差 ${xpToNext.toLocaleString()} 經驗值到 ${t(progress.next.labelKey)}`,
                 `${xpToNext.toLocaleString()} XP to ${t(progress.next.labelKey)}`,
               )}
             </small>
