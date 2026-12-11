@@ -2847,9 +2847,12 @@ describe("creator growth private SQL", () => {
       assetsQueued: 1,
       cleanupQueued: 0,
     });
+    // Retention compares receipt expiry with the payload's fixed `now`, not the wall clock,
+    // so expire the receipt relative to `now`; a wall-clock expiry stops matching once the
+    // real date passes `now`.
     await db.exec(`
       update private.creator_growth_commands
-      set expires_at=clock_timestamp()-interval '1 second'
+      set expires_at='${now}'::timestamptz-interval '1 second'
       where request_id='${request}';
     `);
     const second = await command(
