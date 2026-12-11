@@ -18,19 +18,19 @@ async function api(path: string, method = "GET", body?: unknown) {
 }
 test("UC-C15 real empty redemption history, return entrance and recovery", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto("/redemption/history"); await expect(page.getByText("No redemptions yet", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Back to Redeem" })).toHaveAttribute("href", "/redemption");
+  await page.goto("/creator/rewards/history"); await expect(page.getByText("No redemptions yet", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to Redeem" })).toHaveAttribute("href", "/creator/rewards");
   await page.route("**/api/redemption/history", r => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"explicit synthetic fault"}' }));
   await page.reload(); await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByText("No redemptions yet", { exact: true })).toHaveCount(0);
   await page.unroute("**/api/redemption/history"); await page.getByRole("button", { name: /Retry/ }).click();
   await expect(page.getByText("No redemptions yet", { exact: true })).toBeVisible();
-  record("UC-C15", { actualEmptyRows: fx.emptyReadCounts.history, returnPath: "/redemption", fault: "explicit 503 transport mock", recovery: "real Auth/API/DB read" });
+  record("UC-C15", { actualEmptyRows: fx.emptyReadCounts.history, returnPath: "/creator/rewards", fault: "explicit 503 transport mock", recovery: "real Auth/API/DB read" });
   await ctx.close();
 });
 test("UC-C16 real no-active-challenge state and failed-read retry", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto("/campaigns"); await expect(page.getByText("No challenges right now — check back soon.", { exact: true })).toBeVisible();
+  await page.goto("/creator/campaigns"); await expect(page.getByText("No challenges right now — check back soon.", { exact: true })).toBeVisible();
   await page.route("**/api/campaigns", r => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"explicit synthetic fault"}' }));
   await page.reload(); await expect(page.getByRole("alert")).toBeVisible();
   await expect(page.getByText("No challenges right now — check back soon.", { exact: true })).toHaveCount(0);
@@ -39,10 +39,10 @@ test("UC-C16 real no-active-challenge state and failed-read retry", async ({ bro
   record("UC-C16", { actualEmptyRows: fx.emptyReadCounts.campaigns, fault: "explicit 503 transport mock", recovery: "real read" }); await ctx.close();
 });
 test("UC-C17 real Academy readable/preparing and locked eligibility; empty and fault UI", async ({ browser }) => {
-  const ctx = await context(browser), page = await ctx.newPage(); await page.goto("/guide");
-  await expect(page.getByRole("link", { name: /Synthetic R2 parent 1/ })).toHaveAttribute("href", `/guide/track/${fx.tracks[1].slug}`);
+  const ctx = await context(browser), page = await ctx.newPage(); await page.goto("/creator/academy");
+  await expect(page.getByRole("link", { name: /Synthetic R2 parent 1/ })).toHaveAttribute("href", `/creator/academy/track/${fx.tracks[1].slug}`);
   await expect(page.getByText("Synthetic R2 parent 2", { exact: true })).toBeVisible();
-  await expect(page.locator(`a[href="/guide/track/${fx.tracks[2].slug}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[href="/creator/academy/track/${fx.tracks[2].slug}"]`)).toHaveCount(0);
   await page.screenshot({ path: "docs/verification/R2-ui-academy.png" });
   await page.route("**/api/academy?*", r => r.fulfill({ status: 200, contentType: "application/json", body: '{"docs":[],"tracks":[],"playbooks":[],"resources":[]}' }));
   await page.reload(); await expect(page.getByText(/No courses available/)).toBeVisible();

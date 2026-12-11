@@ -88,7 +88,7 @@ export function EarningsSummaryCard({
       </dl>
       <p className="mt-3 text-sm text-[var(--color-soft-ink)]">{t("app.home.work.rewardNeutrality")}</p>
       <a
-        href="/wallet"
+        href="/creator/wallet"
         className="mt-3 inline-flex min-h-11 items-center px-1 text-sm font-bold underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         {t("app.activation.earnings.walletLink")}

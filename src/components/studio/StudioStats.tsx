@@ -29,7 +29,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
 
   return (
     <section className="s-stats" aria-label={tx("你的成長紀錄", "Your progress")}>
-      <Link to="/passport" className="s-stat">
+      <Link to="/creator/passport" className="s-stat">
         <small>{tx("等級", "Level")}</small>
         {profile && level ? (
           <strong>
@@ -64,7 +64,7 @@ export function StudioStats({ me, balance }: { me: Queryish<Me>; balance: Queryi
         ) : null}
       </div>
 
-      <Link to="/wallet" className="s-stat">
+      <Link to="/creator/wallet" className="s-stat">
         <small>{tx("可用積分", "Available points")}</small>
         {points ? (
           <strong aria-live="polite"><Coins size={17} aria-hidden className="s-inline-icon"/> {points.balance.toLocaleString()}</strong>

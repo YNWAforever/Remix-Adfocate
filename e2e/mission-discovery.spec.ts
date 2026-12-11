@@ -17,10 +17,10 @@ test("D09 real decision DTO, filters, retry and qualification stay consistent ac
     return route.continue();
   });
   async function login(page:Page,actor:{email:string;password:string}){
-    await page.goto("/login");await page.locator('input[type="email"]').first().fill(actor.email);
+    await page.goto("/creator/login");await page.locator('input[type="email"]').first().fill(actor.email);
     await page.locator('input[type="password"]').fill(actor.password);
-    await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page).not.toHaveURL(/\/login$/);
-    await expect(page).toHaveURL(/\/home$/);
+    await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page).not.toHaveURL(/\/creator\/login$/);
+    await expect(page).toHaveURL(/\/creator$/);
     await expect(page.getByRole("heading",{name:/Welcome back/})).toBeVisible();
   }
   const creator=await context.newPage();await login(creator,fixture.creator);
@@ -31,7 +31,7 @@ test("D09 real decision DTO, filters, retry and qualification stay consistent ac
   const target=verifiedTarget("empty");
   const before={runId:fixture.runId,snapshot:neutralitySnapshot(target,fixture.creator.id,fixture.workspaceId)};
   await creator.getByRole("navigation",{name:dict.en["common.mainNav"],exact:true}).getByRole("link",{name:"Find missions",exact:true}).click();
-  await expect(creator).toHaveURL(/\/mission$/);
+  await expect(creator).toHaveURL(/\/creator\/missions$/);
   await expect(creator.getByRole("alert")).toContainText(dict.en["app.mission.loadFailed"]);
   await creator.getByRole("button",{name:dict.en["app.category.travel"],exact:true}).click();
   failList=false;
@@ -39,10 +39,10 @@ test("D09 real decision DTO, filters, retry and qualification stay consistent ac
   await creator.getByRole("button",{name:"重試 / Retry",exact:true}).click();
   const list=(await (await listResponse).json()).missions as Array<Record<string,unknown>>;
   await expect(creator.getByRole("button",{name:dict.en["app.category.travel"],exact:true})).toHaveAttribute("aria-pressed","true");
-  for(const index of [1,2])await expect(creator.locator(`a[href="/mission/${fixture.missions[index].slug}"]`)).toBeVisible();
-  await expect(creator.locator(`a[href="/mission/${fixture.missions[0].slug}"]`)).toHaveCount(0);
-  const zero=creator.locator(`a[href="/mission/${fixture.missions[1].slug}"]`);
-  const unknown=creator.locator(`a[href="/mission/${fixture.missions[2].slug}"]`);
+  for(const index of [1,2])await expect(creator.locator(`a[href="/creator/missions/${fixture.missions[index].slug}"]`)).toBeVisible();
+  await expect(creator.locator(`a[href="/creator/missions/${fixture.missions[0].slug}"]`)).toHaveCount(0);
+  const zero=creator.locator(`a[href="/creator/missions/${fixture.missions[1].slug}"]`);
+  const unknown=creator.locator(`a[href="/creator/missions/${fixture.missions[2].slug}"]`);
   await expect(zero).toContainText("HK$0.00");
   await expect(unknown.getByText("Cash reward",{exact:true}).locator("..")).toContainText("Not provided");
   await expect(unknown).not.toContainText("HK$0.00");
@@ -54,9 +54,9 @@ test("D09 real decision DTO, filters, retry and qualification stay consistent ac
   expect(await unknownCashFact.evaluate(element=>element.scrollHeight<=element.clientHeight+1)).toBe(true);
   await creator.goBack();
   await creator.getByRole("button",{name:"原有未知長中文分類",exact:true}).click();
-  await expect(creator.locator(`a[href="/mission/${fixture.missions[3].slug}"]`)).toBeVisible();
+  await expect(creator.locator(`a[href="/creator/missions/${fixture.missions[3].slug}"]`)).toBeVisible();
   await creator.getByRole("button",{name:dict.en["app.category.pet"],exact:true}).click();
-  const pet=creator.locator(`a[href="/mission/${fixture.missions[0].slug}"]`);
+  const pet=creator.locator(`a[href="/creator/missions/${fixture.missions[0].slug}"]`);
   await expect(pet).toContainText("Instagram, TikTok");
   await expect(pet).toContainText("一條附有清晰披露的中文短片");
   await expect(pet).toContainText("Needs L2 · you're L0");
@@ -79,12 +79,12 @@ test("D09 real decision DTO, filters, retry and qualification stay consistent ac
   await highContext.route("**/*",route=>new URL(route.request().url()).hostname==="127.0.0.1"?route.continue():route.abort());
   const high=await highContext.newPage();await login(high,fixture.unverifiedCreator);
   await high.getByRole("navigation",{name:dict.en["common.mainNav"],exact:true}).getByRole("link",{name:dict.en["app.nav.mission"],exact:true}).click();
-  await expect(high).toHaveURL(/\/mission$/);
-  const highPet=high.locator(`a[href="/mission/${fixture.missions[0].slug}"]`);
+  await expect(high).toHaveURL(/\/creator\/missions$/);
+  const highPet=high.locator(`a[href="/creator/missions/${fixture.missions[0].slug}"]`);
   await expect(highPet).toContainText("Verify a social handle to unlock L2 missions");
   await highPet.click();await expect(high.getByText("Verify a social handle to unlock L2 missions",{exact:true})).toBeVisible();
-  await high.goto("/match");
-  await expect(high.locator(`a[href="/mission/${fixture.missions[0].slug}"]`)).toContainText("驗證社交帳號");
+  await high.goto("/creator/match");
+  await expect(high.locator(`a[href="/creator/missions/${fixture.missions[0].slug}"]`)).toContainText("驗證社交帳號");
   await high.screenshot({path:"docs/verification/D09-unverified-desktop.png"});
   writeFileSync("docs/verification/D09-browser-before.json",JSON.stringify(before,null,2)+"\n");
   writeFileSync("docs/verification/D09-browser-roundtrip.json",JSON.stringify({runId:fixture.runId,missionIds:fixture.missions.map((m:{id:string})=>m.id),

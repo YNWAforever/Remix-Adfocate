@@ -1,3 +1,4 @@
+import { isCreatorReturnPath, upgradeLegacyPath } from "../legacyPaths";
 import type { PublicMission, StudioSection, StudioSource } from "./types";
 
 /** Deliberately never spreads a DB row into a public response. */
@@ -9,8 +10,12 @@ export function publicMission(row: Record<string, unknown>, now = new Date()): P
 }
 
 export function studioReturn(path: unknown): string {
-  if (typeof path !== "string" || /[\\%]/.test(path) || [...path].some(char => char.charCodeAt(0) <= 32) || !/^\/(home|studio|mission|my|campaigns|redemption|wallet|guide|explore|profile|passport|notifications|match|news)(\/|\?|#|$)/.test(path)) return "/home";
-  return path;
+  if (typeof path !== "string" || /[\\%]/.test(path) || [...path].some(char => char.charCodeAt(0) <= 32)) return "/creator";
+  const split = path.search(/[?#]/);
+  const pathname = split < 0 ? path : path.slice(0, split);
+  const upgraded = upgradeLegacyPath(pathname) ?? pathname;
+  if (!isCreatorReturnPath(upgraded)) return "/creator";
+  return upgraded + (split < 0 ? "" : path.slice(split));
 }
 
 /** Settlement is a handoff state, not a new workflow state. */

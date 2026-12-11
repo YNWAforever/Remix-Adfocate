@@ -83,13 +83,13 @@ function paramsFor(data: Record<string, unknown>): Record<string, string | numbe
 
 function hrefFor(row: NotificationRow): string {
   switch (row.type) {
-    case "level_up": return "/passport";
-    case "redemption_ready": return "/redemption/history";
+    case "level_up": return "/creator/passport";
+    case "redemption_ready": return "/creator/rewards/history";
     case "campaign_goal_reached":
     case "campaign_prize_awarded":
     case "campaign_started": {
       const slug = row.data.campaign_slug;
-      return typeof slug === "string" && slug ? `/campaigns/${slug}` : "/campaigns";
+      return typeof slug === "string" && slug ? `/creator/campaigns/${slug}` : "/creator/campaigns";
     }
     case "mission_product_shipped":
     case "mission_receipt_required":
@@ -105,12 +105,12 @@ function hrefFor(row: NotificationRow): string {
     case "mission_reward_settled": {
       const submissionId = row.data.submission_id;
       return typeof submissionId === "string" && submissionId
-        ? `/my/${submissionId}`
-        : "/home";
+        ? `/creator/my-work/${submissionId}`
+        : "/creator";
     }
     default: {
       const slug = row.data.mission_slug;
-      return typeof slug === "string" && slug ? `/mission/${slug}` : "/home";
+      return typeof slug === "string" && slug ? `/creator/missions/${slug}` : "/creator";
     }
   }
 }

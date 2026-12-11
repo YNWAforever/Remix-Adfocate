@@ -92,23 +92,23 @@ test("D14 operator creates a resource body, reloads it, publishes and filters tr
 
 test("D14 Creator reads persisted content, sees preparing and retains the trust gate and read retry", async ({ browser }) => {
   const ctx = await context(browser, "en", fixture.untrusted), page = await ctx.newPage();
-  await page.goto(`/guide/track/${fixture.rows.empty.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.rows.empty.slug}`);
   await expect(page.getByRole("heading", { name: "Content preparing", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Introduction", exact: true })).toBeVisible();
   const seen = page.waitForResponse(response => new URL(response.url()).pathname === "/api/me/level-seen" && response.status() === 200);
   await page.getByRole("dialog", { name: "You levelled up!", exact: true }).getByRole("button", { name: "Awesome!", exact: true }).click();
   await seen;
   await expect(page.locator("body")).not.toContainText(/4 lessons|4堂課|Start course/);
-  await page.goto(`/guide/track/${fixture.rows.ready.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.rows.ready.slug}`);
   await expect(page.getByRole("heading", { name: "合成課程正文", exact: true })).toBeVisible();
   await page.reload(); await expect(page.getByText("Revision two.", { exact: true })).toBeVisible();
-  await page.goto(`/guide/track/${fixture.rows.gated.slug}`);
-  await expect(page.getByRole("link", { name: "Verify now", exact: true })).toHaveAttribute("href", "/profile");
+  await page.goto(`/creator/academy/track/${fixture.rows.gated.slug}`);
+  await expect(page.getByRole("link", { name: "Verify now", exact: true })).toHaveAttribute("href", "/creator/profile");
   await expect(page.getByRole("heading", { name: "Gated reading body", exact: true })).toHaveCount(0);
   let transientResponses = 0;
   const pattern = `**/api/academy/track/${fixture.rows.ready.slug}?*`;
   await page.route(pattern, route => { transientResponses++; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "temporary offline fixture" }) }); });
-  await page.goto(`/guide/track/${fixture.rows.ready.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.rows.ready.slug}`);
   await expect(page.getByRole("alert")).toContainText("Content could not be loaded");
   await page.unroute(pattern);
   await page.getByRole("button", { name: "Retry", exact: true }).click();

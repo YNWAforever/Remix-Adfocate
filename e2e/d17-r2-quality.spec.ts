@@ -8,7 +8,7 @@ const enabled = process.env.ADFOCATE_BROWSER_SCOPE === "D17_R2";
 const fx = enabled ? JSON.parse(readFileSync(".codex-tmp/R2-ui-fixture.private.json", "utf8")) : {};
 test.beforeEach(() => test.skip(!enabled, "Use the identity-gated D17 R2 runner."));
 const record = (name: string, data: unknown) => writeFileSync(`docs/verification/D17-R2-${name}-${process.env.D17_R2_PHASE}.json`, JSON.stringify({ runId: fx.runId, data }, null, 2) + "\n");
-const creatorPaths = ["/home", "/my", "/wallet", "/redemption/history", "/campaigns", "/guide"];
+const creatorPaths = ["/creator", "/creator/my-work", "/creator/wallet", "/creator/rewards/history", "/creator/campaigns", "/creator/academy"];
 const staffPaths = ["/admin/creators", "/admin/insights", "/admin/applications", "/admin/campaigns", "/admin/content"];
 
 async function context(browser: Browser, staff = false, width = 390) {

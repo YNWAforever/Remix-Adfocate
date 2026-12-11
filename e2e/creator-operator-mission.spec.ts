@@ -31,19 +31,19 @@ test("real roles reload one durable pending reward and its revision/proof histor
   // Reuse the already authenticated operator session from setup; JWT is verified by the real Auth service.
   await operatorContext.addInitScript(session=>localStorage.setItem("sb-127-auth-token",JSON.stringify(session)),pilot?fixture.reviewerSession:fixture.operatorSession);
   async function login(page:Page,actor:{email:string;password:string}){
-    await page.goto("/login"); await page.locator('input[type="email"]').first().fill(actor.email);
+    await page.goto("/creator/login"); await page.locator('input[type="email"]').first().fill(actor.email);
     await page.locator('input[type="password"]') .fill(actor.password);
     await page.getByRole("button",{name:"Sign in",exact:true}).click();
-    await expect(page).not.toHaveURL(/\/login$/);
+    await expect(page).not.toHaveURL(/\/creator\/login$/);
   }
   async function api<T>(jwt:string,path:string):Promise<T>{
     const response=await request.get(`/api${path}`,{headers:{Authorization:`Bearer ${jwt}`,"X-Workspace-Slug":fixture.slug}});
     expect(response.status(),`${path}: ${await response.text()}`).toBe(200); return response.json();
   }
   await login(creator,fixture.creator);
-  if(selected&&!continuation){await creator.goto("/my");await expect(creator.getByText("You haven't joined any missions yet.",{exact:true})).toBeVisible();}
+  if(selected&&!continuation){await creator.goto("/creator/my-work");await expect(creator.getByText("You haven't joined any missions yet.",{exact:true})).toBeVisible();}
   if(pilot&&!continuation){
-    await creator.goto(`/mission/${fixture.legacyMission.slug}`);
+    await creator.goto(`/creator/missions/${fixture.legacyMission.slug}`);
     const joined=creator.waitForResponse(r=>new URL(r.url()).pathname.endsWith("/join")&&r.request().method()==="POST");
     await creator.getByRole("button",{name:"Join Mission",exact:true}).click();const join=await joined;expect(join.status()).toBe(200);const legacy=await join.json();
     await creator.locator("textarea").fill("invalid");await creator.getByRole("button",{name:"Submit Content",exact:true}).click();await expect(creator.getByRole("alert")).toContainText("HTTP(S)");await expect(creator.locator("textarea")).toHaveValue("invalid");
@@ -58,12 +58,12 @@ test("real roles reload one durable pending reward and its revision/proof histor
   if(continuation){
     // The original legacy UI issuance and empty collection checks remain immutable origin evidence.
     // A reviewed continuation revalidates their persisted result and never issues that reward again.
-    await creator.goto(`/mission/${fixture.legacyMission.slug}`);await creator.reload();
+    await creator.goto(`/creator/missions/${fixture.legacyMission.slug}`);await creator.reload();
     expect(verified.sql(`begin read only;select status from public.mission_submissions where id='${continuation.legacy.submissionId}' and creator_id='${continuation.legacy.creatorId}' and mission_id='${continuation.legacy.missionId}';commit;`)).toBe("approved");
     writeFileSync(selected.publicPath("browser-legacy-continuation.json"),JSON.stringify({lineage:selected.lineage,origin:continuation.origin,legacy:continuation.legacy,priorUiActionsReused:true,currentApprovedReadback:true,newLegacyIssuance:false},null,2)+"\n");
     submissionId=continuation.checkpoint.submissionId;
   }else{
-    await creator.goto(`/mission/${fixture.mission.slug}`);
+    await creator.goto(`/creator/missions/${fixture.mission.slug}`);
     const joined=creator.waitForResponse(response=>response.url().endsWith("/join")&&response.request().method()==="POST");
     await creator.getByRole("button",{name:"Join Mission",exact:true}).click();
     const joinResponse=await joined; expect(joinResponse.status()).toBe(200); const join=await joinResponse.json();
@@ -77,15 +77,15 @@ test("real roles reload one durable pending reward and its revision/proof histor
     expect(draft.revision).toBe(continuation.checkpoint.revision);
     expect(createHash("sha256").update(draft.caption??"").digest("hex")).toBe(continuation.checkpoint.captionSha256);
   }
-  const workspaceUrl=`/my/${submissionId}?item=${itemId}`;
+  const workspaceUrl=`/creator/my-work/${submissionId}?item=${itemId}`;
   const homeChecks: Array<{state:string;action:string;clicks:number;revision:number}> = [];
   async function checkHome(label: string, item = true) {
     if (evidencePrefix!=="D08-") return;
     const before = await read();
-    await creator.goto("/home");
+    await creator.goto("/creator");
     await creator.reload();
     const action = creator.getByRole("link", {name:label,exact:true});
-    await expect(action).toHaveAttribute("href", item ? workspaceUrl : `/my/${submissionId}`);
+    await expect(action).toHaveAttribute("href", item ? workspaceUrl : `/creator/my-work/${submissionId}`);
     expect(await creator.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const actionBox = (await action.boundingBox())!;
     expect(actionBox.width).toBeGreaterThanOrEqual(44);
@@ -93,7 +93,7 @@ test("real roles reload one durable pending reward and its revision/proof histor
     await creator.screenshot({path:`docs/verification/D08-home-${before.workflow.state}.png`});
     if (!item) await expect(action.locator("xpath=..")).toContainText("Pending reward is not payment and is not available to withdraw.");
     await action.click();
-    await expect(creator).toHaveURL(item ? new RegExp(`/my/${submissionId}\\?item=${itemId}$`) : new RegExp(`/my/${submissionId}$`));
+    await expect(creator).toHaveURL(item ? new RegExp(`/creator/my-work/${submissionId}\\?item=${itemId}$`) : new RegExp(`/creator/my-work/${submissionId}$`));
     const after = await read();
     expect(after.workflow).toEqual(before.workflow);
     expect(after.workItems).toEqual(before.workItems);

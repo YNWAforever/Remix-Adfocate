@@ -30,11 +30,11 @@ describe("BottomNav", () => {
   it("renders correct hrefs for each tab", async () => {
     renderNav();
     const expected = [
-      { label: "主頁", href: "/home" },
-      { label: "找任務", href: "/mission" },
-      { label: "我的任務", href: "/my" },
-      { label: "錢包", href: "/wallet" },
-      { label: "更多", href: "/more" },
+      { label: "主頁", href: "/creator" },
+      { label: "找任務", href: "/creator/missions" },
+      { label: "我的任務", href: "/creator/my-work" },
+      { label: "錢包", href: "/creator/wallet" },
+      { label: "更多", href: "/creator/more" },
     ];
     for (const { label, href } of expected) {
       await waitFor(() => {

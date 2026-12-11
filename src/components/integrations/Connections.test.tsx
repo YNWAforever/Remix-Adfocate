@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { I18nProvider } from "@/lib/i18n";
 import type { IntegrationConnection } from "@/lib/integrations/types";
-import { Route } from "@/routes/_app.connections";
+import { Route } from "@/routes/_app.creator.connections";
 import { integrationKeys } from "@/lib/integrations/queries";
 
 vi.mock("@/lib/api", async original => ({ ...await original<object>(), apiFetch: vi.fn() }));
@@ -134,7 +134,7 @@ describe("mock connection journeys", () => {
     fireEvent.click(connect);
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Allow mock connection" }));
-    expect(await screen.findByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/login");
+    expect(await screen.findByRole("link", { name: "Go to sign in" })).toHaveAttribute("href", "/creator/login");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("PRIVATE_COMPLETE_ERROR");
     expect(screen.queryByRole("button", { name: "Connect mock Instagram" })).not.toBeInTheDocument();
@@ -187,7 +187,7 @@ describe("mock connection journeys", () => {
     expect(screen.queryByRole("button",{name:"Revoke mock Google Drive"})).not.toBeInTheDocument();
     fetchMock.mockRejectedValue(new ApiError(503,"offline","offline"));
     await act(async()=>{await client.invalidateQueries({queryKey:integrationKeys.all});});
-    expect(screen.getByRole("link",{name:"Go to sign in"})).toHaveAttribute("href","/login");
+    expect(screen.getByRole("link",{name:"Go to sign in"})).toHaveAttribute("href","/creator/login");
     expect(document.body).not.toHaveTextContent("Mock Drive");
   });
   it.each(["start","sync","revoke","purge"])("contains the account page after mock %s401 without replay or false completion",async action=>{
@@ -279,7 +279,7 @@ describe("mock connection journeys", () => {
     expect(await screen.findByText(/Data connections are not open yet/)).toBeVisible();
     expect(screen.getByText("Planned · not open")).toBeVisible();
     expect(screen.queryByText("Mock · no live connection")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Start creating/ })).toHaveAttribute("href", "/home");
+    expect(screen.getByRole("link", { name: /Start creating/ })).toHaveAttribute("href", "/creator");
     for (const name of ["TikTok", "YouTube", "Search Console", "Calendar", "Gmail", "Telegram"]) {
       expect(screen.getByRole("heading", { name })).toBeVisible();
     }

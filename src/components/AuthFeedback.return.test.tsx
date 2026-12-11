@@ -10,11 +10,11 @@ describe("Auth recovery return", () => {
   it("keeps a safe work destination when requesting a replacement link", () => {
     window.history.replaceState({}, "", "/auth/callback?next=%2Fprofile#error_code=otp_expired");
     render(<AuthFeedback feedback={classifyAuthError({ code: "otp_expired" })} />);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/login?next=%2Fprofile");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/creator/login?next=%2Fcreator%2Fprofile");
   });
   it("does not carry an external destination into a replacement link", () => {
     window.history.replaceState({}, "", "/auth/callback?next=https%3A%2F%2Foutside.example");
     render(<AuthFeedback feedback={classifyAuthError({ code: "otp_expired" })} />);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/creator/login");
   });
 });

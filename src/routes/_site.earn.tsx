@@ -7,7 +7,7 @@ export const Route = createFileRoute("/_site/earn")({
 });
 
 const ENTRY_PRODUCTS = [
-  { icon: "🧭", zh: "Adfoplace", en: "Adfoplace", detailZh: "瀏覽公開 Offer、優惠碼、產品試用與直播機會，一鍵申請。", detailEn: "Browse open offers, coupon codes, product drops and live-commerce slots, then apply in one click.", to: "/explore" },
+  { icon: "🧭", zh: "Adfoplace", en: "Adfoplace", detailZh: "瀏覽公開 Offer、優惠碼、產品試用與直播機會，一鍵申請。", detailEn: "Browse open offers, coupon codes, product drops and live-commerce slots, then apply in one click.", to: "/creator/explore" },
   { icon: "📦", zh: "Packages", en: "Packages", detailZh: "發佈自己的創作方案與價錢，讓品牌直接選購。", detailEn: "Publish your own creator packages and prices so brands can buy directly.", to: "/packages" },
   { icon: "🎬", zh: "Stories", en: "Stories", detailZh: "看看其他創作者如何把內容變成可追蹤的成果。", detailEn: "See how other creators turn content into trackable outcomes.", to: "/stories" },
 ];
@@ -41,7 +41,7 @@ function EarnPage() {
           )}
         </p>
         <div className="s-row">
-          <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("開始創作", "Start creating")}<ArrowRight size={17}/></Link>
+          <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("開始創作", "Start creating")}<ArrowRight size={17}/></Link>
           <Link to="/packages" className="s-btn">{tx("查看合作方案", "See packages")}</Link>
         </div>
         <small>{tx("以上為收入結構說明，並非收益承諾；實際金額以核實及結算記錄為準。", "This explains the income structure, not an earnings promise. Amounts follow verification and settlement records.")}</small>
@@ -95,8 +95,8 @@ function EarnPage() {
           <h2>{tx("在 Adfoplace 開始賺取收入。", "Start earning on Adfoplace.")}</h2>
           <p>{tx("瀏覽公開 Offer、配對品牌 — 你的第一條收入線，一按即可開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
           <div className="s-row">
-            <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
-            <Link to="/explore" className="s-btn">{tx("瀏覽 Offer", "Browse offers")}</Link>
+            <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
+            <Link to="/creator/explore" className="s-btn">{tx("瀏覽 Offer", "Browse offers")}</Link>
           </div>
           <small>{tx("免費加入 · 無合約 · 香港", "Free to join · no contract · Hong Kong")}</small>
         </div>

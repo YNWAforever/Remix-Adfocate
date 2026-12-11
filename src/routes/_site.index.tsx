@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, Link } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Sparkles,
   Target,
@@ -24,7 +24,6 @@ import { LEVELS, progressToNext } from "@/lib/levels";
 import { legacyActivationServices, localized } from "@/data/legacyAdfocateContent";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/lib/supabase";
 import { STUDIO_SHELL } from "@/lib/features";
 import { AdfocateHome } from "@/components/studio/AdfocateHome";
 
@@ -48,12 +47,8 @@ function YoutubeIcon({ className }: { className?: string }) {
 }
 
 export const Route = createFileRoute("/_site/")({
-  beforeLoad: async () => {
-    const { data } = await supabase.auth.getSession();
-    // The Adfocate company home is for everyone (brand clients included); its header
-    // offers signed-in creators a way into the studio instead of forcing them there.
-    if (data.session && !STUDIO_SHELL) throw redirect({ to: "/home" });
-  },
+  // adfocate.com/ is the company home for everyone, signed in or not (brand clients
+  // included); studios live at /creator and /brand, reached from /login.
   component: STUDIO_SHELL ? AdfocateHome : Home,
 });
 
@@ -268,7 +263,7 @@ function PillarsSection() {
   // pages yet, so their CTAs point at /login (the join/enter funnel) and /earn.
   const pillars = [
     {
-      to: "/login" as const,
+      to: "/creator/login" as const,
       icon: Target,
       tag: "01 · Earn Loop",
       title: tx("The Earn Loop", "賺取循環"),
@@ -276,7 +271,7 @@ function PillarsSection() {
       variant: "game-card-mint",
     },
     {
-      to: "/login" as const,
+      to: "/creator/login" as const,
       icon: TrendingUp,
       tag: "02 · Leveling",
       title: tx("Leveling Engine", "升級引擎"),
@@ -395,7 +390,7 @@ function GrowthLadderSection() {
         </div>
 
         <div className="mt-10 flex flex-wrap gap-3">
-          <Link to="/login" className="btn-ink">
+          <Link to="/creator/login" className="btn-ink">
             {tx("See the full path", "查看完整路徑")} <ArrowRight className="h-4 w-4" />
           </Link>
           <Link to="/creators" className="btn-primary">

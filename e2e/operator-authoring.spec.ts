@@ -123,16 +123,16 @@ test("D12 readable authoring preview saves, reloads and reaches the same Creator
   await creatorContext.addInitScript(() => localStorage.setItem("lang", "en"));
   await creatorContext.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort());
   const creator = await creatorContext.newPage();
-  await creator.goto("/login");
+  await creator.goto("/creator/login");
   await creator.locator('input[type="email"]').first().fill(fixture.creator.email);
   await creator.locator('input[type="password"]').fill(fixture.creator.password);
   await creator.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(creator).toHaveURL(/\/home$/);
+  await expect(creator).toHaveURL(/\/creator$/);
   await expect(creator.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
   await creator.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Find missions", exact: true }).click();
-  await expect(creator).toHaveURL(/\/mission(?:\?|$)/);
+  await expect(creator).toHaveURL(/\/creator\/missions(?:\?|$)/);
   await expect(creator.getByRole("heading", { name: "Missions", exact: true })).toBeVisible();
-  await creator.locator(`a[href="/mission/${slug}"]`).click();
+  await creator.locator(`a[href="/creator/missions/${slug}"]`).click();
   const joined = creator.waitForResponse(response => response.url().endsWith(`/${slug}/join`) && response.request().method() === "POST");
   await creator.getByRole("button", { name: "Join Mission", exact: true }).click();
   const join = await joined; expect(join.status()).toBe(200);
@@ -145,7 +145,7 @@ test("D12 readable authoring preview saves, reloads and reaches the same Creator
   // @ts-expect-error Native ESM local SQL utility has no declaration file.
   const { neutralitySnapshot } = await import("../scripts/audit/neutrality-snapshot.mjs");
   const target = verifiedTarget("empty"), before = neutralitySnapshot(target, fixture.creator.id, fixture.workspaceId);
-  await creator.goto(`/my/${submissionId}?item=${item.id}`);
+  await creator.goto(`/creator/my-work/${submissionId}?item=${item.id}`);
   await creator.getByRole("textbox", { name: "Caption or copy", exact: true }).fill("Synthetic authored draft");
   await creator.getByRole("checkbox", { name: /短片須清楚披露合作/ }).check();
   await expect.poll(async () => (await read()).workItems.find(value => value.id === item.id)!.draft?.caption).toBe("Synthetic authored draft");

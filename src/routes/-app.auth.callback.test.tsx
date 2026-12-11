@@ -42,7 +42,7 @@ beforeEach(() => {
   hoisted.finishAuth.mockReset().mockResolvedValue({
     created: true,
     onboardingCompleted: false,
-    destination: "/onboarding",
+    destination: "/creator/onboarding",
   } satisfies FinishAuthResult);
 });
 

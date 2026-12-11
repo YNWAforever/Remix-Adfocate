@@ -4,7 +4,7 @@ import type { NewsItem } from "@/lib/content";
 export function NewsCard({ item }: { item: NewsItem }) {
   return (
     <Link
-      to="/news/$slug"
+      to="/creator/news/$slug"
       params={{ slug: item.slug }}
       className="block rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 hover:bg-[var(--color-paper)]"
     >

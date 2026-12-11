@@ -34,7 +34,7 @@ export function GuideDocList({ docs, readIds }: Props) {
             {catDocs.map((doc) => (
               <li key={doc.slug}>
                 <Link
-                  to="/guide/doc/$slug"
+                  to="/creator/academy/doc/$slug"
                   params={{ slug: doc.slug }}
                   className="flex items-center gap-2 rounded-lg border border-[var(--color-ink)] bg-white px-3 py-2 no-underline hover:opacity-90 transition-opacity"
                 >

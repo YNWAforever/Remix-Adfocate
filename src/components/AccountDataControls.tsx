@@ -31,7 +31,7 @@ export function AccountDataControls() {
     onSuccess: async () => {
       await supabase.auth.signOut().catch(() => undefined);
       qc.clear();
-      window.location.assign("/login");
+      window.location.assign("/creator/login");
     },
   });
 

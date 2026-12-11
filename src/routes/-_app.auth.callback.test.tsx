@@ -52,7 +52,7 @@ describe("Auth callback (PKCE landing)", () => {
       data: { session: { user: { app_metadata: { provider: "email" } } } },
       error: null,
     } as never);
-    mockFinishAuth.mockResolvedValue({ created: false, onboardingCompleted: false, destination: "/onboarding" });
+    mockFinishAuth.mockResolvedValue({ created: false, onboardingCompleted: false, destination: "/creator/onboarding" });
   });
 
   it("exchanges the code then delegates to finishAuth", async () => {
@@ -63,7 +63,7 @@ describe("Auth callback (PKCE landing)", () => {
   });
 
   it("emits signup_completed only when bootstrap created a creator", async () => {
-    mockFinishAuth.mockResolvedValue({ created: true, onboardingCompleted: false, destination: "/onboarding" });
+    mockFinishAuth.mockResolvedValue({ created: true, onboardingCompleted: false, destination: "/creator/onboarding" });
     renderCallback();
 
     await waitFor(() => expect(trackActivationEvent).toHaveBeenCalledWith("signup_completed", {
@@ -75,7 +75,7 @@ describe("Auth callback (PKCE landing)", () => {
 
   it("exchanges and completes exactly once when the stored locale hydrates", async () => {
     window.localStorage.setItem("lang", "en");
-    mockFinishAuth.mockResolvedValue({ created: true, onboardingCompleted: false, destination: "/onboarding" });
+    mockFinishAuth.mockResolvedValue({ created: true, onboardingCompleted: false, destination: "/creator/onboarding" });
     renderHydratedCallback();
 
     await waitFor(() => expect(trackActivationEvent).toHaveBeenCalledWith("signup_completed", {
@@ -104,7 +104,7 @@ describe("Auth callback (PKCE landing)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(dict.zh["app.auth.feedback.expired.title"]);
     expect(screen.getByRole("link", { name: dict.zh["app.auth.action.requestNewLink"] }))
-      .toHaveAttribute("href", "/login");
+      .toHaveAttribute("href", "/creator/login");
   });
 
   it("classifies an access-denied callback as an already-used link", async () => {
@@ -155,7 +155,7 @@ describe("Auth callback (PKCE landing)", () => {
       .mockResolvedValueOnce({
         created: false,
         onboardingCompleted: false,
-        destination: "/onboarding",
+        destination: "/creator/onboarding",
       });
     renderCallback();
 

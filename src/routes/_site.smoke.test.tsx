@@ -135,9 +135,9 @@ describe("_site creator acquisition", () => {
     renderPage(comp(CreatorsRoute));
 
     expect(await screen.findByRole("link", { name: /create creator profile/i }))
-      .toHaveAttribute("href", "/login");
+      .toHaveAttribute("href", "/creator/login");
     expect(screen.getByRole("link", { name: /create profile and view missions/i }))
-      .toHaveAttribute("href", "/login");
+      .toHaveAttribute("href", "/creator/login");
   });
 
   it("tracks one page view after the stored English locale resolves", async () => {

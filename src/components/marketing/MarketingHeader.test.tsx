@@ -35,13 +35,13 @@ describe("MarketingHeader", () => {
     getSession.mockResolvedValue({ data: { session: null } });
     renderHeader();
     const join = await screen.findByRole("link", { name: /join|加入|成為創作者/i });
-    expect(join).toHaveAttribute("href", "/login");
+    expect(join).toHaveAttribute("href", "/creator/login");
   });
 
   it("logged-in: shows an app-entry CTA linking to /home", async () => {
     getSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } } });
     renderHeader();
     const cta = await screen.findByRole("link", { name: /KOCmax|前往|app/i });
-    expect(cta).toHaveAttribute("href", "/home");
+    expect(cta).toHaveAttribute("href", "/creator");
   });
 });

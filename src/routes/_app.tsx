@@ -19,16 +19,16 @@ export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ location, context }) => {
     setWorkspaceSlug(resolveWorkspace());
     const { data } = await supabase.auth.getSession();
-    const isAuthRoute = location.pathname === "/login" || location.pathname.startsWith("/auth/");
-    const isOnboardingRoute = location.pathname.startsWith("/onboarding");
+    const isAuthRoute = location.pathname === "/creator/login" || location.pathname.startsWith("/auth/");
+    const isOnboardingRoute = location.pathname.startsWith("/creator/onboarding");
     // Onboarding links to the creator guide and profile; let creators open them mid-setup
     // instead of bouncing straight back (every other app page stays gated).
-    const isOnboardingSafeRoute = location.pathname.startsWith("/guide") || location.pathname === "/profile";
+    const isOnboardingSafeRoute = location.pathname.startsWith("/creator/academy") || location.pathname === "/creator/profile";
 
     // Onboarding requires a session too — only the login/callback routes are
     // reachable unauthenticated (else a typed /onboarding URL bypasses auth).
     if (!data.session && !isAuthRoute) {
-      throw redirect({ to: "/login", search: { next: location.href } });
+      throw redirect({ to: "/creator/login", search: { next: location.href } });
     }
 
     // Onboarding gate (defence in depth). Cached read → no per-navigation round-trip.
@@ -46,12 +46,12 @@ export const Route = createFileRoute("/_app")({
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           await supabase.auth.signOut({ scope: "local" });
           context.queryClient.removeQueries({ queryKey: ["me"] });
-          throw redirect({ to: "/login", search: { next: location.href } });
+          throw redirect({ to: "/creator/login", search: { next: location.href } });
         }
         throw err;
       }
       if (me && me.onboarding_completed === false) {
-        throw redirect({ to: "/onboarding", search: { next: location.href } });
+        throw redirect({ to: "/creator/onboarding", search: { next: location.href } });
       }
     }
   },
@@ -63,7 +63,7 @@ function Layout() {
   const ws = useWorkspace();
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => { if (ws.data?.theme) applyTheme(ws.data.theme); }, [ws.data]);
-  const showNav = !(path === "/login" || path.startsWith("/auth/") || path.startsWith("/onboarding"));
+  const showNav = !(path === "/creator/login" || path.startsWith("/auth/") || path.startsWith("/creator/onboarding"));
   if (STUDIO_SHELL && showNav) return <><StudioShell><Outlet/></StudioShell><LevelUpModal/><ConsentGate enabled/><NotificationToaster/></>;
   return (
     // pb-36 (not pb-20) reserves room for both the fixed BottomNav (~64px) and the
@@ -82,7 +82,7 @@ function Layout() {
       {showNav && <SideNav />}
       <main id="main"><Outlet /></main>
       <LevelUpModal />
-      <ConsentGate enabled={!(path === "/login" || path.startsWith("/auth/"))} />
+      <ConsentGate enabled={!(path === "/creator/login" || path.startsWith("/auth/"))} />
       {showNav && <BottomNav />}
       {showNav && <AssistantLauncher />}
       {showNav && <NotificationToaster />}

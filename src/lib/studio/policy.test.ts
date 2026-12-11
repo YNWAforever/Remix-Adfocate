@@ -11,8 +11,8 @@ describe("studio boundaries", () => {
     expect(publicMission(row, new Date("2026-12-01"))).toBeNull();
   });
   it("retains a safe task destination and rejects external or auth-loop destinations", () => {
-    expect(studioReturn("/my/submission-1?item=reel")).toBe("/my/submission-1?item=reel");
-    for (const path of ["//evil.test", "/\\evil.test", "https://evil.test", "/login", "/auth/callback", "/%2f%2fevil.test", "/admin"]) expect(studioReturn(path)).toBe("/home");
+    expect(studioReturn("/creator/my-work/submission-1?item=reel")).toBe("/creator/my-work/submission-1?item=reel");
+    for (const path of ["//evil.test", "/\\evil.test", "https://evil.test", "/creator/login", "/auth/callback", "/%2f%2fevil.test", "/admin"]) expect(studioReturn(path)).toBe("/creator");
   });
   it("does not promote approval or pending rewards into an earned badge", () => {
     expect(taskProgress("proof_submitted", null).step).toBe(3);

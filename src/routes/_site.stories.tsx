@@ -74,7 +74,7 @@ function StoriesPage() {
           <h2>{tx("想成為下一個案例？", "Want to be the next case?")}</h2>
           <p>{tx("加入 KOCmax，逐級升級，將你的內容變成有紀錄、有收入的成果。", "Join KOCmax, level up, and turn your content into recorded, rewarded work.")}</p>
           <div className="s-row">
-            <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("以創作者身份加入", "Join as a creator")}<ArrowRight size={16}/></Link>
+            <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("以創作者身份加入", "Join as a creator")}<ArrowRight size={16}/></Link>
             <Link to="/contact" className="s-btn">{tx("品牌合作", "Work with us")}</Link>
           </div>
         </div>

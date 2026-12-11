@@ -31,13 +31,13 @@ describe("SideNav", () => {
   it("renders correct hrefs for each nav item", async () => {
     renderNav();
     const expected = [
-      { label: "主頁", href: "/home" },
-      { label: "任務", href: "/mission" },
-      { label: "我的任務", href: "/my" },
-      { label: "通知", href: "/notifications" },
-      { label: "積分兌換", href: "/redemption" },
-      { label: "錢包", href: "/wallet" },
-      { label: "探索", href: "/explore" },
+      { label: "主頁", href: "/creator" },
+      { label: "任務", href: "/creator/missions" },
+      { label: "我的任務", href: "/creator/my-work" },
+      { label: "通知", href: "/creator/notifications" },
+      { label: "積分兌換", href: "/creator/rewards" },
+      { label: "錢包", href: "/creator/wallet" },
+      { label: "探索", href: "/creator/explore" },
     ];
     for (const { label, href } of expected) {
       await waitFor(() => {

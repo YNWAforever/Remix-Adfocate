@@ -18,7 +18,7 @@ test("D17 core Creator and operator pages reflow at 360/390/768 and 200 percent 
  const cells=[];
  for(const width of [360,390,768])for(const operator of [false,true]){
   const ctx=await context(browser,operator,width),page=await ctx.newPage();
-  for(const path of operator?["/admin/creators","/admin/insights"]:["/home","/my","/wallet"]){
+  for(const path of operator?["/admin/creators","/admin/insights"]:["/creator","/creator/my-work","/creator/wallet"]){
    await page.goto(path);await settled(page);
    const size=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
    expect.soft(size.scroll,`${path} width ${width}`).toBeLessThanOrEqual(size.viewport+1);cells.push({width,operator,path,...size});
@@ -26,7 +26,7 @@ test("D17 core Creator and operator pages reflow at 360/390/768 and 200 percent 
   await ctx.close();
  }
  for(const operator of [false,true]){
-  const ctx=await context(browser,operator,1280,true),page=await ctx.newPage();await page.goto(operator?"/admin/creators":"/home");await settled(page);
+  const ctx=await context(browser,operator,1280,true),page=await ctx.newPage();await page.goto(operator?"/admin/creators":"/creator");await settled(page);
   const size=await page.evaluate(()=>({viewport:innerWidth,scroll:document.documentElement.scrollWidth}));expect.soft(size.scroll).toBeLessThanOrEqual(size.viewport+1);
   cells.push({operator,zoom:"200% desktop reflow simulation: 1280x900 physical => 640x450 CSS at DPR2; not native browser zoom",...size});await ctx.close();
  }
@@ -34,7 +34,7 @@ test("D17 core Creator and operator pages reflow at 360/390/768 and 200 percent 
 });
 
 test("D17 assistant keyboard dialog restores focus, offers usable targets and retains input on announced failure",async({browser})=>{
- const ctx=await context(browser),page=await ctx.newPage();await page.goto("/home");await settled(page);
+ const ctx=await context(browser),page=await ctx.newPage();await page.goto("/creator");await settled(page);
  const launch=page.getByRole("button",{name:"Open AI Assistant",exact:true});await launch.focus();await page.keyboard.press("Enter");
  const dialog=page.getByRole("dialog");await expect(dialog).toBeVisible();
  const close=dialog.getByRole("button",{name:/close/i});const box=await close.boundingBox();expect.soft(box!.width).toBeGreaterThanOrEqual(44);expect.soft(box!.height).toBeGreaterThanOrEqual(44);
@@ -63,7 +63,7 @@ test("D17 selected core pages satisfy the automated WCAG A/AA checks; manual and
  const scans=[];
  for(const operator of [false,true]){
   const ctx=await context(browser,operator),page=await ctx.newPage();
-  for(const path of operator?["/admin/creators","/admin/insights"]:["/home","/my","/wallet"]){
+  for(const path of operator?["/admin/creators","/admin/insights"]:["/creator","/creator/my-work","/creator/wallet"]){
    await page.goto(path);await settled(page);await page.addScriptTag({path:require.resolve("axe-core/axe.min.js")});
    const result=await page.evaluate(async()=>{
     const axe=(window as unknown as {axe:{run:(node:Document,options:unknown)=>Promise<{violations:Array<{id:string;impact:string;help:string;helpUrl:string;nodes:Array<{target:string[]}>}>}>}}).axe;

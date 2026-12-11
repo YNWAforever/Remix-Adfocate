@@ -42,13 +42,13 @@ describe("AcademyTrackCard", () => {
 
   it("is an active link to the track when unlocked (level met + trusted)", () => {
     const { container } = renderCard("L3", true);
-    expect(container.querySelector('a[href="/guide/track/a3"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/creator/academy/track/a3"]')).not.toBeNull();
   });
 
   it("links to /profile with verify copy when XP is met but unverified", () => {
     const { container } = renderCard("L2", false);
     // verification is the only remaining gate → card points at /profile
-    expect(container.querySelector('a[href="/profile"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/creator/profile"]')).not.toBeNull();
     expect(screen.getByText(/驗證社交帳號/)).toBeInTheDocument();
   });
 });

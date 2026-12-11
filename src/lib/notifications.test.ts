@@ -31,7 +31,7 @@ describe("renderNotification", () => {
       expect(rendered.title).not.toBe("app.notif." + type + ".title");
       expect(rendered.body).toContain("Launch");
       expect(rendered.body).not.toMatch(/\{[a-z_]+\}/);
-      expect(rendered.href).toBe("/my/sub-1");
+      expect(rendered.href).toBe("/creator/my-work/sub-1");
       expect(rendered.icon).toBeTruthy();
     }
   });
@@ -42,20 +42,20 @@ describe("renderNotification", () => {
     expect(r.body).toContain("夏日開箱");
     expect(r.body).toContain("200");
     expect(r.body).toContain("100");
-    expect(r.href).toBe("/mission/summer");
+    expect(r.href).toBe("/creator/missions/summer");
   });
 
   it("renders level_up linking to passport", () => {
     const r = renderNotification(row("level_up", { level: "L2" }), t);
     expect(r.title).toBe("升級喇！");
     expect(r.body).toContain("L2");
-    expect(r.href).toBe("/passport");
+    expect(r.href).toBe("/creator/passport");
   });
 
   it("renders redemption_ready linking to redemption history", () => {
     const r = renderNotification(row("redemption_ready", { gift_name: "Starbucks 券" }), t);
     expect(r.body).toContain("Starbucks 券");
-    expect(r.href).toBe("/redemption/history");
+    expect(r.href).toBe("/creator/rewards/history");
   });
 
   it("never leaks a raw {placeholder} when a data field is missing", () => {
@@ -68,14 +68,14 @@ describe("renderNotification", () => {
       data: { campaign_title: "六月挑戰", campaign_slug: "jun", points: 200, xp: 50 } } as never, t);
     expect(v.title).toBeTruthy();
     expect(v.body).toContain("六月挑戰");
-    expect(v.href).toBe("/campaigns/jun");
+    expect(v.href).toBe("/creator/campaigns/jun");
   });
 
   it("renders campaign_prize_awarded with rank/cash", () => {
     const v = renderNotification({ type: "campaign_prize_awarded",
       data: { campaign_title: "六月挑戰", campaign_slug: "jun", rank: 1, cash: 500, points: 0, xp: 0 } } as never, t);
     expect(v.body).toContain("六月挑戰");
-    expect(v.href).toBe("/campaigns/jun");
+    expect(v.href).toBe("/creator/campaigns/jun");
   });
 
   it("returns an icon name for every type", () => {
@@ -88,7 +88,7 @@ describe("renderNotification", () => {
     const r = renderNotification(row("campaign_started", { campaign_title: "夏日挑戰", campaign_slug: "summer" }), t);
     expect(r.title).toBeTruthy();
     expect(r.body).toContain("夏日挑戰");
-    expect(r.href).toBe("/campaigns/summer");
+    expect(r.href).toBe("/creator/campaigns/summer");
   });
   it.each([
     {
@@ -123,8 +123,8 @@ describe("renderNotification", () => {
   ] as const)("renders $type with exact bilingual pending-safe copy", ({ type, data, en, zh }) => {
     const renderedEn = renderNotification(row(type, data), makeT("en"));
     const renderedZh = renderNotification(row(type, data), makeT("zh"));
-    expect(renderedEn).toMatchObject({ ...en, href: "/my/sub-1" });
-    expect(renderedZh).toMatchObject({ ...zh, href: "/my/sub-1" });
+    expect(renderedEn).toMatchObject({ ...en, href: "/creator/my-work/sub-1" });
+    expect(renderedZh).toMatchObject({ ...zh, href: "/creator/my-work/sub-1" });
     expect(`${renderedEn.title} ${renderedEn.body} ${renderedZh.title} ${renderedZh.body}`)
       .not.toMatch(/\b(?:paid|payout|credited|available|issued)\b/i);
   });
@@ -153,11 +153,11 @@ describe("renderNotification", () => {
 
       expect(renderedEn).toMatchObject({
         body: "\"Launch\" is complete. Your reward is pending finance review. No target date has been set yet.",
-        href: "/my/sub-1",
+        href: "/creator/my-work/sub-1",
       });
       expect(renderedZh).toMatchObject({
         body: "「Launch」已完成。獎勵交接正等待財務審核，目前尚未有目標日期。",
-        href: "/my/sub-1",
+        href: "/creator/my-work/sub-1",
       });
       expect(`${renderedEn.body} ${renderedZh.body}`).not.toMatch(
         /Target:\s*\.|目標日期：。|\{target\}/,

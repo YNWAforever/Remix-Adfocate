@@ -51,7 +51,7 @@ export function StudioHome() {
           : <div className="s-card">
               <h2>{tx("先挑一個任務開始", "Start with a mission")}</h2>
               <p>{tx("工作室對話尚未開放，你仍可完成所有原有任務。", "Studio chat is not enabled yet. All missions remain available.")}</p>
-              <Link className="s-btn s-primary" to="/mission">{tx("找任務", "Find missions")}</Link>
+              <Link className="s-btn s-primary" to="/creator/missions">{tx("找任務", "Find missions")}</Link>
             </div>}
       </div>
       <aside className="s-stack">
@@ -86,7 +86,7 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
     if (intent.current && intent.current.fingerprint !== fingerprint) { intent.current = null; }
     intent.current ??= { fingerprint, id: crypto.randomUUID() };
     try { const response = await command.mutateAsync({ action: "create_thread", requestId: intent.current.id, payload });
-      void navigate({ to: "/studio", search: { thread: response.result.id, send: true, ...(selectedSkill ? { skill: selectedSkill } : {}) } });
+      void navigate({ to: "/creator/chats", search: { thread: response.result.id, send: true, ...(selectedSkill ? { skill: selectedSkill } : {}) } });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         intent.current = null;

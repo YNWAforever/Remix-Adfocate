@@ -45,8 +45,8 @@ export async function finishAuth(navigate: Navigate): Promise<FinishAuthResult> 
 
   const status = await apiFetch<{ onboarding_completed: boolean }>("/onboarding/status");
   const next = safeCreatorReturn(new URLSearchParams(window.location.search).get("next"));
-  const destination = status.onboarding_completed ? next ?? "/home" : "/onboarding";
-  if (!status.onboarding_completed && next) navigate({ to: "/onboarding", search: { next } });
+  const destination = status.onboarding_completed ? next ?? "/creator" : "/creator/onboarding";
+  if (!status.onboarding_completed && next) navigate({ to: "/creator/onboarding", search: { next } });
   else navigate({ to: destination });
   return {
     created: bootstrap.created,

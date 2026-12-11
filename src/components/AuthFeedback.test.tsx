@@ -24,7 +24,7 @@ function renderFeedback(locale: Locale, feedback: AuthFeedbackState, onRetry?: (
   window.localStorage.setItem("lang", locale);
   return render(
     <I18nProvider>
-      <AuthFeedback feedback={feedback} onRetry={onRetry} loginTo="/login" requestNewLinkTo="/login" />
+      <AuthFeedback feedback={feedback} onRetry={onRetry} loginTo="/creator/login" requestNewLinkTo="/creator/login" />
     </I18nProvider>,
   );
 }
@@ -67,7 +67,7 @@ describe("AuthFeedback", () => {
     });
 
     expect(await screen.findByRole("link", { name: dict.en["app.auth.action.backToLogin"] }))
-      .toHaveAttribute("href", "/login");
+      .toHaveAttribute("href", "/creator/login");
   });
 
   it("uses unique label and description references for simultaneous feedback", async () => {

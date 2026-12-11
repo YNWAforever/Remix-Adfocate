@@ -53,7 +53,7 @@ export function CreatorWorkHome({ missions, fallbackAction, onAction, onView }: 
         titleKey: waiting ? "app.activeMission.workspace.action.awaitReview" : "app.activation.next.submitProof.title",
         bodyKey: waiting ? "app.activeMission.workspace.responsible.awaitReview" : "app.activation.next.submitProof.body",
         ctaKey: waiting ? "app.activeMission.workspace.action.awaitReview" : "app.activation.next.submitProof.cta",
-        to: `/mission/${encodeURIComponent(mission.missions.slug)}`,
+        to: `/creator/missions/${encodeURIComponent(mission.missions.slug)}`,
       });
     }
   }
@@ -90,6 +90,6 @@ export function CreatorWorkHome({ missions, fallbackAction, onAction, onView }: 
       <NextBestActionCard action={displayedAction} locale={lang} onAction={onAction} />
     </> : null}
     <ActiveMissionSummary missions={visible.filter((mission) => !active(mission) || actions.has(mission.id))} isLoading={false} isError={false} onRetry={retry}
-      workActions={actions} getMissionHref={(mission) => active(mission) ? `/my/${encodeURIComponent(mission.id)}` : `/mission/${encodeURIComponent(mission.missions.slug)}`} />
+      workActions={actions} getMissionHref={(mission) => active(mission) ? `/creator/my-work/${encodeURIComponent(mission.id)}` : `/creator/missions/${encodeURIComponent(mission.missions.slug)}`} />
   </>;
 }

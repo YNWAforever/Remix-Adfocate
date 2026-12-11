@@ -35,11 +35,11 @@ export function StudioContinueCard() {
       <small className="s-muted">{tx("未完成的任務", "In progress")}</small>
       <h2>{joined.missions.title}</h2>
       {usesWorkspace ? (
-        <Link to="/my/$submissionId" params={{ submissionId: joined.id }} className="s-btn s-primary" onClick={onClick}>
+        <Link to="/creator/my-work/$submissionId" params={{ submissionId: joined.id }} className="s-btn s-primary" onClick={onClick}>
           {label}
         </Link>
       ) : (
-        <Link to="/mission/$missionSlug" params={{ missionSlug: joined.missions.slug }} className="s-btn s-primary" onClick={onClick}>
+        <Link to="/creator/missions/$missionSlug" params={{ missionSlug: joined.missions.slug }} className="s-btn s-primary" onClick={onClick}>
           {label}
         </Link>
       )}

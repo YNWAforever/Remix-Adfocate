@@ -1,10 +1,16 @@
-import { createRootRouteWithContext, Outlet } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, redirect } from "@tanstack/react-router";
+import { upgradeLegacyPath } from "@/lib/legacyPaths";
 import type { QueryClient } from "@tanstack/react-query";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { Toaster } from "@/components/ui/sonner";
 import { StudioTheme } from "@/components/studio/StudioTheme";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  // Old creator-studio URLs (/home, /mission/…, /my/…) now live under /creator.
+  beforeLoad: ({ location }) => {
+    const upgraded = upgradeLegacyPath(location.pathname);
+    if (upgraded) throw redirect({ href: `${upgraded}${location.searchStr ?? ""}${location.hash ? `#${location.hash}` : ""}`, replace: true });
+  },
   component: RootComponent,
   notFoundComponent: NotFound,
 });

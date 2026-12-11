@@ -6,7 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { I18nProvider } from "@/lib/i18n";
 import { beginProviderLogin } from "@/lib/integrations/navigation";
 import type { IntegrationConnection, LiveAuthorization } from "@/lib/integrations/types";
-import { Route } from "@/routes/_app.connections";
+import { Route } from "@/routes/_app.creator.connections";
 
 vi.mock("@/lib/api", async original => ({ ...await original<object>(), apiFetch: vi.fn() }));
 vi.mock("./McpSkills", () => ({ McpSkills: () => null }));
@@ -31,7 +31,7 @@ function mount() {
 beforeEach(() => {
   fetchMock.mockReset();
   beginMock.mockReset();
-  window.history.replaceState(null, "", "/connections");
+  window.history.replaceState(null, "", "/creator/connections");
 });
 afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); });
 
@@ -54,9 +54,9 @@ describe("live Instagram connection", () => {
   });
 
   it("completes the callback ticket once and cleans the URL", async () => {
-    window.history.replaceState(null, "", "/connections#integration=instagram&ticket=ticket-123");
+    window.history.replaceState(null, "", "/creator/connections#integration=instagram&ticket=ticket-123");
     fetchMock.mockImplementation(async (path, init) => path === "/me/integrations" ? { mode: "live_pilot", live: true, connections: [] }
-      : init?.method === "POST" && path.endsWith("/complete") ? { connection: { id: "ig-1", generation: 1 }, returnPath: "/connections", sampleOnly: false } : {});
+      : init?.method === "POST" && path.endsWith("/complete") ? { connection: { id: "ig-1", generation: 1 }, returnPath: "/creator/connections", sampleOnly: false } : {});
     mount();
     await waitFor(() => expect(fetchMock.mock.calls.some(([path, init]) => path.endsWith("/complete") && init?.method === "POST" && String(init.body).includes("ticket-123"))).toBe(true));
     expect(window.location.hash).toBe("");

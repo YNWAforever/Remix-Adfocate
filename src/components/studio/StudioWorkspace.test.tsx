@@ -173,7 +173,7 @@ it.each(["detail","history"])("contains cached private content when %s requires 
   if(source==="detail") h.error=error; else h.historyError=error;
   render(<StudioWorkspace threadId="thread"/>);
   expect(screen.getByRole("alert")).toHaveTextContent("請重新登入，再繼續創作");
-  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/login");
+  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/creator/login");
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("navigation",{name:"歷史討論串"})).not.toBeInTheDocument();
   for(const privateText of ["PRIVATE_HISTORY_TITLE","Tea brief","Private observation","PRIVATE_SERVER_MESSAGE"]) expect(document.body).not.toHaveTextContent(privateText);
@@ -183,7 +183,7 @@ it.each(["detail","history"])("contains cached private content when %s requires 
 it("hides the new-thread composer when history requires login",()=>{
   h.historyError=new ApiError(401,"no_auth","no_auth");
   render(<StudioWorkspace/>);
-  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/login");
+  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/creator/login");
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 });
 it("keeps detail hidden after a background error replaces an earlier 401",()=>{
@@ -200,7 +200,7 @@ it.each([403,404])("offers neutral recovery for %s without revealing cached priv
   h.error=new ApiError(status,"PRIVATE_THREAD_CODE","PRIVATE_SERVER_MESSAGE");
   render(<StudioWorkspace threadId="thread"/>);
   expect(screen.getByRole("alert")).toHaveTextContent("目前無法開啟這段討論");
-  expect(screen.getByRole("link",{name:"返回我的工作室"})).toHaveAttribute("href","/home");
+  expect(screen.getByRole("link",{name:"返回我的工作室"})).toHaveAttribute("href","/creator");
   expect(screen.queryByRole("button",{name:"再試一次"})).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox",{name:"繼續討論"})).not.toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("Tea brief");
