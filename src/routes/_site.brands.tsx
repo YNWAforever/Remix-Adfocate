@@ -52,7 +52,7 @@ function BrandsHero() {
                 {tx("For Brands", "品牌專區")}
               </span>
               <h1 className="mt-6 font-display text-4xl sm:text-6xl text-paper max-w-2xl leading-[1.02] tracking-tight">
-                {tx("Find the right creators, ", "搵啱嘅創作者，")}
+                {tx("Find the right creators, ", "找到合適的創作者，")}
                 <span className="bg-acid text-foreground px-2 box-decoration-clone">
                   {tx("start with KOCmax", "由 KOCmax 開始")}
                 </span>
@@ -248,7 +248,7 @@ function ProblemSolution() {
           <div className="lg:sticky lg:top-24">
             <p className="tag-mono mb-3">{tx("02 / Old way vs Adfocate", "02 / 舊方法 vs Adfocate")}</p>
             <h2 className="font-display text-3xl sm:text-4xl text-foreground tracking-tight leading-tight">
-              {tx("Common problems · what Adfocate solves", "常見痛點 · Adfocate 點樣解決")}
+              {tx("Common problems · what Adfocate solves", "常見痛點 · Adfocate 如何解決")}
             </h2>
             <p
               className="text-outline-ink font-display font-bold leading-none mt-6 select-none"
@@ -260,7 +260,7 @@ function ProblemSolution() {
             <p className="mt-4 text-soft-ink leading-relaxed">
               {tx(
                 "Manual sourcing and follower-count guesswork on one side. Matched creators, a real earn loop, and a measurement dashboard on the other.",
-                "一邊係人手搵人、靠 follower 數字估；另一邊係精準配對創作者、真正嘅 earn loop，加埋可量度嘅儀錶板。",
+                "一邊是人手找人、憑追蹤者數字估算；另一邊是精準配對創作者、真正的收益循環，加上可量度的儀錶板。",
               )}
             </p>
           </div>
@@ -340,12 +340,12 @@ function CampaignBuilder() {
           {tx("03 / Campaign Builder", "03 / 活動建立器")}
         </p>
         <h2 className="font-display text-3xl sm:text-4xl text-paper mb-2 tracking-tight">
-          {tx("Shape the fix in three taps", "三步砌出你嘅活動方案")}
+          {tx("Shape the fix in three taps", "三步建立你的活動方案")}
         </h2>
         <p className="text-paper/70 mb-10">
           {tx(
             "Frontend prototype — pick your goal, creator level, and format.",
-            "前端原型 — 揀目標、創作者等級同內容形式。",
+            "前端原型 — 選擇目標、創作者等級及內容形式。",
           )}
         </p>
 
@@ -457,14 +457,14 @@ function CampaignBuilder() {
                 </div>
                 <Link to="/contact" className="btn-primary w-full justify-center mt-5">
                   <Sparkles className="h-4 w-4" />
-                  {tx("Launch this campaign", "啟動呢個活動")}
+                  {tx("Launch this campaign", "啟動此活動")}
                 </Link>
               </>
             ) : (
               <p className="mt-3 text-sm text-soft-ink">
                 {tx(
                   "Make selections above to see a recommended campaign package.",
-                  "喺上面揀選項，就會出現建議活動方案。",
+                  "在上方選擇選項，即會顯示建議活動方案。",
                 )}
               </p>
             )}
@@ -499,7 +499,7 @@ function BrandDashboard() {
         <p className="text-soft-ink mb-8 max-w-2xl">
           {tx(
             "A look at the operator view — matched creator roster, post progress, and campaign metrics in one place.",
-            "操作員視圖一覽 — 配對創作者名單、發文進度同活動指標，全部喺同一版。",
+            "操作員視圖一覽 — 配對創作者名單、發文進度及活動指標，全部集中在同一頁。",
           )}
         </p>
 
@@ -592,7 +592,7 @@ function BrandDashboard() {
         <div className="mt-10 rounded-[var(--radius)] border-2 border-foreground bg-acid p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center gap-5 shadow-[6px_6px_0_0_#0A0A0A]">
           <div className="flex-1">
             <h3 className="font-display text-2xl sm:text-3xl text-foreground tracking-tight leading-tight">
-              {tx("Tell us your goal. We'll shape the workflow.", "話俾我哋知你嘅目標，我哋幫你砌好流程。")}
+              {tx("Tell us your goal. We'll shape the workflow.", "告訴我們你的目標，我們為你建立流程。")}
             </h3>
             <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.12em] text-foreground/70">
               {tx("Hong Kong · structured · measurable", "香港 · 結構化 · 可量度")}

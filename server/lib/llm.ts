@@ -25,9 +25,9 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
 
   const model = process.env.AI_GATEWAY_MODEL ?? DEFAULT_MODEL;
   const sys =
-    "你係香港 KOC 平台嘅文案助手。每個任務有一句『建議理由』草稿，請改寫成更自然、口語化嘅廣東話短句" +
-    "（每句 20 字以內），保留原意（包括 🔒 升級提示）。只回覆一個 JSON 物件：key 係任務 id，" +
-    "value 係改寫後嘅句子，唔好有其他文字。";
+    "你是香港 KOC 平台的文案助手。每個任務有一句『建議理由』草稿，請改寫成更自然、簡潔的繁體中文書面語短句" +
+    "（每句 20 字以內，不要使用廣東話口語），保留原意（包括 🔒 升級提示）。只回覆一個 JSON 物件：key 是任務 id，" +
+    "value 是改寫後的句子，不要有其他文字。";
   const user = JSON.stringify(
     items.map((i) => ({ id: i.id, title: i.title, category: i.category, draft: i.rationale, locked: i.locked })),
   );

@@ -263,7 +263,7 @@ function HowItWorksSection() {
       label: t("creators.how.s2"),
       desc: tx(
         "Pick missions that match your niche, follow the brief, submit content, and get approved.",
-        "揀啱你風格的任務，跟住簡報交稿，等審批通過。",
+        "選擇適合你風格的任務，按簡報交稿，等待審批通過。",
       ),
     },
     {
@@ -901,7 +901,7 @@ function FinalCtaSection() {
             <p className="mt-2 text-[var(--color-ink)]/75">
               {tx(
                 "Join Adfocate. Create your profile, pick your first mission, and start building your Creator Passport.",
-                "加入 Adfocate，建立檔案、揀第一個任務，開始建立你的創作者履歷。",
+                "加入 Adfocate，建立檔案、選擇第一個任務，開始建立你的創作者履歷。",
               )}
             </p>
             <p className="mt-3 font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[var(--color-ink)]/70">

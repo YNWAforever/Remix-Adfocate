@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { enhanceRationales, enhanceHooks, type RationaleItem } from "./llm";
 import type { Hook } from "./hookGen";
 
-const items: RationaleItem[] = [{ id: "m1", title: "美妝任務", category: "美妝", rationale: "啱你嘅美妝範疇", locked: false }];
+const items: RationaleItem[] = [{ id: "m1", title: "美妝任務", category: "美妝", rationale: "適合你的美妝範疇", locked: false }];
 
 function mockFetch(impl: () => Promise<Response> | Response) {
   vi.stubGlobal("fetch", vi.fn(impl));
@@ -31,8 +31,8 @@ describe("enhanceRationales", () => {
   });
 
   it("parses a JSON map from the model content", async () => {
-    mockFetch(() => jsonResponse(JSON.stringify({ m1: "啱你！美妝之選" })));
-    expect(await enhanceRationales(items)).toEqual({ m1: "啱你！美妝之選" });
+    mockFetch(() => jsonResponse(JSON.stringify({ m1: "適合你的美妝之選" })));
+    expect(await enhanceRationales(items)).toEqual({ m1: "適合你的美妝之選" });
   });
 
   it("tolerates a ```json fenced response", async () => {

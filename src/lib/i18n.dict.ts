@@ -1797,8 +1797,8 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.home.profileAriaLabel": "個人檔案",
     "app.home.heroTitle": "賺取積分\n兌換心儀獎賞",
     "app.home.heroBody": "購物賺積分 · 完成任務 · 兌換獎賞",
-    "app.home.matchAriaLabel": "今日整乜好",
-    "app.home.matchCta": "今日整乜好？",
+    "app.home.matchAriaLabel": "今天想創作甚麼",
+    "app.home.matchCta": "今天想創作甚麼？",
     "app.home.quickMission": "限時任務",
     "app.home.quickRedemption": "積分兌換",
     "app.home.quickWalletHistory": "積分記錄",
@@ -1990,10 +1990,10 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.levelUnlock.l6": "客製品牌合作、創作者資本",
 
     // ── app: match ────────────────────────────────────────────
-    "app.match.pageTitle": "今日整乜好？",
+    "app.match.pageTitle": "今天想創作甚麼？",
     "app.match.subTitle": "為你挑選最合適的任務",
     "app.match.empty": "暫時沒有合適的任務，請稍後再查看",
-    "app.match.fitScore": "{score}% 啱你",
+    "app.match.fitScore": "{score}% 適合你",
 
     // ── app: level ────────────────────────────────────────────
     "app.level.l0": "新加入創作者",
@@ -2174,7 +2174,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.auth.feedback.setupIncomplete.title": "已登入，但未完成帳戶設定",
     "app.auth.feedback.setupIncomplete.body": "你的帳戶已保存。按「重試」完成設定，毋須重新註冊。",
     "app.auth.callbackError": "登入未能完成，請重新登入",
-    "app.auth.linkExpired": "呢個登入連結已過期或已被使用。",
+    "app.auth.linkExpired": "此登入連結已過期或已被使用。",
     "app.auth.backToLogin": "返回登入",
 
     // ── app: explore ──────────────────────────────────────────
@@ -3006,7 +3006,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.notif.submission_correction_requested.body": "「{mission}」已退回修正：{notes}",
     "app.notif.submission_rejected.body": "「{mission}」未獲批。{reason}",
     "app.notif.application_accepted.title": "申請已接受",
-    "app.notif.application_accepted.body": "你已加入「{mission}」，開始創作啦！",
+    "app.notif.application_accepted.body": "你已加入「{mission}」，可以開始創作了！",
     "app.notif.application_declined.title": "申請未獲接受",
     "app.notif.application_declined.body": "「{mission}」今次未夾，下次再試。{notes}",
     "app.notif.level_up.title": "升級喇！",
@@ -3015,7 +3015,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.notif.redemption_ready.body": "你的「{gift}」兌換碼已準備好，可在兌換紀錄查看。",
     "app.notif.toast.new": "你有一則新通知",
     "app.notif.campaign_goal_reached.title": "達成挑戰目標！",
-    "app.notif.campaign_goal_reached.body": "你喺「{campaign}」達標，+{points} 分・+{xp} 經驗值",
+    "app.notif.campaign_goal_reached.body": "你在「{campaign}」達標，+{points} 分・+{xp} 經驗值",
     "app.notif.campaign_prize_awarded.title": "你贏得獎賞！",
     "app.notif.campaign_prize_awarded.body": "「{campaign}」第 {rank} 名 — HK${cash}・+{points} 分・+{xp} 經驗值",
     "app.notif.campaign_started.title": "新挑戰開始！",
@@ -3025,7 +3025,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.notif.mission_receipt_required.title": "請確認收貨",
     "app.notif.mission_receipt_required.body": "收到「{mission}」的產品後，請確認收貨。",
     "app.notif.mission_revision_requested.title": "需要修改草稿",
-    "app.notif.mission_revision_requested.body": "「{mission}」需要喺 {deadline} 前修改。類別：{reasonCategory}。",
+    "app.notif.mission_revision_requested.body": "「{mission}」需要在 {deadline} 前修改。類別：{reasonCategory}。",
     "app.notif.mission_draft_approved.title": "草稿已批准發佈",
     "app.notif.mission_draft_approved.body": "「{mission}」的「{deliverable}」第 {version} 版已批准發佈。",
     "app.notif.mission_approved_to_publish.title": "任務已批准發佈",

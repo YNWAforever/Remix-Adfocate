@@ -296,7 +296,7 @@ function PillarsSection() {
       icon: Compass,
       tag: "04 · Matcher",
       title: tx("Mission Matcher", "任務配對"),
-      desc: tx("Get matched to the right missions, ranked by fit.", "按合適度配對最啱你嘅任務。"),
+      desc: tx("Get matched to the right missions, ranked by fit.", "按合適度配對最適合你的任務。"),
       variant: "magenta",
     },
   ];
@@ -396,7 +396,7 @@ function GrowthLadderSection() {
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Link to="/login" className="btn-ink">
-            {tx("See the full path", "睇完整路徑")} <ArrowRight className="h-4 w-4" />
+            {tx("See the full path", "查看完整路徑")} <ArrowRight className="h-4 w-4" />
           </Link>
           <Link to="/creators" className="btn-primary">
             {tx("Start at L0", "由 L0 開始")}
@@ -438,7 +438,7 @@ function CreatorPassportSection() {
       <div className="relative mx-auto max-w-6xl px-4">
         <div className="grid items-center gap-10 lg:grid-cols-[0.9fr_1.1fr]">
           <div className="max-w-md">
-            <span className="tag-mono bg-[var(--color-acid)]">{tx("Your Identity", "你嘅身份")}</span>
+            <span className="tag-mono bg-[var(--color-acid)]">{tx("Your Identity", "你的身份")}</span>
             <h2 className="mt-4 font-display text-[var(--color-paper)]">{t("home.passport.heading")}</h2>
             <p className="mt-3 text-[var(--color-paper)]/70">{t("home.passport.sub")}</p>
 
@@ -457,7 +457,7 @@ function CreatorPassportSection() {
               to="/creators"
               className="mt-7 inline-flex items-center gap-2 rounded-full border-2 border-[var(--color-acid)] bg-transparent px-5 py-2.5 text-sm font-bold text-[var(--color-acid)] transition-colors hover:bg-[var(--color-acid)] hover:text-[var(--color-ink)]"
             >
-              {tx("Build Your Passport", "建立你嘅履歷")} <ArrowRight className="h-4 w-4" />
+              {tx("Build Your Passport", "建立你的履歷")} <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
 
@@ -578,7 +578,7 @@ function MonetizationStackSection() {
                 {tx("Affiliate Commission", "聯盟佣金")}
               </h3>
               <p className="mt-1 text-sm text-[var(--color-soft-ink)]">
-                {tx("Earn a cut of every sale made through your links and codes.", "每筆透過你連結同優惠碼成交嘅銷售都有分成。")}
+                {tx("Earn a cut of every sale made through your links and codes.", "每筆透過你的連結及優惠碼成交的銷售都有分成。")}
               </p>
             </div>
           </div>
@@ -606,7 +606,7 @@ function MonetizationStackSection() {
       {/* Folded-in legacy content: the full eight income streams */}
       <div className="mt-12">
         <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--color-soft-ink)]">
-          {tx("Eight ways creators earn", "創作者嘅八種收入")}
+          {tx("Eight ways creators earn", "創作者的八種收入")}
         </p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {monetizationItems.map((item, i) => (
@@ -650,7 +650,7 @@ function TwoSidedDiptychSection() {
             <p className="max-w-sm text-[var(--color-ink)]/80">
               {tx(
                 "Start with simple product missions, build verified proof, and grow into paid campaigns, affiliate offers and live commerce.",
-                "由簡單嘅產品任務開始，累積驗證證明，成長至付費活動、聯盟優惠同直播帶貨。",
+                "由簡單的產品任務開始，累積驗證證明，成長至付費活動、聯盟優惠及直播帶貨。",
               )}
             </p>
             <Link
@@ -721,7 +721,7 @@ function FinalCTASection() {
           <p className="mx-auto mt-4 max-w-md text-[var(--color-ink)]/80">
             {tx(
               "Explore the creator workflow preview, from joining a mission to a reviewed pending reward.",
-              "加入數以千計嘅香港創作者，把 KOC 任務變成真正嘅創作者事業 —— 或者同經驗證嘅創作者合作你下一個活動。",
+              "加入數以千計的香港創作者，把 KOC 任務變成真正的創作者事業 —— 或者與經驗證的創作者合作你的下一個活動。",
             )}
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">

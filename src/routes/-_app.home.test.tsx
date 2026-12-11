@@ -179,9 +179,9 @@ describe("Home", () => {
     expect(screen.getByLabelText("創作者護照")).toHaveAttribute("href", "/passport");
   });
 
-  it("shows a '今日整乜好' CTA linking to /match", () => {
+  it("shows a '今天想創作甚麼' CTA linking to /match", () => {
     renderHome();
-    expect(screen.getByLabelText("今日整乜好")).toHaveAttribute("href", "/match");
+    expect(screen.getByLabelText("今天想創作甚麼")).toHaveAttribute("href", "/match");
   });
 
   it("orders welcome, next action, active work, earnings, recommendations, and readiness", () => {

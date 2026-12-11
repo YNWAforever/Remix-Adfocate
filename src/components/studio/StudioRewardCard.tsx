@@ -48,7 +48,7 @@ export function StudioRewardCard() {
         <>
           <p>{claimable.name}</p>
           <small className="s-muted">
-            {tx(`而家有 ${points!.toLocaleString()} 分，可以即刻兌換。`, `You have ${points!.toLocaleString()} points — ready to claim.`)}
+            {tx(`目前有 ${points!.toLocaleString()} 分，可以立即兌換。`, `You have ${points!.toLocaleString()} points — ready to claim.`)}
           </small>
         </>
       ) : upcoming ? (

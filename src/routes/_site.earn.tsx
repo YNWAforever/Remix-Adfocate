@@ -75,7 +75,7 @@ function EarnPage() {
       </section>
 
       <section className="s-stack" aria-label={tx("收入層", "Income layers")}>
-        <h2>{tx("收入點樣疊上去", "How the layers stack")}</h2>
+        <h2>{tx("收入如何累積", "How the layers stack")}</h2>
         <div className="s-card-grid-3">
           {LAYERS.map(([zhLayer, enLayer, zhTitle, enTitle, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={enTitle}>

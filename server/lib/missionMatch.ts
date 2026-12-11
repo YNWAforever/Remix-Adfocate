@@ -85,7 +85,7 @@ export function rationaleFor(
 ): { reasons: string[]; rationale: string } {
   const reasons: string[] = [];
   if (locked) reasons.push(lockedLabel ?? `🔒 升級至 ${mission.required_level} 解鎖`);
-  if (terms.category === 1 && mission.category) reasons.push(`啱你嘅${mission.category}範疇`);
+  if (terms.category === 1 && mission.category) reasons.push(`適合你的${mission.category}範疇`);
   if (terms.reward >= 0.8) reasons.push((mission.cash_reward ?? 0) > 0 ? "高回報・有現金獎" : "高積分回報");
   if (terms.urgency >= 0.7) reasons.push("即將截止");
   if (reasons.length === 0) reasons.push("為你推薦");
