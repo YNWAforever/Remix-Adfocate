@@ -1,10 +1,13 @@
 import { ArrayInput } from "./ArrayInput";
+import { useI18n } from "@/lib/i18n";
+import { platformLabelKey } from "@/lib/missionMeta";
 
 const KNOWN = ["xiaohongshu", "instagram", "tiktok", "youtube"] as const;
 
 type Props = { value: string[]; onChange: (next: string[]) => void };
 
 export function PlatformPicker({ value, onChange }: Props) {
+  const { t } = useI18n();
   const toggle = (p: string) =>
     onChange(value.includes(p) ? value.filter((x) => x !== p) : [...value, p]);
 
@@ -24,7 +27,7 @@ export function PlatformPicker({ value, onChange }: Props) {
                 on ? "bg-[var(--color-acid)]" : "bg-white"
               }`}
             >
-              {p}
+              {t(platformLabelKey(p))}
             </button>
           );
         })}

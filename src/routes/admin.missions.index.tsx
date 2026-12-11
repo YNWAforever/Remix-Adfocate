@@ -9,6 +9,8 @@ import {
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
+import { useI18n } from "@/lib/i18n";
+import { missionTypeLabelKey } from "@/lib/missionMeta";
 
 export const Route = createFileRoute("/admin/missions/")({ component: MissionsList });
 
@@ -16,6 +18,7 @@ const STATUSES = ["", "draft", "active", "closed"] as const;
 const STATUS_LABEL: Record<string, string> = { "": "全部", draft: "草稿", active: "進行中", closed: "已關閉" };
 
 function MissionsList() {
+  const { t } = useI18n();
   const { authed, reportAuthError } = useAdminAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -71,7 +74,7 @@ function MissionsList() {
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-heading font-bold">{m.title}</p>
                 <span className="rounded-full border-2 border-[var(--color-ink)] px-2 py-0.5 text-xs font-bold">{STATUS_LABEL[m.status]}</span>
-                <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-2 py-0.5 text-xs">{m.mission_type}</span>
+                <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-2 py-0.5 text-xs">{t(missionTypeLabelKey(m.mission_type))}</span>
                 {m.engaged ? <span className="rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-2 py-0.5 text-xs font-bold">已有參與</span> : null}
               </div>
               <p className="text-xs text-[var(--color-soft-ink)]">{m.slug} · {m.points_reward} 分{m.cash_reward ? ` / $${m.cash_reward}` : ""} · {m.filled}/{m.quota} · {m.deadline ?? "無截止"}</p>
