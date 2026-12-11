@@ -5,6 +5,7 @@ import type {
   RewardHandoffQueueItem,
 } from "@/lib/adminRewardHandoff";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 import { useStaffAccess } from "./StaffAccessContext";
 
 export type RewardHandoffUiFilters = Pick<
@@ -96,6 +97,7 @@ function RewardHandoffQueueWorkspace({
   onSettle,
 }: Props) {
   const { lang, localeReady, t } = useI18n();
+  const { tx } = useAdminText();
   const access=useStaffAccess(),canEditSettings=!access||access.can("reward.settings");
   const canOpenTimeline=!access||["submission.review","proof.review","completion.approve"].some(cap=>access.can(cap as "submission.review"|"proof.review"|"completion.approve"));
   const locale = lang === "zh" ? "zh-HK" : "en-US";
@@ -272,7 +274,7 @@ function RewardHandoffQueueWorkspace({
               ? t("app.admin.rewardHandoff.sla.saving")
               : t("app.admin.rewardHandoff.sla.save")}
           </button>
-        </div>:<p className="mt-3 text-sm">Read only / 只供檢視 · {processingWindowDays===null?"No assigned window / 未設定時限":`${processingWindowDays} days / 日`}</p>}
+        </div>:<p className="mt-3 text-sm">{tx("只供檢視", "Read only")} · {processingWindowDays===null?tx("未設定時限", "No assigned window"):tx(`${processingWindowDays} 日`, `${processingWindowDays} days`)}</p>}
         {canEditSettings && saveState.kind === "error" ? (
           <p role="alert" className="mt-2 text-sm font-bold text-red-700">
             {windowDraft.trim() !== ""

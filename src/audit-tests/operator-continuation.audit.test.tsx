@@ -12,6 +12,12 @@ import { ActiveMissionQueue } from '@/components/admin/ActiveMissionQueue';
 import { AdminWorkspaceProvider } from '@/components/admin/AdminWorkspaceContext';
 import { WorkspaceSwitcher } from '@/components/admin/WorkspaceSwitcher';
 import type { ActiveMissionQueueItem } from '@/lib/admin';
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 const creator={id:'audit-creator',displayName:'Synthetic creator',review:{status:'needs_review' as const,riskLevel:'unknown' as const,summary:null,reviewedBy:null,lastReviewedAt:null,updatedAt:null}};
 function wrap(child:React.ReactNode){const qc=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});render(<QueryClientProvider client={qc}>{child}</QueryClientProvider>);return qc;}
 function queue(due:string,now:string){

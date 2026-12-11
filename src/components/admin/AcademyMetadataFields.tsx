@@ -1,4 +1,5 @@
 import type { AcademyKind } from "@/lib/academy";
+import { useAdminText } from "@/lib/adminLabels";
 
 type Metadata = Record<string, unknown>;
 function object(value: unknown): Metadata {
@@ -57,29 +58,30 @@ export function AcademyMetadataFields({ kind, lang, metadata, onChange }: {
   kind: AcademyKind; lang: "zh" | "en"; metadata: Metadata; onChange: (metadata: Metadata) => void;
 }) {
   const suffix = lang === "zh" ? "中文" : "EN";
+  const { tx } = useAdminText();
   const inputClass = "mt-1 w-full rounded border-2 border-[var(--color-ink)] p-2 text-sm";
-  const translated = (key: string, label: string) => <label className="block text-sm" key={key}>{label} ({suffix})
+  const translated = (key: string, zh: string, en: string) => <label className="block text-sm" key={key}>{tx(zh, en)} ({suffix})
     <input className={inputClass} value={localized(metadata[key], lang)} maxLength={400}
       onChange={e => onChange({ ...metadata, [key]: withLanguage(metadata[key], lang, e.target.value) })} />
   </label>;
-  if (kind === "track") return <section aria-label="Course details / 課程資料" className="space-y-3">
-    {translated("duration", "Learning time")}
-    {translated("levelLabel", "Level label")}
-    <label className="block text-sm">Course preview ({suffix})
+  if (kind === "track") return <section aria-label={tx("課程資料", "Course details")} className="space-y-3">
+    {translated("duration", "學習時間", "Learning time")}
+    {translated("levelLabel", "等級標籤", "Level label")}
+    <label className="block text-sm">{tx("課程預覽", "Course preview")} ({suffix})
       <textarea className={inputClass} rows={3} maxLength={2000} value={typeof metadata[`teaser_${lang}`] === "string" ? metadata[`teaser_${lang}`] as string : ""}
         onChange={e => onChange({ ...metadata, [`teaser_${lang}`]: e.target.value })} />
     </label>
   </section>;
-  if (kind === "resource") return <section aria-label="Resource details / 資源資料" className="space-y-3">
-    {([['type', 'Resource format / 資源格式'], ['fileUrl', 'Download link / 下載連結']] as const).map(([key,label]) => <label className="block text-sm" key={key}>{label}
+  if (kind === "resource") return <section aria-label={tx("資源資料", "Resource details")} className="space-y-3">
+    {([['type', '資源格式', 'Resource format'], ['fileUrl', '下載連結', 'Download link']] as const).map(([key,zh,en]) => <label className="block text-sm" key={key}>{tx(zh, en)}
       <input className={inputClass} value={typeof metadata[key] === "string" ? metadata[key] as string : ""}
         onChange={e => onChange({ ...metadata, [key]: e.target.value })} />
     </label>)}
   </section>;
-  if (kind === "playbook") return <section aria-label="Playbook details / 創作指南資料" className="space-y-3">
-    {translated("creatorAngle", "Creator approach")}
-    {translated("measurementFocus", "Measurement focus")}
-    <fieldset className="space-y-2"><legend>Suitable levels / 適用等級</legend>
+  if (kind === "playbook") return <section aria-label={tx("創作指南資料", "Playbook details")} className="space-y-3">
+    {translated("creatorAngle", "創作切入點", "Creator approach")}
+    {translated("measurementFocus", "量度重點", "Measurement focus")}
+    <fieldset className="space-y-2"><legend>{tx("適用等級", "Suitable levels")}</legend>
       {["L0","L1","L2","L3","L4","L5","L6"].map(level => <label className="mr-3 inline-flex items-center gap-1" key={level}>
         <input type="checkbox" checked={Array.isArray(metadata.levels) && metadata.levels.includes(level)} onChange={e => {
           const levels = Array.isArray(metadata.levels) ? metadata.levels : [];
@@ -87,21 +89,21 @@ export function AcademyMetadataFields({ kind, lang, metadata, onChange }: {
         }} />{level}
       </label>)}
     </fieldset>
-    <fieldset className="space-y-3"><legend>Content ideas ({suffix})</legend>
+    <fieldset className="space-y-3"><legend>{tx("內容點子", "Content ideas")} ({suffix})</legend>
       {(Array.isArray(metadata.ideas) ? metadata.ideas : []).map((idea, index) => <div key={index} className="space-y-2 rounded border p-2">
-        <label className="block text-sm">Content idea {index + 1} ({suffix})
+        <label className="block text-sm">{tx(`內容點子 ${index + 1}`, `Content idea ${index + 1}`)} ({suffix})
           <textarea className={inputClass} rows={3} value={localized(idea, lang)} onChange={e => {
             const ideas = [...metadata.ideas as unknown[]];
             ideas[index] = withLanguage(idea, lang, e.target.value);
             onChange({ ...metadata, ideas });
           }} />
         </label>
-        <button type="button" aria-label={`Remove content idea ${index + 1} in both languages`} className="min-h-11 underline"
+        <button type="button" aria-label={tx(`移除內容點子 ${index + 1}（中英文）`, `Remove content idea ${index + 1} in both languages`)} className="min-h-11 underline"
           onClick={() => onChange({ ...metadata, ideas: (metadata.ideas as unknown[]).filter((_, position) => position !== index) })}>
-          Remove idea in both languages / 移除中英文項目
+          {tx("移除中英文項目", "Remove idea in both languages")}
         </button>
       </div>)}
-      <button type="button" className="min-h-11 underline" onClick={() => onChange({ ...metadata, ideas: [...(Array.isArray(metadata.ideas) ? metadata.ideas : []), { zh: "", en: "" }] })}>Add content idea</button>
+      <button type="button" className="min-h-11 underline" onClick={() => onChange({ ...metadata, ideas: [...(Array.isArray(metadata.ideas) ? metadata.ideas : []), { zh: "", en: "" }] })}>{tx("新增內容點子", "Add content idea")}</button>
     </fieldset>
   </section>;
   return null;

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { listAdminContent, contentKeys, type ContentStatus } from "@/lib/content";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
 import { useI18n } from "@/lib/i18n";
+import { CONTENT_KIND_LABELS, CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
 
 export const Route = createFileRoute("/admin/content/")({ component: ContentList });
 
@@ -14,6 +15,7 @@ const STATUS_CHIP: Record<ContentStatus, string> = {
 
 function ContentList() {
   const { t } = useI18n();
+  const { tx, label } = useAdminText();
   const [status, setStatus] = useState("");
   const filters: Record<string, string> = status ? { status } : {};
   const q = useQuery({ queryKey: contentKeys.adminList(filters), queryFn: () => listAdminContent(filters), retry: false });
@@ -27,9 +29,8 @@ function ContentList() {
           {t("app.admin.content.new")}
         </Link>
       </div>
-      <select aria-label="Content status / 內容狀態" value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-2 py-1 text-sm">
-        <option value="">All</option><option value="draft">Draft</option><option value="scheduled">Scheduled</option>
-        <option value="published">Published</option><option value="archived">Archived</option>
+      <select aria-label={tx("內容狀態", "Content status")} value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-2 py-1 text-sm">
+        {(["all", "draft", "scheduled", "published", "archived"] as const).map((value) => <option key={value} value={value === "all" ? "" : value}>{label(CONTENT_STATUS_LABELS, value)}</option>)}
       </select>
       <RequestFeedback error={q.error} stale={Boolean(data)} retry={() => void q.refetch()} />
       {q.isLoading ? (
@@ -39,16 +40,16 @@ function ContentList() {
       ) : data?.items.length ? (
         <StudioTable className="w-full border-collapse text-sm">
           <thead><tr className="border-b-2 border-[var(--color-ink)] text-left text-xs uppercase">
-            <th className="p-2">Title</th><th className="p-2">Kind</th><th className="p-2">Status</th><th className="p-2">Views</th><th />
+            <th className="p-2">{tx("標題", "Title")}</th><th className="p-2">{tx("類型", "Kind")}</th><th className="p-2">{tx("狀態", "Status")}</th><th className="p-2">{tx("瀏覽", "Views")}</th><th />
           </tr></thead>
           <tbody>
             {data.items.map((it) => (
               <tr key={it.id} className="border-b border-gray-200">
                 <td className="p-2">{it.pinned ? "★ " : ""}{it.title_zh}</td>
-                <td className="p-2">{it.kind}</td>
-                <td className="p-2"><span className={`rounded-full border border-[var(--color-ink)] px-2 text-xs ${STATUS_CHIP[it.status]}`}>{it.status}</span></td>
+                <td className="p-2">{label(CONTENT_KIND_LABELS, it.kind)}</td>
+                <td className="p-2"><span className={`rounded-full border border-[var(--color-ink)] px-2 text-xs ${STATUS_CHIP[it.status]}`}>{label(CONTENT_STATUS_LABELS, it.status)}</span></td>
                 <td className="p-2">{it.views || "—"}</td>
-                <td className="p-2"><Link to="/admin/content/$id" params={{ id: it.id }} className="underline">Edit</Link></td>
+                <td className="p-2"><Link to="/admin/content/$id" params={{ id: it.id }} className="underline">{tx("編輯", "Edit")}</Link></td>
               </tr>
             ))}
           </tbody>

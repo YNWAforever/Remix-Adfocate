@@ -7,6 +7,12 @@ vi.mock("@/lib/admin", async original => ({ ...(await original<object>()), admin
 vi.mock("@/lib/academy", async original => ({ ...(await original<object>()), getAdminAcademy: h.get }));
 import { AcademyEditor } from "./AcademyEditor";
 import { AdminRequestError } from "@/lib/admin";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
   h.get.mockResolvedValue({ item: { id: "track", kind: "track", title_zh: "Track draft", title_en: "", slug: "track", body_zh: "Overview", status: "draft", metadata: {}, updated_at: "2026-10-23T09:00:00Z" } });
@@ -26,7 +32,7 @@ it("D15 a stale author revision retains the local body and explicitly rebases on
     return { items: [remote] };
   });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AcademyEditor id="track" /></QueryClientProvider>);
-  fireEvent.click(await screen.findByRole("button", { name: /Original title · v1 · draft/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /Original title · v1 · Draft/ }));
   fireEvent.change(screen.getByRole("textbox", { name: "Lesson body (中文)" }), { target: { value: "My unsaved body" } });
   fireEvent.click(screen.getByRole("button", { name: "Save lesson" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Another revision exists");

@@ -31,6 +31,12 @@ vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ a
 
 import { Route } from "./operator.creators.$creatorId";
 import { AdminRequestError } from "@/lib/admin";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 
 const savedProof = {
   attemptId: "attempt-1", workspaceId: "workspace-1", isCurrentAttempt: true,
@@ -224,7 +230,7 @@ describe("operator creator detail", () => {
     expect(screen.getByText("Strong fit for skincare launch.", { selector: "p" })).toBeInTheDocument();
     expect(screen.getByText("operator@adfocate.test")).toBeInTheDocument();
     expect(screen.getAllByText("approved").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("risk: low").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Risk: Low").length).toBeGreaterThan(0);
     expect(screen.getByText("45,000 followers")).toBeInTheDocument();
     expect(screen.getByText("Ownership not verified")).toBeInTheDocument();
     expect(screen.getByText("Good samples.")).toBeInTheDocument();

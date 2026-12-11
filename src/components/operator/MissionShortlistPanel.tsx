@@ -6,6 +6,7 @@ import {
   type AdminShortlistStatus,
 } from "@/lib/admin";
 import { ShortlistBadge } from "./OperatorBadges";
+import { useAdminText } from "@/lib/adminLabels";
 import { formatAdminErrorMessage } from "./CreatorReviewRow";
 
 type MissionShortlistRow = {
@@ -16,8 +17,16 @@ type MissionShortlistRow = {
   creators?: { display_name?: string | null };
 };
 
+const SOURCE_LABELS: Record<string, readonly [string, string]> = {
+  manual: ["手動加入", "Added manually"],
+  applicant: ["創作者申請", "Creator application"],
+  match: ["系統配對", "Matched"],
+  review_queue: ["審核列表", "Review queue"],
+};
+
 export function MissionShortlistPanel({ missionId, rows }: { missionId: string; rows: MissionShortlistRow[] }) {
   const queryClient = useQueryClient();
+  const { tx } = useAdminText();
   const mutation = useMutation({
     mutationFn: ({ creatorId, status }: { creatorId: string; status: AdminShortlistStatus }) =>
       patchMissionShortlist(missionId, creatorId, { status }),
@@ -30,14 +39,14 @@ export function MissionShortlistPanel({ missionId, rows }: { missionId: string; 
   return (
     <section className="space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-heading text-lg font-bold">Shortlist</h2>
+        <h2 className="font-heading text-lg font-bold">{tx("入選名單", "Shortlist")}</h2>
         <span className="rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-sky)] px-2 py-0.5 text-xs font-bold">
-          {rows.length} creators
+          {tx(`${rows.length} 位創作者`, `${rows.length} creators`)}
         </span>
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-sm text-[var(--color-soft-ink)]">No shortlisted creators yet.</p>
+        <p className="text-sm text-[var(--color-soft-ink)]">{tx("暫未有入選的創作者。", "No shortlisted creators yet.")}</p>
       ) : (
         <div className="space-y-2">
           {rows.map((row) => {
@@ -52,14 +61,14 @@ export function MissionShortlistPanel({ missionId, rows }: { missionId: string; 
                     <p className="truncate font-heading font-bold">{name}</p>
                     <ShortlistBadge status={row.status} />
                   </div>
-                  <p className="text-xs text-[var(--color-soft-ink)]">{row.source}</p>
+                  <p className="text-xs text-[var(--color-soft-ink)]">{SOURCE_LABELS[row.source] ? tx(...SOURCE_LABELS[row.source]) : row.source}</p>
                   {row.notes ? <p className="text-sm text-[var(--color-soft-ink)]">{row.notes}</p> : null}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    aria-label={`Invite ${name}`}
-                    title="Invite"
+                    aria-label={tx(`邀請 ${name}`, `Invite ${name}`)}
+                    title={tx("邀請", "Invite")}
                     disabled={mutation.isPending}
                     onClick={() => mutation.mutate({ creatorId: row.creator_id, status: "invited" })}
                     className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] disabled:opacity-50"
@@ -68,8 +77,8 @@ export function MissionShortlistPanel({ missionId, rows }: { missionId: string; 
                   </button>
                   <button
                     type="button"
-                    aria-label={`Dismiss ${name}`}
-                    title="Dismiss"
+                    aria-label={tx(`略過 ${name}`, `Dismiss ${name}`)}
+                    title={tx("略過", "Dismiss")}
                     disabled={mutation.isPending}
                     onClick={() => mutation.mutate({ creatorId: row.creator_id, status: "dismissed" })}
                     className="inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-[var(--color-ink)] bg-white disabled:opacity-50"
@@ -84,7 +93,7 @@ export function MissionShortlistPanel({ missionId, rows }: { missionId: string; 
       )}
 
       {mutation.error ? (
-        <p className="text-sm font-medium text-[var(--color-magenta)]">{formatAdminErrorMessage(mutation.error)}</p>
+        <p className="text-sm font-medium text-[var(--color-magenta)]">{formatAdminErrorMessage(mutation.error, tx)}</p>
       ) : null}
     </section>
   );

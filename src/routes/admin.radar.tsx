@@ -15,6 +15,7 @@ import {
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 
 export const Route = createFileRoute("/admin/radar")({ component: RadarPage });
 
@@ -83,6 +84,7 @@ function AtRiskList({ queue }: { queue: Radar["atRisk"] }) {
 
 function SlaList({ queue }: { queue: Radar["slaBreaching"] }) {
   const { t } = useI18n();
+  const { tx } = useAdminText();
   const { workspace } = useAdminWorkspace();
   return (
     <QueueCard titleKey="app.radar.slaTitle" emptyKey="app.radar.slaEmpty" total={queue.total}>
@@ -91,7 +93,7 @@ function SlaList({ queue }: { queue: Radar["slaBreaching"] }) {
           <li key={row.submission_id} className="flex items-center justify-between py-2">
             <div>
               <p className="text-sm font-semibold">{row.display_name ?? row.creator_id}</p>
-              <a href={`/admin/submissions?submission_id=${encodeURIComponent(row.submission_id)}&ws=${encodeURIComponent(workspace)}`} className="text-xs font-bold underline">{row.mission_title} · 處理 / Review</a>
+              <a href={`/admin/submissions?submission_id=${encodeURIComponent(row.submission_id)}&ws=${encodeURIComponent(workspace)}`} className="text-xs font-bold underline">{row.mission_title} · {tx("處理", "Review")}</a>
             </div>
             <span
               className={`font-mono text-xs ${

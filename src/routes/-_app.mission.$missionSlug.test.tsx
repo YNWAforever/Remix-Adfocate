@@ -130,8 +130,8 @@ describe("Mission detail writes", () => {
     page.refresh();
     expect(screen.getByRole("textbox")).toHaveValue("https://ig.com/p/corrected");
     expect(screen.getByRole("button", { name: "提交內容" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/previous saved data/);
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/上次載入的資料|previous saved data/);
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(hoisted.my.refetch).toHaveBeenCalledOnce();
     hoisted.my.isError = false;
     hoisted.my.error = null;

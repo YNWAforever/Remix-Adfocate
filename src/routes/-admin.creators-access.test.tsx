@@ -23,7 +23,7 @@ it("removes cached rows immediately when refetch revokes workspace access",async
 });
 it("retains the previous rows with a stale warning during a temporary outage",async()=>{
   await refetchFailure(503); expect(screen.getByText("Previously authorized creator")).toBeInTheDocument();
-  expect(screen.getByText(/Showing the previous saved data/)).toBeInTheDocument();
+  expect(screen.getByText(/上次載入的資料|Showing the previous saved data/)).toBeInTheDocument();
 });
 it("keeps denied creator rows hidden through a later outage until a successful read",async()=>{
   const qc = await refetchFailure(403);

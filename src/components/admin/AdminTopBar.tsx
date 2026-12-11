@@ -2,6 +2,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 import { useAdminAuth } from "./AdminAuthContext";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { adminPageTitleKey } from "./adminNavItems";
@@ -9,10 +10,11 @@ import { useStaffAccess } from "./StaffAccessContext";
 
 export function AdminTopBar({ onMenu, navOpen }: { onMenu: () => void; navOpen: boolean }) {
   const { t } = useI18n();
+  const { tx } = useAdminText();
   const { staff, signOut } = useAdminAuth();
   const { pathname } = useLocation();
   const access=useStaffAccess();
-  const roles={workspace_admin:"Workspace admin / 工作空間管理員",operator:"Operator / 營運員",reviewer:"Reviewer / 審稿員",finance_viewer:"Finance viewer / 財務檢視員"};
+  const roles={workspace_admin:tx("工作空間管理員","Workspace admin"),operator:tx("營運員","Operator"),reviewer:tx("審稿員","Reviewer"),finance_viewer:tx("財務檢視員","Finance viewer")};
 
   return (
     <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 border-b-2 border-[var(--color-ink)] bg-[var(--color-paper)] px-4 py-3">
@@ -30,8 +32,8 @@ export function AdminTopBar({ onMenu, navOpen }: { onMenu: () => void; navOpen: 
       <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_auto]">
         <div className="min-w-0 lg:flex lg:min-h-16 lg:items-center"><WorkspaceSwitcher /></div>
         <div className="min-w-0 lg:flex lg:min-h-16 lg:items-center">
-        {access?.loading&&<span role="status" className="text-xs">Checking access / 核實職責中…</span>}
-        {access?.error?<div role="alert" className="max-w-sm text-sm"><p>Access unavailable / 暫時無法核實職責</p><button type="button" className="min-h-11 underline" onClick={()=>void access.refresh()}>Retry access / 重試職責</button></div>:access?.access&&<span aria-label="Staff role" className="max-w-xs text-xs [overflow-wrap:anywhere]">{access.access.workspace?.role?roles[access.access.workspace.role]:"No assigned workspace role / 未獲派營運職責"}{access.can("content.manage")?" · Content editor / 內容編輯":""}</span>}
+        {access?.loading&&<span role="status" className="text-xs">{tx("核實職責中…", "Checking access…")}</span>}
+        {access?.error?<div role="alert" className="max-w-sm text-sm"><p>{tx("暫時無法核實職責", "Access unavailable")}</p><button type="button" className="min-h-11 underline" onClick={()=>void access.refresh()}>{tx("重新核實", "Retry access")}</button></div>:access?.access&&<span aria-label={tx("職責","Staff role")} className="max-w-xs text-xs [overflow-wrap:anywhere]">{access.access.workspace?.role?roles[access.access.workspace.role]:tx("未獲派營運職責", "No assigned workspace role")}{access.can("content.manage")?` · ${tx("內容編輯","Content editor")}`:""}</span>}
         </div>
         {staff?.email ? (
           <span className="hidden max-w-xs truncate text-xs text-[var(--color-soft-ink)] lg:inline">{staff.email}</span>
