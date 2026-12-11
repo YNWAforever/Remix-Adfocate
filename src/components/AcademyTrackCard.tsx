@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
 import { eligibility } from "@/lib/missionMeta";
 import type { AcademyTrack } from "@/lib/academy";
+import { AcademyIcon } from "@/components/AcademyIcon";
+import { Lock } from "lucide-react";
 
 type Props = {
   track: AcademyTrack;
@@ -22,7 +24,7 @@ export function AcademyTrackCard({ track, creatorLevel, isTrusted }: Props) {
         params={{ trackId: track.slug }}
         className="s-academy-card pastel-card flex items-center gap-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 no-underline hover:opacity-90 transition-opacity"
       >
-        <span className="text-2xl" aria-hidden>{track.emoji}</span>
+        <AcademyIcon emoji={track.emoji} size={26} />
         <div className="min-w-0 flex-1">
           <h3 className="font-heading font-semibold leading-snug">{track.title}</h3>
           <p className="mt-0.5 text-sm text-[var(--color-soft-ink)]">
@@ -37,10 +39,10 @@ export function AcademyTrackCard({ track, creatorLevel, isTrusted }: Props) {
   const lockedCopy = needsVerification ? t("app.guide.verifyToUnlock") : t("app.guide.unlockAt", { level: levelLabel });
   const body = (
     <>
-      <span className="text-2xl" aria-hidden>{track.emoji}</span>
+      <AcademyIcon emoji={track.emoji} size={26} />
       <div className="min-w-0 flex-1">
         <h3 className="font-heading font-semibold leading-snug text-[var(--color-soft-ink)]">{track.title}</h3>
-        <p className="mt-0.5 text-sm text-[var(--color-soft-ink)]">🔒 {lockedCopy}</p>
+        <p className="mt-0.5 flex items-center gap-1 text-sm text-[var(--color-soft-ink)]"><Lock size={13} aria-hidden /> {lockedCopy}</p>
       </div>
     </>
   );

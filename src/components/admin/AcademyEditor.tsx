@@ -9,6 +9,7 @@ import {
   type AdminAcademyRow, type AcademyKind,
 } from "@/lib/academy";
 import { CONTENT_KIND_LABELS, CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 const EMPTY: Partial<AdminAcademyRow> = {
   kind: "guide_doc", slug: "", title_zh: "", title_en: "", body_zh: "", body_en: "",
@@ -184,7 +185,7 @@ export function AcademyEditor({ id }: { id: string }) {
             </select>
           </label>
         )}
-        <label className="block text-xs uppercase">{tx("表情符號", "Emoji")}<input value={form.emoji ?? ""} onChange={(e) => set({ emoji: e.target.value })} className="mt-1 w-full rounded border-2 border-[var(--color-ink)] p-1 text-sm" /></label>
+        <label className="block text-xs uppercase">{tx("圖示（輸入表情符號）", "Icon (enter an emoji)")}<span className="mt-1 flex items-center gap-2"><input value={form.emoji ?? ""} onChange={(e) => set({ emoji: e.target.value })} className="w-full rounded border-2 border-[var(--color-ink)] p-1 text-sm" /><AcademyIcon emoji={form.emoji} size={20} /></span><span className="mt-1 block text-[11px] normal-case text-[var(--color-soft-ink)]">{tx("前台會顯示右邊的圖示。", "The app shows the icon on the right.")}</span></label>
         <label className="block text-xs uppercase">{tx("顏色", "Color")}<input value={form.color ?? ""} onChange={(e) => set({ color: e.target.value })} className="mt-1 w-full rounded border-2 border-[var(--color-ink)] p-1 text-sm" /></label>
         <label className="block text-xs uppercase">{tx("排序", "Sort")}<input type="number" value={form.sort ?? 0} onChange={(e) => set({ sort: Number(e.target.value) })} className="mt-1 w-full rounded border-2 border-[var(--color-ink)] p-1 text-sm" /></label>
         <button disabled={busy} onClick={() => save.mutate()} className="w-full rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-[var(--color-acid)] p-2 font-bold">{tx("儲存", "Save")}</button>

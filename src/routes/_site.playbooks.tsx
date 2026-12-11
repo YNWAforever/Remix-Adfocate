@@ -5,6 +5,7 @@ import { legacyPlaybookTopics, localized } from "@/data/legacyAdfocateContent";
 import { playbooks } from "@/data/mockData";
 import { useI18n } from "@/lib/i18n";
 import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 export const Route = createFileRoute("/_site/playbooks")({
   component: PlaybooksPage,
@@ -45,7 +46,7 @@ function PlaybooksPage() {
         <div className="s-grid">
           {visiblePlays.map((play) => (
             <article className="s-card s-stack" key={play.industry.en}>
-              <h3>{play.emoji} {localized(play.industry, lang)}</h3>
+              <h3 className="s-icon-title"><AcademyIcon emoji={play.emoji} size={20} /> {localized(play.industry, lang)}</h3>
               <div className="s-row">{play.levels.map((level) => <span className="s-tag ghost" key={level.en}>{localized(level, lang)}</span>)}</div>
               <div className="s-stack" style={{ gap: 8 }}>
                 <span className="s-eyebrow">{tx("活動點子", "Campaign ideas")}</span>

@@ -6,6 +6,7 @@ import { listAdminAcademy, academyKeys } from "@/lib/academy";
 import { useI18n } from "@/lib/i18n";
 import { CONTENT_KIND_LABELS, CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 export const Route = createFileRoute("/admin/academy/")({ component: AcademyList });
 
@@ -36,7 +37,7 @@ function AcademyList() {
             <tbody>
               {data.items.map((it) => (
                 <tr key={it.id} className="border-b border-gray-200">
-                  <td className="p-2">{it.emoji} {it.title_zh}</td>
+                  <td className="p-2"><span className="inline-flex items-center gap-2"><AcademyIcon emoji={it.emoji} size={16} />{it.title_zh}</span></td>
                   <td className="p-2">{label(CONTENT_KIND_LABELS, it.kind)}</td>
                   <td className="p-2">{label(CONTENT_STATUS_LABELS, it.status)}</td>
                   <td className="p-2"><Link to="/admin/academy/$id" params={{ id: it.id }} className="underline">{tx("編輯", "Edit")}</Link></td>

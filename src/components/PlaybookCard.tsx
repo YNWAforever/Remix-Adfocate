@@ -1,4 +1,5 @@
 import type { AcademyPlaybook, AcademyResource } from "@/lib/academy";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 type Props = { item: AcademyPlaybook | AcademyResource };
 
@@ -13,7 +14,7 @@ export function PlaybookCard({ item }: Props) {
     return (
       <div className="pastel-card flex min-w-0 flex-col gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere]">
         <div className="flex items-center gap-2">
-          <span className="text-2xl" aria-hidden>{item.emoji}</span>
+          <AcademyIcon emoji={item.emoji} size={26} />
           <h3 className="min-w-0 font-heading font-semibold">{item.title}</h3>
         </div>
         {item.meta.creatorAngle && (
@@ -31,7 +32,7 @@ export function PlaybookCard({ item }: Props) {
   }
   return (
     <div className="flex min-w-0 items-center gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere]">
-      <span className="text-2xl" aria-hidden>{item.emoji}</span>
+      <AcademyIcon emoji={item.emoji} size={26} />
       <div className="min-w-0 flex-1">
         <h3 className="font-heading font-semibold leading-snug">{item.title}</h3>
         <p className="text-xs text-[var(--color-soft-ink)]">{item.meta.type}</p>
