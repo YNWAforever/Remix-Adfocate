@@ -19,6 +19,6 @@ export function StudioExplore() {
       ["怎樣兌換獎賞？","How do I redeem?","到獎賞商店查看所需積分及庫存，核對內容後再確認兌換。","Check the points and stock in the rewards shop, then review and confirm."],
       ["哪裡查看兌換記錄？","Where are my redemptions?","在獎賞商店的「兌換記錄」查看狀態及已發放的兌換碼。","Open Redemption history in the rewards shop to view status and issued codes."],
     ].map(([zh,en,detail,detailEn])=><details className="s-source" key={en}><summary>{tx(zh,en)}</summary><p className="s-muted">{tx(detail,detailEn)}</p></details>)}</section>
-    <div className="s-row"><Link className="s-btn s-primary" to="/mission">{tx("找我的下一個任務", "Find my next mission")}</Link><Link className="s-btn" to="/redemption/history">{tx("查看兌換記錄", "Redemption history")}</Link></div>
+    <div className="s-row"><Link className="s-btn s-primary" to="/creator/missions">{tx("找我的下一個任務", "Find my next mission")}</Link><Link className="s-btn" to="/creator/rewards/history">{tx("查看兌換記錄", "Redemption history")}</Link></div>
   </div>;
 }

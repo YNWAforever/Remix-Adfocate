@@ -4,7 +4,7 @@ import { api, joinAndSubmit, newCreator, newMission, newStaff, newUser, type Act
 
 async function signIn(page: Page, actor: Actor) {
   await page.addInitScript(() => localStorage.setItem("lang", "en"));
-  await page.goto("/login");
+  await page.goto("/creator/login");
   await page.locator('input[type="email"]').first().fill(actor.email);
   await page.locator('input[type="password"]').fill(actor.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -26,7 +26,7 @@ test("onboarded creator signs in, lands in the app, and sees an empty 'My missio
   const creator = await newCreator();
   await signIn(page, creator);
   await expect(page).toHaveURL(/\/home/);
-  await page.goto("/my");
+  await page.goto("/creator/my-work");
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(page.getByText(/404/)).toHaveCount(0);
 });
@@ -42,7 +42,7 @@ test("creator can join and submit a mission through the UI (375px, HKT)", async 
   const creator = await newCreator();
   const m = newMission({ points: 150 });
   await signIn(page, creator);
-  await page.goto(`/mission/${m.slug}`);
+  await page.goto(`/creator/missions/${m.slug}`);
   expect(await noHorizontalOverflow(page)).toBe(true);
   await page.getByRole("button", { name: /join|accept|start/i }).first().click();
   const urlBox = page.locator("textarea").first();
@@ -75,7 +75,7 @@ test("[F-010 fixed] a rejected creator sees the reviewer's reason on the mission
   const rej = await api("POST", `/admin/submissions/${sid}/reject`, { jwt: reviewer.jwt, ws: null, body: { notes: "Lighting too dark — please reshoot" } });
   expect(rej.status).toBe(200);
   await signIn(page, creator);
-  await page.goto(`/mission/${m.slug}`);
+  await page.goto(`/creator/missions/${m.slug}`);
   await expect(page.getByText(/Rejected|未獲接納|已拒絕/i).first()).toBeVisible();
   await expect(page.getByText(/Lighting too dark — please reshoot/)).toBeVisible();
 });
@@ -85,10 +85,10 @@ test("[F-018 fixed] the 'visit guide' link during onboarding opens the guide, an
   await signIn(page, user);
   await expect(page).toHaveURL(/\/onboarding/);
   await acceptConsent(page);
-  await page.locator('a[href="/guide"]').first().click();
+  await page.locator('a[href="/creator/academy"]').first().click();
   await page.waitForLoadState("networkidle");
   await expect(page).toHaveURL(/\/guide/);
-  await page.goto("/onboarding");
+  await page.goto("/creator/onboarding");
   await page.getByRole("button", { name: /sign out|登出/i }).click();
   await expect(page).toHaveURL(/\/login/);
 });
@@ -97,7 +97,7 @@ test("[F-029 fixed] the wallet never shows HK$0.00 while earnings are still load
   const creator = await newCreator();
   await signIn(page, creator);
   await page.route("**/api/wallet/earnings", async route => { await new Promise(r => setTimeout(r, 4000)); await route.continue(); });
-  await page.goto("/wallet");
+  await page.goto("/creator/wallet");
   await page.waitForTimeout(1000);
   await expect(page.getByText("HK$0.00")).toHaveCount(0);
   await expect(page.getByText("HK$0.00").first()).toBeVisible({ timeout: 10000 }); // real zero balance once loaded
@@ -106,7 +106,7 @@ test("[F-029 fixed] the wallet never shows HK$0.00 while earnings are still load
 test("[F-026 fixed] campaign detail shows not-found (not an endless spinner) when the API fails", async ({ page }) => {
   const creator = await newCreator();
   await signIn(page, creator);
-  await page.goto("/campaigns/review-does-not-exist");
+  await page.goto("/creator/campaigns/review-does-not-exist");
   await expect(page.getByText(/doesn't exist or has ended/)).toBeVisible();
   await page.getByRole("link", { name: /back to challenges/i }).click();
   await expect(page).toHaveURL(/\/campaigns$/);
@@ -139,7 +139,7 @@ test("[F-008 fixed] a new account must accept the Terms and Privacy Policy befor
 test("[F-009 fixed] a creator can download their data and delete their account from the profile page", async ({ page }) => {
   const creator = await newCreator();
   await signIn(page, creator);
-  await page.goto("/profile");
+  await page.goto("/creator/profile");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download my data" }).click();
   expect((await download).suggestedFilename()).toBe("adfocate-data.json");

@@ -58,7 +58,7 @@ export function StudioRecentThreads({ badgeCount = 0 }: { badgeCount?: number } 
           return (
             <Link
               key={thread.id}
-              to="/studio"
+              to="/creator/chats"
               search={{ thread: thread.id }}
               className="s-source"
             >
@@ -72,7 +72,7 @@ export function StudioRecentThreads({ badgeCount = 0 }: { badgeCount?: number } 
         })
       )}
 
-      <Link to="/studio" className="s-btn">{tx("所有討論與成果", "All chats & briefs")}</Link>
+      <Link to="/creator/chats" className="s-btn">{tx("所有討論與成果", "All chats & briefs")}</Link>
       {badgeCount > 0 ? (
         <div className="s-achievement">
           <BadgeCheck size={18} aria-hidden/> {tx(`${badgeCount} 個已核實徽章`, `${badgeCount} verified ${badgeCount === 1 ? "badge" : "badges"}`)}

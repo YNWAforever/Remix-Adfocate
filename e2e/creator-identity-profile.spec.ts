@@ -25,7 +25,7 @@ async function api<T>(path: string) {
 
 test("D13 login keeps one email, hides account existence and recovers an expired return link", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto("/login?next=%2Fprofile");
+  await page.goto("/creator/login?next=%2Fprofile");
   await expect(page.getByRole("heading", { name: "Sign in to Adfocate", exact: true })).toBeVisible();
   await expect(page.getByLabel("Email address", { exact: true })).toHaveCount(1);
   await page.screenshot({ path: "docs/verification/D13-login.png" });
@@ -41,16 +41,16 @@ test("D13 login keeps one email, hides account existence and recovers an expired
   await page.goto("/auth/callback?next=%2Fprofile#error=access_denied&error_code=otp_expired");
   await expect(page.getByRole("alert")).toContainText("expired");
   const retry = page.getByRole("link", { name: "Request a new sign-in link", exact: true });
-  await expect(retry).toHaveAttribute("href", "/login?next=%2Fprofile");
-  await retry.click(); await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
+  await expect(retry).toHaveAttribute("href", "/creator/login?next=%2Fcreator%2Fprofile");
+  await retry.click(); await expect(page).toHaveURL(/\/creator\/login\?next=%2Fcreator%2Fprofile$/);
   record("auth-recovery", { singleEmail: true, wrongCredentialsRetainInput: true, methodChangeSendsNothing: true, expiredFragmentRecovered: true, safeReturnPreserved: true });
   await ctx.close();
 });
 
 test("D13 profile cancel, recoverable save and Passport reload preserve the same sources", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto("/profile"); await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
-  await signIn(page, fixture.creator); await expect(page).toHaveURL(/\/profile$/);
+  await page.goto("/creator/profile"); await expect(page).toHaveURL(/\/creator\/login\?next=%2Fcreator%2Fprofile$/);
+  await signIn(page, fixture.creator); await expect(page).toHaveURL(/\/creator\/profile$/);
   await expect(page.getByText(`@${fixture.canonicalHandle}`, { exact: true })).toHaveCount(1);
   await expect(page.getByText("@legacy_video", { exact: true })).toBeVisible();
   await expect(page.getByText("Conflicting handles", { exact: true })).toBeVisible();
@@ -72,7 +72,7 @@ test("D13 profile cancel, recoverable save and Passport reload preserve the same
   await expect(page.getByRole("button", { name: "Edit", exact: true })).toBeVisible(); await page.reload();
   const loaded = await api<{ display_name: string; social_accounts: unknown; social_handles: unknown }>("/me");
   expect(loaded.display_name).toBe("D13 saved synthetic identity"); expect(loaded.social_handles).toEqual(before.social_handles);
-  await page.goto("/passport");
+  await page.goto("/creator/passport");
   await expect(page.getByText(`@${fixture.canonicalHandle}`, { exact: true })).toBeVisible();
   await expect(page.getByText("@legacy_video", { exact: true })).toBeVisible();
   const passport = await api<{ socialTrust: { presentations: unknown } }>("/me/passport");
@@ -95,7 +95,7 @@ test("D13 profile cancel, recoverable save and Passport reload preserve the same
 
 test("D13 onboarding resumes after a reload, skips optional socials and retains a unique welcome", async ({ browser }) => {
   const ctx = await context(browser, "zh"), page = await ctx.newPage();
-  await page.goto("/mission"); await signIn(page, fixture.fresh, "zh"); await expect(page).toHaveURL(/\/onboarding\?next=%2Fmission$/);
+  await page.goto("/creator/missions"); await signIn(page, fixture.fresh, "zh"); await expect(page).toHaveURL(/\/creator\/onboarding\?next=%2Fmission$/);
   await page.getByRole("button", { name: "開始", exact: true }).click();
   await page.getByRole("button", { name: "美容", exact: true }).click();
   await page.getByRole("button", { name: "下一步", exact: true }).click();
@@ -105,10 +105,10 @@ test("D13 onboarding resumes after a reload, skips optional socials and retains 
   await expect(page.getByText("你的第一個任務", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByRole("button", { name: "領取 100 積分", exact: true }).click();
-  await expect(page.getByRole("link", { name: "繼續原先操作", exact: true })).toHaveAttribute("href", "/mission");
+  await expect(page.getByRole("link", { name: "繼續原先操作", exact: true })).toHaveAttribute("href", "/creator/missions");
   await page.reload(); await expect(page.getByRole("button", { name: "領取 100 積分", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "繼續原先操作", exact: true }).click();
-  await expect(page).toHaveURL(/\/mission$/); await expect(page.getByRole("heading", { name: "限時任務", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/creator\/missions$/); await expect(page.getByRole("heading", { name: "限時任務", exact: true })).toBeVisible();
   record("onboarding-roundtrip", { persistedStepAfterReload: 3, optionalSocialSkipped: true, completedReloadDoesNotOfferBonusAgain: true, requestedMissionListReached: true });
   await ctx.close();
 });
@@ -127,7 +127,7 @@ test("D13 recovery UI validates then updates a real local Auth account (PKCE tra
   await page.getByLabel("Confirm new password", { exact: true }).fill(secret);
   const saved = page.waitForResponse(res => new URL(res.url()).pathname === "/auth/v1/user" && res.request().method() === "PUT");
   await page.getByRole("button", { name: "Save new password", exact: true }).click(); expect((await saved).status()).toBe(200);
-  await expect(page).toHaveURL(/\/profile$/); expect(updates).toBe(1);
+  await expect(page).toHaveURL(/\/creator\/profile$/); expect(updates).toBe(1);
   record("recovery-ui", { pkceExchange: "mocked using a valid owned local session", localAuthPasswordUpdate: "real", mismatchBlockedBeforeUpdate: true, singleUpdate: true, safeReturnReached: true });
   await ctx.close();
 });

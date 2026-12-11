@@ -15,5 +15,5 @@ it("groups the sidebar into five labelled areas and keeps every destination", ()
   const groups = within(nav).getAllByRole("group");
   expect(groups.map(group => group.getAttribute("aria-label"))).toEqual(["創作", "任務", "獎賞", "學習與動態", "帳戶"]);
   expect(within(nav).getAllByRole("link")).toHaveLength(14);
-  expect(within(groups[1]).getByRole("link", { name: "我的任務" })).toHaveAttribute("href", "/my");
+  expect(within(groups[1]).getByRole("link", { name: "我的任務" })).toHaveAttribute("href", "/creator/my-work");
 });

@@ -100,7 +100,7 @@ export function RedeemGiftCard({ gift, balance }: { gift: Gift; balance?: number
             className="pointer-events-none fixed inset-0 z-[51] grid place-items-center p-4"
           >
           <div className="pointer-events-auto w-full max-w-sm rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-5">
-            {(redeem.isError || intentError) && <p role="alert" className="mt-2 text-sm text-[var(--color-magenta)]">{t(sessionChanged ? "app.redemption.sessionChanged" : unsafeRetry ? "app.redemption.intentUnavailable" : "app.redemption.redeemError")}{unsafeRetry && <> <a href="/redemption/history" className="underline">{t("app.redemption.historyLabel")}</a></>}</p>}
+            {(redeem.isError || intentError) && <p role="alert" className="mt-2 text-sm text-[var(--color-magenta)]">{t(sessionChanged ? "app.redemption.sessionChanged" : unsafeRetry ? "app.redemption.intentUnavailable" : "app.redemption.redeemError")}{unsafeRetry && <> <a href="/creator/rewards/history" className="underline">{t("app.redemption.historyLabel")}</a></>}</p>}
             {code === null ? (
               <>
                 <h2 className="font-display text-lg font-bold">{t("app.redemption.dialogTitle")}</h2>

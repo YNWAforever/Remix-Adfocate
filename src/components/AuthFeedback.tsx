@@ -7,8 +7,8 @@ import { safeCreatorReturn, type AuthFeedbackState } from "@/lib/authFeedback";
 type AuthFeedbackProps = {
   feedback: AuthFeedbackState;
   onRetry?: () => void;
-  loginTo?: "/login";
-  requestNewLinkTo?: "/login";
+  loginTo?: "/creator/login";
+  requestNewLinkTo?: "/creator/login";
 };
 
 const actionClassName =
@@ -17,8 +17,8 @@ const actionClassName =
 export function AuthFeedback({
   feedback,
   onRetry,
-  loginTo = "/login",
-  requestNewLinkTo = "/login",
+  loginTo = "/creator/login",
+  requestNewLinkTo = "/creator/login",
 }: AuthFeedbackProps) {
   const { t } = useI18n();
   const instanceId = useId();

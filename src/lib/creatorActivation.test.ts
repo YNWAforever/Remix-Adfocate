@@ -122,7 +122,7 @@ describe("deriveCreatorActivation next-best action", () => {
 
     expect(snapshot.nextAction).toMatchObject({
       kind: "submit_proof",
-      to: "/mission/first-brief",
+      to: "/creator/missions/first-brief",
       missionType: "content",
     });
   });
@@ -141,13 +141,13 @@ describe("deriveCreatorActivation next-best action", () => {
       },
     });
 
-    expect(deriveCreatorActivation({ me: me(), myMissions: [active] }).nextAction.to).toBe("/my/sub-active");
+    expect(deriveCreatorActivation({ me: me(), myMissions: [active] }).nextAction.to).toBe("/creator/my-work/sub-active");
   });
 
   it("resumes incomplete onboarding when no mission is joined", () => {
     expect(deriveCreatorActivation({ me: me() }).nextAction).toMatchObject({
       kind: "resume_onboarding",
-      to: "/onboarding",
+      to: "/creator/onboarding",
     });
   });
 
@@ -157,7 +157,7 @@ describe("deriveCreatorActivation next-best action", () => {
       missionMatches: [match({ locked: true })],
     });
 
-    expect(snapshot.nextAction).toMatchObject({ kind: "improve_profile", to: "/profile" });
+    expect(snapshot.nextAction).toMatchObject({ kind: "improve_profile", to: "/creator/profile" });
   });
 
   it("views the highest-scoring unlocked recommendation", () => {
@@ -173,7 +173,7 @@ describe("deriveCreatorActivation next-best action", () => {
 
     expect(snapshot.nextAction).toMatchObject({
       kind: "view_recommended_mission",
-      to: "/mission/first",
+      to: "/creator/missions/first",
       missionId: "first",
     });
   });
@@ -181,12 +181,12 @@ describe("deriveCreatorActivation next-best action", () => {
   it("sets preferences after onboarding when no recommendation is available", () => {
     const snapshot = deriveCreatorActivation({ me: me({ onboarding_completed: true }) });
 
-    expect(snapshot.nextAction).toMatchObject({ kind: "set_preferences", to: "/profile" });
+    expect(snapshot.nextAction).toMatchObject({ kind: "set_preferences", to: "/creator/profile" });
   });
 
   it("falls back to growth review", () => {
     const snapshot = deriveCreatorActivation({ me: me({ onboarding_completed: true, categories: ["beauty"] }) });
 
-    expect(snapshot.nextAction).toMatchObject({ kind: "review_growth", to: "/guide" });
+    expect(snapshot.nextAction).toMatchObject({ kind: "review_growth", to: "/creator/academy" });
   });
 });

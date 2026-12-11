@@ -185,7 +185,7 @@ export async function verifyDeployment(
     throw new Error("deployment health check failed");
   }
 
-  const homeUrl = new URL("/home", origin).toString();
+  const homeUrl = new URL("/creator", origin).toString();
   const homeResponse = await fetchResponse(deps.fetch, homeUrl, {}, "home");
   if (homeResponse.status !== 200) {
     throw new Error("deployment home check failed");

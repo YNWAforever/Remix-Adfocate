@@ -17,7 +17,7 @@ const nextAction: NextBestAction = {
   kind: "resume_onboarding",
   titleKey: "app.activation.next.resumeOnboarding.title",
   bodyKey: "app.activation.next.resumeOnboarding.body",
-  to: "/onboarding",
+  to: "/creator/onboarding",
   ctaKey: "app.activation.next.resumeOnboarding.cta",
 };
 
@@ -36,7 +36,7 @@ const milestones: ActivationMilestone[] = [
     labelKey: "app.activation.milestone.onboardingCompleted.label",
     benefitKey: "app.activation.milestone.onboardingCompleted.benefit",
     action: {
-      to: "/onboarding",
+      to: "/creator/onboarding",
       labelKey: "app.activation.action.resumeOnboarding",
     },
     countsTowardReadiness: true,
@@ -106,7 +106,7 @@ describe("NextBestActionCard", () => {
     ).toBeInTheDocument();
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
-    expect(links[0]).toHaveAttribute("href", "/onboarding");
+    expect(links[0]).toHaveAttribute("href", "/creator/onboarding");
     expect(links[0]).toHaveTextContent("Resume onboarding");
 
     links[0].addEventListener("click", (event) => event.preventDefault());
@@ -210,7 +210,7 @@ describe("EarningsSummaryCard", () => {
     expect(screen.getByText("Pending reward is not payment and is not available to withdraw.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View wallet details" })).toHaveAttribute(
       "href",
-      "/wallet",
+      "/creator/wallet",
     );
     expect(screen.queryByText(/projected/i)).not.toBeInTheDocument();
   });

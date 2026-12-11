@@ -1,3 +1,4 @@
+import { isCreatorReturnPath, upgradeLegacyPath } from "./legacyPaths";
 import type { ActivationAuthErrorCategory } from "./activationAnalytics";
 
 export type AuthErrorCategory = ActivationAuthErrorCategory;
@@ -173,7 +174,8 @@ export function safeCreatorReturn(raw: string | null | undefined): string | null
   if (!raw || !raw.startsWith("/") || raw.startsWith("//") || hasUnsafeAuthPathChars(raw)) return null;
   try {
     const url = new URL(raw, "https://creator.invalid");
-    if (url.origin !== "https://creator.invalid" || !/^\/(home|studio|connections|mission|my|profile|passport|wallet|academy|guide|campaigns|notifications|explore|match|more|redemption)(\/|$)/.test(url.pathname)) return null;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const pathname = upgradeLegacyPath(url.pathname) ?? url.pathname;
+    if (url.origin !== "https://creator.invalid" || !isCreatorReturnPath(pathname)) return null;
+    return `${pathname}${url.search}${url.hash}`;
   } catch { return null; }
 }

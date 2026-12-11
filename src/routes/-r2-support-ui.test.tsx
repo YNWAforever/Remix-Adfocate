@@ -14,9 +14,9 @@ vi.mock("@/lib/admin", async original => ({ ...(await original<object>()), admin
 }));
 vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, reportAuthError: vi.fn() }) }));
 vi.mock("@/components/admin/AdminWorkspaceContext", () => ({ useAdminWorkspace: () => ({ workspace: "owned" }) }));
-import { Route as History } from "./_app.redemption.history";
-import { Route as Campaigns } from "./_app.campaigns.index";
-import { Route as Guide } from "./_app.guide.index";
+import { Route as History } from "./_app.creator.rewards.history";
+import { Route as Campaigns } from "./_app.creator.campaigns.index";
+import { Route as Guide } from "./_app.creator.academy.index";
 import { Route as Applications } from "./admin.applications";
 import { Route as AdminCampaigns } from "./admin.campaigns.index";
 import { Route as Content } from "./admin.content.index";
@@ -41,7 +41,7 @@ afterEach(cleanup);
 describe("R2 original empty/list UI acceptance", () => {
   it("UC-C15 distinguishes a successful empty history and keeps the return entrance", async () => {
     show(History); expect(await screen.findByText("暫無兌換記錄" )).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/redemption");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/creator/rewards");
   });
   it("UC-C15 failed history offers retry without claiming an empty history", async () => {
     h.creator.mockRejectedValueOnce(unavailable()); show(History);

@@ -13,7 +13,7 @@ export function LevelChip({ xp, effectiveLevelId }: { xp: number; effectiveLevel
   const shownLevel = effIdx < xpIdx ? LEVELS[effIdx] : p.current;
   return (
     <Link
-      to="/passport"
+      to="/creator/passport"
       className="inline-flex max-w-full items-center gap-1 rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-sm font-bold"
     >
       <shownLevel.icon aria-hidden className="h-4 w-4 shrink-0" />

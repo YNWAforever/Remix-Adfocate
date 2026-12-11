@@ -58,7 +58,7 @@ export function MarketingHeader() {
         <div className="flex shrink-0 items-center gap-2.5">
           <LangToggle />
           {authed ? (
-            <Link to="/home" className="btn-primary hidden sm:inline-flex">
+            <Link to="/creator" className="btn-primary hidden sm:inline-flex">
               {t("cta.toApp")}
             </Link>
           ) : (
@@ -66,7 +66,7 @@ export function MarketingHeader() {
               <Link to="/login" className="hidden text-sm font-semibold sm:inline-flex">
                 {t("cta.login")}
               </Link>
-              <Link to="/login" className="btn-primary hidden sm:inline-flex">
+              <Link to="/creator/login" className="btn-primary hidden sm:inline-flex">
                 {t("cta.join")} <Sparkles className="h-3.5 w-3.5" />
               </Link>
             </>
@@ -92,11 +92,11 @@ export function MarketingHeader() {
           ))}
           <div className="mt-2 flex gap-2">
             {authed ? (
-              <Link to="/home" className="btn-primary flex-1" onClick={() => setOpen(false)}>
+              <Link to="/creator" className="btn-primary flex-1" onClick={() => setOpen(false)}>
                 {t("cta.toApp")}
               </Link>
             ) : (
-              <Link to="/login" className="btn-primary flex-1" onClick={() => setOpen(false)}>
+              <Link to="/creator/login" className="btn-primary flex-1" onClick={() => setOpen(false)}>
                 {t("cta.join")}
               </Link>
             )}

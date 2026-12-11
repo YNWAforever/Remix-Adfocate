@@ -24,43 +24,43 @@ describe("finishAuth", () => {
     const result = await finishAuth(navigate as never);
     expect(setWorkspaceSlug).toHaveBeenCalledWith("demo");
     expect(apiFetch).toHaveBeenCalledWith("/me/bootstrap", expect.objectContaining({ method: "POST" }));
-    expect(navigate).toHaveBeenCalledWith({ to: "/onboarding" });
-    expect(result).toEqual({ created: true, onboardingCompleted: false, destination: "/onboarding" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator/onboarding" });
+    expect(result).toEqual({ created: true, onboardingCompleted: false, destination: "/creator/onboarding" });
   });
 
   it("routes already-onboarded users home", async () => {
     apiFetch.mockResolvedValueOnce({ created: false });
     apiFetch.mockResolvedValueOnce({ onboarding_completed: true });
     const result = await finishAuth(navigate as never);
-    expect(navigate).toHaveBeenCalledWith({ to: "/home" });
-    expect(result).toEqual({ created: false, onboardingCompleted: true, destination: "/home" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator" });
+    expect(result).toEqual({ created: false, onboardingCompleted: true, destination: "/creator" });
   });
 
   it("returns an onboarded creator to the requested local work page", async () => {
-    window.history.replaceState({}, "", "/login?next=" + encodeURIComponent("/mission/sample?from=profile#requirements"));
+    window.history.replaceState({}, "", "/creator/login?next=" + encodeURIComponent("/creator/missions/sample?from=profile#requirements"));
     apiFetch.mockResolvedValueOnce({ created: false }).mockResolvedValueOnce({ onboarding_completed: true });
     await finishAuth(navigate as never);
-    expect(navigate).toHaveBeenCalledWith({ to: "/mission/sample?from=profile#requirements" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator/missions/sample?from=profile#requirements" });
   });
 
   it("carries the safe return through incomplete onboarding", async () => {
-    window.history.replaceState({}, "", "/login?next=" + encodeURIComponent("/profile"));
+    window.history.replaceState({}, "", "/creator/login?next=" + encodeURIComponent("/creator/profile"));
     apiFetch.mockResolvedValueOnce({ created: true }).mockResolvedValueOnce({ onboarding_completed: false });
     await finishAuth(navigate as never);
-    expect(navigate).toHaveBeenCalledWith({ to: "/onboarding", search: { next: "/profile" } });
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator/onboarding", search: { next: "/creator/profile" } });
   });
-  it.each(["/guide/track/approved-course#lesson", "/campaigns/current", "/notifications?from=email", "/explore"])("returns to the existing Creator route %s after sign-in", async next => {
-    window.history.replaceState({}, "", "/login?next=" + encodeURIComponent(next));
+  it.each(["/creator/academy/track/approved-course#lesson", "/creator/campaigns/current", "/creator/notifications?from=email", "/creator/explore"])("returns to the existing Creator route %s after sign-in", async next => {
+    window.history.replaceState({}, "", "/creator/login?next=" + encodeURIComponent(next));
     apiFetch.mockResolvedValueOnce({ created: false }).mockResolvedValueOnce({ onboarding_completed: true });
     await finishAuth(navigate as never);
     expect(navigate).toHaveBeenCalledWith({ to: next });
   });
 
-  it.each(["https://outside.example/", "//outside.example/", "/\\outside.example/", "/admin", "/auth/callback?code=bad", "/mission/../login", "/%2f%2foutside.example", "/mission/%0d%0aheader"]) ("rejects unsafe return %s", async (next) => {
-    window.history.replaceState({}, "", "/login?next=" + encodeURIComponent(next));
+  it.each(["https://outside.example/", "//outside.example/", "/\\outside.example/", "/admin", "/auth/callback?code=bad", "/creator/missions/../login", "/%2f%2foutside.example", "/creator/missions/%0d%0aheader"]) ("rejects unsafe return %s", async (next) => {
+    window.history.replaceState({}, "", "/creator/login?next=" + encodeURIComponent(next));
     apiFetch.mockResolvedValueOnce({ created: false }).mockResolvedValueOnce({ onboarding_completed: true });
     await finishAuth(navigate as never);
-    expect(navigate).toHaveBeenCalledWith({ to: "/home" });
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator" });
   });
 
   it("throws (and does not navigate) when the session refresh fails", async () => {

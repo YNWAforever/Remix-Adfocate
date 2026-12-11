@@ -32,7 +32,7 @@ import { Route as Creators } from "./_site.creators";
 import { Route as Contact } from "./_site.contact";
 import { buildContactMailto } from "@/lib/contactMailto";
 import { Route as Site } from "./_site";
-import { Route as Track } from "./_app.guide.track.$trackId";
+import { Route as Track } from "./_app.creator.academy.track.$trackId";
 import { AcademyTrackCard } from "@/components/AcademyTrackCard";
 
 function page(route: { options: { component?: unknown } }) {
@@ -123,12 +123,12 @@ describe("D14 Academy availability is separate from eligibility", () => {
     localStorage.setItem("lang", "zh"); h.me = { level: "L3", is_trusted: false };
     h.fetchTrack.mockResolvedValue({ item: { ...track, requiredLevel: "L2", body: "Private lesson body" } });
     page(Track);
-    expect(await screen.findByRole("link", { name: /立即驗證/ })).toHaveAttribute("href", "/profile");
+    expect(await screen.findByRole("link", { name: /立即驗證/ })).toHaveAttribute("href", "/creator/profile");
     expect(screen.queryByText("Private lesson body")).not.toBeInTheDocument();
   });
   it("offers an introduction link for an unfinished track without promising four lessons", () => {
     render(<I18nProvider><AcademyTrackCard track={track} creatorLevel="L0" isTrusted={false} /></I18nProvider>);
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/guide/track/owned-track");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/creator/academy/track/owned-track");
     expect(screen.getByText(/Content preparing/)).toBeInTheDocument();
     expect(screen.queryByText(/4堂課/)).not.toBeInTheDocument();
   });

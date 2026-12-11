@@ -73,7 +73,7 @@ export function StudioRewardCard() {
       )}
 
       <Link
-        to="/redemption"
+        to="/creator/rewards"
         className="s-btn"
         onClick={() => trackActivationEvent("reward_card_clicked", { locale: lang, rewardKind })}
       >

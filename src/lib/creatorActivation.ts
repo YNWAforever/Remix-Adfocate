@@ -62,7 +62,7 @@ export function activeMissionNextBestAction(workspace: ActiveMissionWorkspace): 
     ?? (workspace.workflow.state === "reward_pending" ? "reward_pending" : null);
   const base = {
     missionId: workspace.mission.id, missionTitle: workspace.mission.title, missionType: workspace.mission.missionType,
-    to: `/my/${encodeURIComponent(workspace.workflow.submissionId)}`,
+    to: `/creator/my-work/${encodeURIComponent(workspace.workflow.submissionId)}`,
   };
   if (reward) {
     return { ...base, kind: reward,
@@ -136,7 +136,7 @@ function nextAction(
       bodyKey: "app.activation.next.submitProof.body",
       to: joinedMission.creator_workflow_mode === "active_workspace"
         || joinedMission.missions.creator_workflow_mode === "active_workspace"
-        ? `/my/${joinedMission.id}` : `/mission/${joinedMission.missions.slug}`,
+        ? `/creator/my-work/${joinedMission.id}` : `/creator/missions/${joinedMission.missions.slug}`,
       ctaKey: "app.activation.next.submitProof.cta",
       missionType: joinedMission.missions.mission_type,
     };
@@ -147,7 +147,7 @@ function nextAction(
       kind: "resume_onboarding",
       titleKey: "app.activation.next.resumeOnboarding.title",
       bodyKey: "app.activation.next.resumeOnboarding.body",
-      to: "/onboarding",
+      to: "/creator/onboarding",
       ctaKey: "app.activation.next.resumeOnboarding.cta",
     };
   }
@@ -157,7 +157,7 @@ function nextAction(
       kind: "improve_profile",
       titleKey: "app.activation.next.improveProfile.title",
       bodyKey: "app.activation.next.improveProfile.body",
-      to: "/profile",
+      to: "/creator/profile",
       ctaKey: "app.activation.next.improveProfile.cta",
     };
   }
@@ -168,7 +168,7 @@ function nextAction(
       kind: "view_recommended_mission",
       titleKey: "app.activation.next.viewRecommendedMission.title",
       bodyKey: "app.activation.next.viewRecommendedMission.body",
-      to: `/mission/${recommendation.slug}`,
+      to: `/creator/missions/${recommendation.slug}`,
       ctaKey: "app.activation.next.viewRecommendedMission.cta",
       deadline: recommendation.deadline ?? undefined,
       missionId: recommendation.id,
@@ -181,7 +181,7 @@ function nextAction(
       kind: "set_preferences",
       titleKey: "app.activation.next.setPreferences.title",
       bodyKey: "app.activation.next.setPreferences.body",
-      to: "/profile",
+      to: "/creator/profile",
       ctaKey: "app.activation.next.setPreferences.cta",
     };
   }
@@ -190,7 +190,7 @@ function nextAction(
     kind: "review_growth",
     titleKey: "app.activation.next.reviewGrowth.title",
     bodyKey: "app.activation.next.reviewGrowth.body",
-    to: "/guide",
+    to: "/creator/academy",
     ctaKey: "app.activation.next.reviewGrowth.cta",
   };
 }
@@ -209,14 +209,14 @@ export function deriveCreatorActivation(input: CreatorActivationInput): CreatorA
       accountCreated,
       "app.activation.milestone.accountCreated.label",
       "app.activation.milestone.accountCreated.benefit",
-      { to: "/login", labelKey: "app.activation.action.createAccount" },
+      { to: "/creator/login", labelKey: "app.activation.action.createAccount" },
     ),
     weightedMilestone(
       "onboarding_completed",
       onboardingComplete,
       "app.activation.milestone.onboardingCompleted.label",
       "app.activation.milestone.onboardingCompleted.benefit",
-      { to: "/onboarding", labelKey: "app.activation.action.resumeOnboarding" },
+      { to: "/creator/onboarding", labelKey: "app.activation.action.resumeOnboarding" },
       accountCreated ? "recommended" : "blocked",
     ),
     weightedMilestone(
@@ -224,7 +224,7 @@ export function deriveCreatorActivation(input: CreatorActivationInput): CreatorA
       interestsSelected,
       "app.activation.milestone.interestsSelected.label",
       "app.activation.milestone.interestsSelected.benefit",
-      { to: "/profile", labelKey: "app.activation.action.setPreferences" },
+      { to: "/creator/profile", labelKey: "app.activation.action.setPreferences" },
       accountCreated ? "recommended" : "blocked",
     ),
     weightedMilestone(
@@ -232,14 +232,14 @@ export function deriveCreatorActivation(input: CreatorActivationInput): CreatorA
       socialAdded,
       "app.activation.milestone.socialAdded.label",
       "app.activation.milestone.socialAdded.benefit",
-      { to: "/profile", labelKey: "app.activation.action.addSocial" },
+      { to: "/creator/profile", labelKey: "app.activation.action.addSocial" },
     ),
     weightedMilestone(
       "social_verified",
       socialVerified,
       "app.activation.milestone.socialVerified.label",
       "app.activation.milestone.socialVerified.benefit",
-      { to: "/profile", labelKey: "app.activation.action.verifySocial" },
+      { to: "/creator/profile", labelKey: "app.activation.action.verifySocial" },
       socialAdded ? "recommended" : "blocked",
     ),
     {
@@ -263,7 +263,7 @@ export function deriveCreatorActivation(input: CreatorActivationInput): CreatorA
       state: missionJoined ? "complete" : "recommended",
       labelKey: "app.activation.milestone.firstMissionJoined.label",
       benefitKey: "app.activation.milestone.firstMissionJoined.benefit",
-      action: missionJoined ? undefined : { to: "/match", labelKey: "app.activation.action.viewMissions" },
+      action: missionJoined ? undefined : { to: "/creator/match", labelKey: "app.activation.action.viewMissions" },
       countsTowardReadiness: false,
       weight: 0,
     },

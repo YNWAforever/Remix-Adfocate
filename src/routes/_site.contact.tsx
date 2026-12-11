@@ -120,7 +120,7 @@ function ContactPage() {
             <h2>{tx("創作者報名", "Creator sign-up")}</h2>
             <p className="s-muted">{tx("建立創作者檔案，開始接任務、累積成果與等級。", "Create a creator profile and start taking missions, building verified work and levels.")}</p>
             <div className="s-row">
-              <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("開始冒險", "Get started")}<ArrowRight size={15} /></Link>
+              <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("開始冒險", "Get started")}<ArrowRight size={15} /></Link>
               <Link to="/earn" className="s-btn">{tx("了解收入方式", "How earning works")}</Link>
             </div>
           </article>

@@ -6,7 +6,7 @@ import { openDurablePilot } from "../server/lib/creatorGrowth/pilot/durableRunti
 
 const widths = [320, 390, 430, 1024, 1440];
 const roles = [
-  { role: "creator", path: "/home", staff: null },
+  { role: "creator", path: "/creator", staff: null },
   { role: "brand", path: "/brand", staff: null },
   { role: "reviewer", path: "/admin/active-missions", staff: /Reviewer/i },
   { role: "operator", path: "/admin/reward-handoffs", staff: /Operator/i },

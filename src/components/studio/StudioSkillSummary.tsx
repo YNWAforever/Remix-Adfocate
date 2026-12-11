@@ -21,7 +21,7 @@ export function StudioSkillSummary() {
     <section className="s-card s-stack" aria-label={tx("資料技能", "Data skills")}>
       <div className="s-between">
         <h3>{tx("資料技能", "Data skills")}</h3>
-        <a className="s-btn" href="/connections#data-skills">{tx("管理", "Manage")}</a>
+        <a className="s-btn" href="/creator/connections#data-skills">{tx("管理", "Manage")}</a>
       </div>
       <div className="s-row">
         {skills.data.skills.map(skill => (

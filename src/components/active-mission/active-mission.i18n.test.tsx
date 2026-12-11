@@ -195,7 +195,7 @@ describe("active mission bilingual UI", () => {
   });
 
   it("renders creator and operator route states in zh-Hant-HK", async () => {
-    const { WorkspaceProblem } = await import("@/routes/_app.my.$submissionId");
+    const { WorkspaceProblem } = await import("@/routes/_app.creator.my-work.$submissionId");
     const queueModule = await import("@/routes/admin.active-missions.index");
     const { AdminActiveMissionReviewView } = await import("@/routes/admin.active-missions.$workflowId");
     const QueueView = queueModule.Route.options.component as React.ComponentType;
@@ -259,7 +259,7 @@ describe("active mission bilingual UI", () => {
       expect(rendered).toMatchObject({
         title,
         body,
-        href: "/my/submission-1",
+        href: "/creator/my-work/submission-1",
         icon,
       });
       expect(dict[locale][`app.notif.${type}.title`]).toBe(title);

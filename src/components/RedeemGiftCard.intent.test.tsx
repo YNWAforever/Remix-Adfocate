@@ -12,8 +12,8 @@ vi.mock("@/lib/supabase",()=>({supabase:{auth:{getSession:async()=>{const owner=
 import { RedeemGiftCard } from "./RedeemGiftCard";
 import { I18nProvider } from "../lib/i18n";
 import { setWorkspaceSlug } from "../lib/api";
-import { Route as GiftsRoute } from "../routes/_app.redemption.index";
-import { Route as HistoryRoute } from "../routes/_app.redemption.history";
+import { Route as GiftsRoute } from "../routes/_app.creator.rewards.index";
+import { Route as HistoryRoute } from "../routes/_app.creator.rewards.history";
 const gift={id:"00000000-0000-4000-8000-000000000010",name:"Offline gift",points_cost:50,stock_remaining:4,gift_type:"voucher",status:"available"};
 const saved={id:"00000000-0000-4000-8000-000000000100",gift_id:gift.id,code:"A-ONE",points_spent:50,status:"fulfilled",created_at:"2026-10-25T00:00:00Z"};
 const unavailable="Unable to safely retry this redemption. Check your history before starting another.";
@@ -27,8 +27,8 @@ const observations:unknown[]=[];
 function mount(){const qc=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});clients.push(qc);render(<QueryClientProvider client={qc}><I18nProvider><RedeemGiftCard gift={gift} balance={200}/></I18nProvider></QueryClientProvider>);}
 function mountExhaustedCatalog(){
   const qc=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});clients.push(qc);
-  const root=createRootRoute({component:Outlet});const tree=root.addChildren([createRoute({getParentRoute:()=>root,path:"/redemption",component:GiftsRoute.options.component}),createRoute({getParentRoute:()=>root,path:"/redemption/history",component:HistoryRoute.options.component})]);
-  const router=createRouter({routeTree:tree,history:createMemoryHistory({initialEntries:["/redemption"]})});render(<QueryClientProvider client={qc}><I18nProvider><RouterProvider router={router}/></I18nProvider></QueryClientProvider>);
+  const root=createRootRoute({component:Outlet});const tree=root.addChildren([createRoute({getParentRoute:()=>root,path:"/creator/rewards",component:GiftsRoute.options.component}),createRoute({getParentRoute:()=>root,path:"/creator/rewards/history",component:HistoryRoute.options.component})]);
+  const router=createRouter({routeTree:tree,history:createMemoryHistory({initialEntries:["/creator/rewards"]})});render(<QueryClientProvider client={qc}><I18nProvider><RouterProvider router={router}/></I18nProvider></QueryClientProvider>);
 }
 async function open(){fireEvent.click(await screen.findByRole("button",{name:"Redeem"}));expect(await screen.findByRole("dialog")).toBeVisible();}
 function confirm(){fireEvent.click(screen.getByRole("button",{name:"Confirm"}));}
@@ -69,10 +69,10 @@ describe("UC-C33 actual redemption component/hook preserves a single unacknowled
     expect(requests[0].body.client_request_id).toEqual(expect.stringMatching(uuid));expect(requests[1].body.client_request_id).not.toBe(requests[0].body.client_request_id);expect(requests[2].body).toEqual(requests[0].body);expect(requests[1].authorization).toBe("Bearer offline-creator-b");
   });
   it("unavailable intent storage fails before a POST and offers history while retaining the gift",async()=>{
-    denyStorage=true;replies=[{kind:"ok"}];mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(screen.getByRole("link",{name:"Redemption History"})).toHaveAttribute("href","/redemption/history");expect(screen.getByRole("dialog")).toHaveTextContent("Offline gift");expect(requests).toHaveLength(0);
+    denyStorage=true;replies=[{kind:"ok"}];mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(screen.getByRole("link",{name:"Redemption History"})).toHaveAttribute("href","/creator/rewards/history");expect(screen.getByRole("dialog")).toHaveTextContent("Offline gift");expect(requests).toHaveLength(0);
   });
   it("a request conflict retains the same intent and exposes a safe history recovery path",async()=>{
-    replies=[{kind:"conflict"},{kind:"ok"}];mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(screen.getByRole("link",{name:"Redemption History"})).toHaveAttribute("href","/redemption/history");confirm();await screen.findByText("A-ONE");expect(requests[0].body.client_request_id).toEqual(expect.stringMatching(uuid));expect(requests[1].body).toEqual(requests[0].body);
+    replies=[{kind:"conflict"},{kind:"ok"}];mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(screen.getByRole("link",{name:"Redemption History"})).toHaveAttribute("href","/creator/rewards/history");confirm();await screen.findByText("A-ONE");expect(requests[0].body.client_request_id).toEqual(expect.stringMatching(uuid));expect(requests[1].body).toEqual(requests[0].body);
   });
   it("a corrupt unconfirmed intent cannot silently become a new debit request",async()=>{
     replies=[{kind:"lost"}];mount();await open();confirm();await screen.findByText("Redemption failed. Please try again.");cleanup();storage.set([...storage.keys()][0],"{corrupt");mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(requests).toHaveLength(1);

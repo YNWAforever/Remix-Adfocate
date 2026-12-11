@@ -29,7 +29,7 @@ describe("_app gate beforeLoad", () => {
       removeQueries: vi.fn(),
     };
     let thrown: unknown;
-    try { await run("/home", qc); } catch (e) { thrown = e; }
+    try { await run("/creator", qc); } catch (e) { thrown = e; }
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(qc.removeQueries).toHaveBeenCalledWith({ queryKey: ["me"] });
     expect(isRedirect(thrown)).toBe(true);
@@ -38,7 +38,7 @@ describe("_app gate beforeLoad", () => {
   it("redirects an anonymous visitor to /login", async () => {
     getSession.mockResolvedValue({ data: { session: null } });
     let thrown: unknown;
-    try { await run("/home", { ensureQueryData: vi.fn(), removeQueries: vi.fn() }); } catch (e) { thrown = e; }
+    try { await run("/creator", { ensureQueryData: vi.fn(), removeQueries: vi.fn() }); } catch (e) { thrown = e; }
     expect(isRedirect(thrown)).toBe(true);
     expect(signOut).not.toHaveBeenCalled();
   });
@@ -50,18 +50,18 @@ describe("_app gate beforeLoad", () => {
       removeQueries: vi.fn(),
     };
     let thrown: unknown;
-    try { await run("/home", qc); } catch (e) { thrown = e; }
+    try { await run("/creator", qc); } catch (e) { thrown = e; }
     expect(signOut).not.toHaveBeenCalled();
     expect(isRedirect(thrown)).toBe(false);
   });
   it("lets a creator mid-onboarding open the guide and profile, but still gates other pages", async () => {
     getSession.mockResolvedValue({ data: { session: { access_token: "ok" } } });
     const qc = { ensureQueryData: vi.fn().mockResolvedValue({ onboarding_completed: false }), removeQueries: vi.fn() };
-    await expect(run("/guide", qc)).resolves.toBeUndefined();
-    await expect(run("/guide/track/basics", qc)).resolves.toBeUndefined();
-    await expect(run("/profile", qc)).resolves.toBeUndefined();
+    await expect(run("/creator/academy", qc)).resolves.toBeUndefined();
+    await expect(run("/creator/academy/track/basics", qc)).resolves.toBeUndefined();
+    await expect(run("/creator/profile", qc)).resolves.toBeUndefined();
     let thrown: unknown;
-    try { await run("/home", qc); } catch (e) { thrown = e; }
+    try { await run("/creator", qc); } catch (e) { thrown = e; }
     expect(isRedirect(thrown)).toBe(true);
   });
 });

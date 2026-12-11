@@ -6,7 +6,7 @@ const h=vi.hoisted(()=>({state:{data:undefined as unknown,isLoading:false,isErro
 vi.mock('@/lib/queries/kocmax',()=>({useMyMissions:()=>h.state}));
 vi.mock('@/lib/i18n',()=>({useI18n:()=>({t:(k:string)=>k,lang:'en'})}));
 vi.mock('@tanstack/react-router',()=>({createFileRoute:()=> (x:unknown)=>({options:x}),Link:({children,to}:{children:React.ReactNode,to:string})=><a href={to}>{children}</a>}));
-import {Route} from '../routes/_app.my.index';
+import {Route} from '../routes/_app.creator.my-work.index';
 function show(){const C=Route.options.component as React.ComponentType;const client=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={client}><C/></QueryClientProvider>)}
 describe('2026-10-22 creator regression acceptance',()=>{
  beforeEach(()=>{cleanup();h.state={data:undefined,isLoading:false,isError:false,error:null,refetch:vi.fn()}});

@@ -36,7 +36,7 @@ export function OnboardingValueStep({ onContinue, saving }: { onContinue: () => 
       <button type="button" disabled={saving} onClick={onContinue} className="btn-primary min-h-11 w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 font-heading font-bold disabled:opacity-50">
         {saving ? t("common.processing") : t("app.onboarding.primerCta")}
       </button>
-      <a href="/guide" className="block text-center text-sm underline">{t("app.onboarding.primerVisitGuide")}</a>
+      <a href="/creator/academy" className="block text-center text-sm underline">{t("app.onboarding.primerVisitGuide")}</a>
     </div>
   );
 }
@@ -163,8 +163,8 @@ export function OnboardingRecommendationsStep({
           <h2 className="font-heading font-bold">{t("app.onboarding.recommendationsEmptyTitle")}</h2>
           <p className="text-sm text-[var(--color-soft-ink)]">{t("app.onboarding.recommendationsEmptyBody")}</p>
           <div className="flex flex-wrap gap-3 text-sm font-semibold underline">
-            <a href="/profile">{t("app.onboarding.preferencesAction")}</a>
-            <a href="/guide">{t("app.onboarding.guideAction")}</a>
+            <a href="/creator/profile">{t("app.onboarding.preferencesAction")}</a>
+            <a href="/creator/academy">{t("app.onboarding.guideAction")}</a>
             <a href={readinessTo}>{t("app.onboarding.readinessAction")}</a>
           </div>
         </div>

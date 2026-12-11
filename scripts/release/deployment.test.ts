@@ -87,7 +87,7 @@ describe("production deployment verification", () => {
     );
     expect(fetch).toHaveBeenNthCalledWith(
       3,
-      "https://adfocate-2.vercel.app/home",
+      "https://adfocate-2.vercel.app/creator",
       expect.anything(),
     );
   });

@@ -16,7 +16,7 @@ describe("Adfocate company home", () => {
     render(<AdfocateHome />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/fit over followers/i);
     expect(screen.getByRole("link", { name: /talk to our team/i })).toHaveAttribute("href", "/contact");
-    expect(screen.getByRole("link", { name: /join the creator studio/i })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: /join the creator studio/i })).toHaveAttribute("href", "/creator/login");
   });
 
   it("states the human-in-the-loop line and never promises reach or ROI", () => {
@@ -45,8 +45,8 @@ describe("Adfocate company home", () => {
   it("offers signed-in visitors the studio instead of a sign-in button", async () => {
     auth.session = { access_token: "t" };
     render(<StudioPublicShell><p>page</p></StudioPublicShell>);
-    expect(await screen.findByRole("link", { name: "Open studio" })).toHaveAttribute("href", "/home");
-    expect(screen.queryByRole("link", { name: "Creator sign in" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Open studio" })).toHaveAttribute("href", "/login");
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     auth.session = null;
   });
 });

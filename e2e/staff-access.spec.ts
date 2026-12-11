@@ -61,7 +61,7 @@ test("D18 Creator and operator refresh agree with finance on one pending reward 
  const creator=fx.creators.find((c:{id:string})=>c.id===fx.core.creatorId),ids: string[]=[],projections: Record<string,unknown>[]=[];
  for(const actor of [creator,fx.roles.operator]){
   const operator=actor.id===fx.roles.operator.id,ctx=await context(browser,actor,"en",operator?1280:390),page=await ctx.newPage();
-  const path=operator?`/admin/active-missions/${fx.core.workflowId}?workItemId=${fx.core.itemId}`:`/my/${fx.core.submissionId}`;
+  const path=operator?`/admin/active-missions/${fx.core.workflowId}?workItemId=${fx.core.itemId}`:`/creator/my-work/${fx.core.submissionId}`;
   await page.goto(path);await expect(page.getByRole("main")).toBeVisible();
   for(let i=0;i<2;i++){
    const response=await page.request.get(operator?`/api/admin/active-missions/${fx.core.workflowId}/completion`:`/api/my-missions/${fx.core.submissionId}/workspace`,{headers:headers(actor)});expect(response.status()).toBe(200);const body=await response.json();if(operator){expect(body.pendingReward.id).toBe(fx.core.pendingRewardId);ids.push(body.pendingReward.id);}else expect(body.pendingReward.id).toBeNull();

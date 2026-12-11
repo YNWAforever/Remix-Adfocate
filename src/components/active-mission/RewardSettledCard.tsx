@@ -22,7 +22,7 @@ export function RewardSettledCard({ missionTitle, pendingReward }: { missionTitl
       <h2 className="break-words text-pretty">{t("app.activeMission.rewardSettled.title")}</h2>
       {parts.length > 0 && <p className="mt-3 font-display text-lg font-bold">{parts.join(" · ")}</p>}
       {settledAt && <p className="s-muted">{t("app.activeMission.rewardSettled.when", { date: settledAt })}</p>}
-      <Link to="/wallet" className="s-btn" style={{ justifySelf: "start" }}>{t("app.activeMission.rewardSettled.walletLink")}</Link>
+      <Link to="/creator/wallet" className="s-btn" style={{ justifySelf: "start" }}>{t("app.activeMission.rewardSettled.walletLink")}</Link>
     </section>
   );
 }

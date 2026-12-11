@@ -36,7 +36,7 @@ export function StudioTodayStep() {
         open.map((mission) => (
           <Link
             key={mission.id}
-            to="/mission/$missionSlug"
+            to="/creator/missions/$missionSlug"
             params={{ missionSlug: mission.slug }}
             className="s-source"
           >
@@ -54,7 +54,7 @@ export function StudioTodayStep() {
         ))
       )}
 
-      <Link to="/campaigns" className="s-btn">
+      <Link to="/creator/campaigns" className="s-btn">
         {tx("每週挑戰與限時活動", "Weekly challenges & events")}
       </Link>
     </section>

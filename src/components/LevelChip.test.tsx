@@ -15,7 +15,7 @@ describe("LevelChip", () => {
   it("shows the current level label and links to /passport", () => {
     render(<LevelChip xp={600} />); // L1 KOC 新手
     const link = screen.getByText(/KOC 新手/).closest("a");
-    expect(link).toHaveAttribute("href", "/passport");
+    expect(link).toHaveAttribute("href", "/creator/passport");
     expect(screen.getByText(/看護照/)).toBeInTheDocument();
   });
 

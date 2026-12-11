@@ -217,7 +217,7 @@ function HeroSection() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              to="/login"
+              to="/creator/login"
               onClick={() =>
                 trackActivationEvent("signup_started", {
                   locale: lang,
@@ -230,7 +230,7 @@ function HeroSection() {
               <User className="h-4 w-4" /> {t("creators.hero.cta1")}
             </Link>
             <Link
-              to="/mission"
+              to="/creator/missions"
               className="btn-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--color-cyan)]/45 motion-reduce:transition-none"
             >
               <Target className="h-4 w-4" /> {t("creators.hero.cta2")}
@@ -740,7 +740,7 @@ function GrowResourcesSection() {
       ),
       items: academyTracks.slice(0, 4),
       variant: "game-card-mint",
-      to: "/guide",
+      to: "/creator/academy",
     },
     {
       title: tx("Templates & Playbooks", "範本與 Playbooks"),
@@ -762,7 +762,7 @@ function GrowResourcesSection() {
       ),
       items: copilotTools.slice(0, 4),
       variant: "game-card-blue",
-      to: "/mission",
+      to: "/creator/missions",
     },
     {
       title: tx("Mentor Sessions & Studio", "導師時段與工作室"),
@@ -910,7 +910,7 @@ function FinalCtaSection() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
-              to="/login"
+              to="/creator/login"
               onClick={() =>
                 trackActivationEvent("signup_started", {
                   locale: lang,

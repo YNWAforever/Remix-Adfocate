@@ -58,7 +58,7 @@ describe("Reset password (recovery landing)", () => {
       error: null,
     } as never);
     vi.mocked(supabase.auth.updateUser).mockResolvedValue({ data: { user: {} }, error: null } as never);
-    mockFinishAuth.mockResolvedValue({ created: false, onboardingCompleted: true, destination: "/home" });
+    mockFinishAuth.mockResolvedValue({ created: false, onboardingCompleted: true, destination: "/creator" });
   });
 
   it("exchanges the recovery code once and shows the form", async () => {
@@ -88,7 +88,7 @@ describe("Reset password (recovery landing)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(dict.zh["app.auth.feedback.expired.title"]);
     expect(screen.getByRole("link", { name: dict.zh["app.auth.action.requestNewLink"] }))
-      .toHaveAttribute("href", "/login");
+      .toHaveAttribute("href", "/creator/login");
     expect(screen.queryByLabelText(dict.zh["app.resetPassword.newLabel"])).not.toBeInTheDocument();
   });
 

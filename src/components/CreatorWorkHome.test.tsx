@@ -26,7 +26,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ to, children, ...props }: { to: string; children?: ReactNode }) => <a href={to} {...props}>{children}</a>,
 }));
-import { Route } from "@/routes/_app.home";
+import { Route } from "@/routes/_app.creator.index";
 
 function mission(id: string, active = true): MyMission {
   return { id, status: "joined", content_urls: [], points_awarded: 0, created_at: "2026-10-20T00:00:00Z",
@@ -59,7 +59,7 @@ describe("Creator work home (unit transport fixtures)", () => {
       ? workspace("revision", "revision_requested", "revision_requested") : workspace("draft", "drafting", "drafting"));
     renderHome();
     const cta = await screen.findByRole("link", { name: "Revise draft" });
-    expect(cta).toHaveAttribute("href", "/my/revision?item=item-revision");
+    expect(cta).toHaveAttribute("href", "/creator/my-work/revision?item=item-revision");
     expect(screen.getByText("You are responsible for addressing the requested changes.")).toBeInTheDocument();
     expect(screen.getByText("28 Oct 2026")).toBeInTheDocument();
     expect(screen.queryByText("item-revision")).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ describe("Creator work home (unit transport fixtures)", () => {
     mocks.api.mockResolvedValue(workspace("current", state, itemState));
     renderHome();
     const cta = await screen.findByRole("link", { name: label });
-    expect(cta).toHaveAttribute("href", "/my/current?item=item-current");
+    expect(cta).toHaveAttribute("href", "/creator/my-work/current?item=item-current");
     expect(screen.getByText(body)).toBeInTheDocument();
     const card = cta.closest("section")!;
     expect(within(card).getAllByRole("link")).toHaveLength(1);
@@ -90,16 +90,16 @@ describe("Creator work home (unit transport fixtures)", () => {
     mocks.api.mockResolvedValue(value);
     renderHome();
     const cta = await screen.findByRole("link", { name: "View reward review" });
-    expect(cta).toHaveAttribute("href", "/my/reward");
+    expect(cta).toHaveAttribute("href", "/creator/my-work/reward");
     expect(cta.closest("section")).toHaveTextContent("Pending reward is not payment and is not available to withdraw.");
     expect(cta.closest("section")).not.toHaveTextContent(/Continue draft|Submit proof|Withdraw reward/);
-    expect(screen.getByRole("link", { name: "View wallet details" })).toHaveAttribute("href", "/wallet");
+    expect(screen.getByRole("link", { name: "View wallet details" })).toHaveAttribute("href", "/creator/wallet");
   });
 
   it("keeps a submitted legacy mission ahead of recommendations", async () => {
     setup([{ ...mission("legacy", false), status: "submitted" }]);
     renderHome();
-    expect(await screen.findByRole("link", { name: "View submitted version" })).toHaveAttribute("href", "/mission/legacy");
+    expect(await screen.findByRole("link", { name: "View submitted version" })).toHaveAttribute("href", "/creator/missions/legacy");
     expect(mocks.api).not.toHaveBeenCalled();
   });
 
@@ -110,7 +110,7 @@ describe("Creator work home (unit transport fixtures)", () => {
       return workspace("current", "drafting", "drafting");
     });
     renderHome();
-    expect(await screen.findByRole("link", { name: "Continue draft" })).toHaveAttribute("href", "/my/current?item=item-current");
+    expect(await screen.findByRole("link", { name: "Continue draft" })).toHaveAttribute("href", "/creator/my-work/current?item=item-current");
     expect(mocks.api).toHaveBeenCalledTimes(1);
     expect(mocks.api).toHaveBeenCalledWith("/my-missions/current/workspace");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -133,7 +133,7 @@ describe("Creator work home (unit transport fixtures)", () => {
     expect(await screen.findByText("Your current work could not be updated. Please retry.")).toBeInTheDocument();
     expect(screen.queryByText("You have no current work.")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry current work" }));
-    expect(await screen.findByRole("link", { name: "Continue draft" })).toHaveAttribute("href", "/my/recover?item=item-recover");
+    expect(await screen.findByRole("link", { name: "Continue draft" })).toHaveAttribute("href", "/creator/my-work/recover?item=item-recover");
   });
 
   it("retains cached work with a visible stale warning after a 503", async () => {
@@ -194,6 +194,6 @@ describe("Creator work home (unit transport fixtures)", () => {
     renderHome();
     const cta = await screen.findByRole("link", { name: "View verified proof" });
     expect(cta.closest("section")).toHaveTextContent("Adfocate is checking completion. Your proof remains verified.");
-    expect(cta).toHaveAttribute("href", "/my/verified?item=item-verified");
+    expect(cta).toHaveAttribute("href", "/creator/my-work/verified?item=item-verified");
   });
 });

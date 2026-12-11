@@ -34,7 +34,7 @@ beforeEach(()=>{h.displayName="阿明";h.meError=null;h.balanceError=null;h.hist
 it.each(["meError","balanceError","historyError"] as const)("hides cached home data and actions after %s 401",key=>{
   h[key]=new ApiError(401,"no_auth","PRIVATE_SERVER_TEXT");
   render(<StudioHome/>);
-  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/login");
+  expect(screen.getByRole("link",{name:"前往登入"})).toHaveAttribute("href","/creator/login");
   for(const text of ["PRIVATE_LEVEL","PRIVATE_HISTORY_TITLE","KOC 新手","12,345","98,765","PRIVATE_SERVER_TEXT"])expect(document.body).not.toHaveTextContent(text);
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"開始討論"})).not.toBeInTheDocument();
@@ -99,7 +99,7 @@ it("keeps threads disabled and ignores their stale error when the rollout flag i
 });
 it("shows the localized level name and links the tile to the passport",()=>{
   render(<StudioHome/>);
-  expect(screen.getByRole("link",{name:/KOC 新手/})).toHaveAttribute("href","/passport");
+  expect(screen.getByRole("link",{name:/KOC 新手/})).toHaveAttribute("href","/creator/passport");
 });
 it("greets the creator by name",()=>{
   render(<StudioHome/>);
@@ -124,7 +124,7 @@ it("shows how many points are left before the next reward",()=>{
 it("offers the claim action as soon as a reward is affordable",()=>{
   h.gifts=[{id:"g1",name:"咖啡券",points_cost:500,stock_remaining:5,status:"available",gift_type:"voucher"}];
   render(<StudioHome/>);
-  expect(screen.getByRole("link",{name:/去兌換/})).toHaveAttribute("href","/redemption");
+  expect(screen.getByRole("link",{name:/去兌換/})).toHaveAttribute("href","/creator/rewards");
 });
 it("shows the level gate and deadline on today's missions",()=>{
   h.missions=[{id:"m1",slug:"tasting",title:"試飲任務",points_reward:200,required_level:"L2",deadline:"2026-12-01T00:00:00.000Z"}];

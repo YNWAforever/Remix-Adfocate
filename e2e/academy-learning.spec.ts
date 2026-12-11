@@ -50,7 +50,7 @@ test("D15 operator authors, previews, reloads and publishes two synthetic units 
 
 test("D15 Creator handles a mocked write failure, completes a real unit and refreshes the same saved progress", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto(`/guide/track/${fixture.browserTrack.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.browserTrack.slug}`);
   const course = page.getByRole("region", { name: "Course lessons", exact: true });
   await expect(course.getByText("0 / 2 completed", { exact: true })).toBeVisible();
   const pattern = "**/api/academy/track/*/lessons/*/complete";
@@ -76,13 +76,13 @@ test("D15 Creator handles a mocked write failure, completes a real unit and refr
 
 test("D15 separate Creator context has zero progress and ineligible Creator cannot read locked units", async ({ browser }) => {
   const ctx = await context(browser, fixture.other), page = await ctx.newPage();
-  await page.goto(`/guide/track/${fixture.browserTrack.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.browserTrack.slug}`);
   await expect(page.getByText("0 / 2 completed", { exact: true })).toBeVisible();
   const learning = await api(`/academy/track/${fixture.browserTrack.slug}/lessons`, fixture.other);
   expect(learning.history).toEqual([]); expect(learning.lessons.every((l: { completed: boolean }) => !l.completed)).toBe(true);
   await ctx.close();
   const low = await context(browser), lowPage = await low.newPage();
-  await lowPage.goto(`/guide/track/${fixture.locked.slug}`);
+  await lowPage.goto(`/creator/academy/track/${fixture.locked.slug}`);
   await expect(lowPage.getByRole("heading", { name: "Locked unit body", exact: true })).toHaveCount(0);
   await expect(lowPage.getByRole("region", { name: "Course lessons", exact: true })).toHaveCount(0);
   record("isolation-ui", { otherProgress: learning.progress, otherHistory: learning.history, contextsSeparated: true, lockedBodyHidden: true });
@@ -91,7 +91,7 @@ test("D15 separate Creator context has zero progress and ineligible Creator cann
 
 test("D15 real version conflict preserves reading and history before an explicit refresh and completion", async ({ browser }) => {
   const ctx = await context(browser), page = await ctx.newPage();
-  await page.goto(`/guide/track/${fixture.browserTrack.slug}`);
+  await page.goto(`/creator/academy/track/${fixture.browserTrack.slug}`);
   const course = page.getByRole("region", { name: "Course lessons", exact: true });
   await expect(course.getByText("1 / 2 completed", { exact: true })).toBeVisible();
   const current = await api(`/academy/track/${fixture.browserTrack.slug}/lessons`), second = current.lessons[1];

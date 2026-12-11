@@ -20,7 +20,7 @@ export function AcademyTrackCard({ track, creatorLevel, isTrusted }: Props) {
   if (elig.qualified) {
     return (
       <Link
-        to="/guide/track/$trackId"
+        to="/creator/academy/track/$trackId"
         params={{ trackId: track.slug }}
         className="s-academy-card pastel-card flex items-center gap-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 no-underline hover:opacity-90 transition-opacity"
       >
@@ -49,7 +49,7 @@ export function AcademyTrackCard({ track, creatorLevel, isTrusted }: Props) {
 
   if (needsVerification) {
     return (
-      <Link to="/profile" className="s-academy-card flex items-center gap-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-[var(--color-muted,#E4E4E4)] p-3 no-underline hover:underline">
+      <Link to="/creator/profile" className="s-academy-card flex items-center gap-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-[var(--color-muted,#E4E4E4)] p-3 no-underline hover:underline">
         {body}
       </Link>
     );

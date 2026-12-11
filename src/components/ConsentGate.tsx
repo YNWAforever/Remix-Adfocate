@@ -43,7 +43,7 @@ export function ConsentGate({ enabled }: { enabled: boolean }) {
   async function signOut() {
     await supabase.auth.signOut();
     qc.clear();
-    window.location.assign("/login");
+    window.location.assign("/creator/login");
   }
 
   return (

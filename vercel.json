@@ -11,8 +11,8 @@
     { "path": "/api/cron/mcp-audit-retention", "schedule": "30 3 * * *" }
   ],
   "redirects": [
-    { "source": "/kocmax/demo", "destination": "/home" },
-    { "source": "/kocmax/demo/", "destination": "/home" },
+    { "source": "/kocmax/demo", "destination": "/creator" },
+    { "source": "/kocmax/demo/", "destination": "/creator" },
     { "source": "/kocmax/demo/:path*", "destination": "/:path*" }
   ],
   "rewrites": [

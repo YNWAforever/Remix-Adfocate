@@ -12,7 +12,7 @@ vi.mock("@/lib/academy", async original => ({ ...(await original<object>()), fet
 } }) }));
 vi.mock("@/lib/api", async original => ({ ...(await original<object>()), apiFetch: h.api }));
 import { ApiError } from "@/lib/api";
-import { Route } from "./_app.guide.track.$trackId";
+import { Route } from "./_app.creator.academy.track.$trackId";
 
 function bundle() {
   const completed = h.completed && h.actor === "creator-a" && h.version === 1;
