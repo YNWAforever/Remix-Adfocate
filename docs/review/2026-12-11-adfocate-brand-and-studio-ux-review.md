@@ -64,12 +64,18 @@ Source of truth: Adfocate Brand Guideline v1.5, One-Pager v1.5, Website Mockup d
 | 15 | Fixed | Static branded loader in `index.html` plus the same loader as the router's pending view. |
 | 16 | Fixed | With the studio shell, `/` shows the company site to everyone; signed-in visitors get "進入工作室" in the header. |
 
+## Later work in PR #174
+
+- **Admin and staff screens:** brand layout pass (adFocate lockup in the side nav, Deep Black wallet card, grey status chips, slim journey banner, task icons in brand tints).
+- **Admin in Chinese:** all admin labels, statuses, risk levels, score names, content types, audit event names and the creator detail page (proof panel, social stats, mission history) translate through `src/lib/adminLabels.ts`; English shows when EN is chosen.
+- **Brand portal:** mission types, platforms and effort levels show as words (原創內容, 小紅書, 低/中/高) instead of codes; this also covers the admin mission list and the shared mission editor.
+- **Creator studio:** remaining English labels translated (explore steps, More menu, portfolio types, notification label).
+- **Terms:** Chinese copy uses 簡報, 短片 and 經驗值 instead of Brief, Reels and XP. Seeded Academy content gets the same change through `supabase/migrations/20261211120000_academy_chinese_terms.sql`, which still has to be run by hand on the live database.
+
 ## Not done / still open
 
 - Academy, playbook and guide emoji come from staff-edited content (admin "Emoji" field) and still render as emoji.
 - Old pre-shell pages (`_site.index` Home, Brands/Creators legacy bodies) keep their Cantonese copy; they only render with `VITE_STUDIO_SHELL=false`.
-
 - Copy marked 待確認 in the guideline (positioning line "Creator marketing that works like a system") is not used.
 - Client logo wall from the mockup is not included: the guideline requires authorisation before naming clients.
-- Admin/staff screens only got the token remap, not a layout pass.
 - Contact form behaviour unchanged.
