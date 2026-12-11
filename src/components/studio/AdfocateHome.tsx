@@ -28,6 +28,12 @@ export function AdfocateHome() {
     [tx("品牌安全", "Brand safety"), tx("內容策劃與製作強調品牌安全、授權清晰與可核實的合作紀錄。", "Planning and production put brand safety, clear rights and verifiable records first.")],
     [tx("PDPO 資料隔離", "PDPO data isolation"), tx("同屬 FIMMICK 生態圈，並不表示可自動共用創作者資料、受眾數據或 CRM 紀錄。Adfocate 及 KOCmax 與 FIMMICK 旗下 AI Creator Studio 保持業務與資料嚴格隔離。", "Belonging to the FIMMICK ecosystem does not mean automatic sharing of creator, audience or CRM data. Adfocate and KOCmax stay strictly isolated from FIMMICK’s AI Creator Studio.")],
   ] as const;
+  const verify = [
+    [tx("創作者帳號", "Creator accounts"), tx("L2 或以上的任務，只開放給已驗證社交帳號的創作者。", "Missions at L2 and above are open only to creators with a verified social handle.")],
+    [tx("每份作品", "Every submission"), tx("由香港團隊人工審核，需要修改時會說明原因。", "Reviewed by our Hong Kong team, with reasons given when changes are needed.")],
+    [tx("發布證明", "Proof of publication"), tx("創作者須提交發布證明，團隊逐一核對。", "Creators submit proof that posts went live, and our team checks each one.")],
+    [tx("獎勵記錄", "Rewards"), tx("作品通過審核及核實後，獎勵才會記錄。", "Rewards are recorded only after work is approved and verified.")],
+  ] as const;
 
   return <div className="a-home">
     <section className="a-hero" aria-labelledby="a-hero-title">
@@ -82,6 +88,18 @@ export function AdfocateHome() {
         <h2 id="a-trust" className="a-title">{tx("披露、授權、品牌安全與資料隔離", "Disclosure, licensing, brand safety and data isolation")}</h2>
         <table className="a-table"><thead><tr><th scope="col">{tx("項目", "Area")}</th><th scope="col">{tx("說明", "What we do")}</th></tr></thead>
           <tbody>{trust.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
+      </div>
+    </section>
+
+    <section className="a-section" aria-labelledby="a-verify">
+      <div className="a-wrap">
+        <span className="a-kicker green">{tx("我們核實甚麼", "What we verify")}</span>
+        <h2 id="a-verify" className="a-title">{tx("每一步都有紀錄，品牌與創作者都看得清楚", "A record at every step, clear to brands and creators")}</h2>
+        <div className="a-cards">{verify.map(([title, body]) => <article key={title} className="a-card"><h3>{title}</h3><p>{body}</p></article>)}</div>
+        <div className="s-row" style={{ marginTop: 28 }}>
+          <Link className="s-btn" to="/brands">{tx("品牌如何合作", "How brands work with us")}<ArrowRight size={17} aria-hidden/></Link>
+          <Link className="s-btn" to="/creators">{tx("創作者如何加入", "How creators join")}<ArrowRight size={17} aria-hidden/></Link>
+        </div>
       </div>
     </section>
 
