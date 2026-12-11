@@ -5,6 +5,7 @@ import { ADMIN_NAV_GROUPS, type AdminNavItem } from "./adminNavItems";
 import { useAdminQueueCounts } from "./useAdminQueueCounts";
 import { useStaffAccess, canOpenStaffPage } from "./StaffAccessContext";
 import { STUDIO_SHELL } from "@/lib/features";
+import { BrandLockup } from "@/components/BrandLockup";
 
 const ITEM =
   "flex items-center gap-3 rounded-[var(--radius)] border-2 border-transparent px-3 py-2 font-heading text-sm font-semibold text-[var(--color-soft-ink)]";
@@ -34,7 +35,7 @@ export function AdminSideNav({ mobile = false, onNavigate }: { mobile?: boolean;
 
   return (
     <nav aria-label={t("app.admin.title")} className={mobile ? MOBILE : DESKTOP}>
-      {STUDIO_SHELL && <Link to="/admin" className="s-btn" onClick={onNavigate}>✦ KOCmax · {t("app.admin.title")}</Link>}
+      {STUDIO_SHELL && <Link to={home ?? "/admin"} className="a-staff-brand" onClick={onNavigate}><BrandLockup product /><span className="a-staff-label">{t("app.admin.title")}</span></Link>}
       {!STUDIO_SHELL && (home?<Link to={home} className="mb-2 px-3 font-display text-xl font-bold" onClick={onNavigate}>
         {t("app.admin.brand")}
       </Link>:<span className="mb-2 px-3 font-display text-xl font-bold">{t("app.admin.brand")}</span>)}

@@ -1,4 +1,5 @@
 import { STUDIO_SHELL } from "@/lib/features";
+import { BrandLockup } from "@/components/BrandLockup";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ProgressBar } from "@/components/ProgressBar";
 import { useI18n } from "@/lib/i18n";
@@ -64,12 +65,10 @@ export function OnboardingShell({
       <div className="dot-pattern pointer-events-none absolute inset-0 -z-10 opacity-[0.18]" aria-hidden />
       <section aria-labelledby="onboarding-title" className="pastel-card w-full max-w-md rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-6">
         <header className="mb-5 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-display text-lg font-bold text-[var(--color-ink)]">
-              {STUDIO_SHELL ? "KOCmax" : "Adfocate"}<span className="text-[var(--color-magenta)]">.</span>
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <BrandLockup product={STUDIO_SHELL} />
             <span className="flex items-center gap-3">
-              <span className="tag-mono">{t("app.onboarding.stepLabel", { step, total: totalSteps })}</span>
+              <span className="tag-mono whitespace-nowrap">{t("app.onboarding.stepLabel", { step, total: totalSteps })}</span>
               {onSignOut ? (
                 <button type="button" onClick={onSignOut} className="text-xs font-semibold underline underline-offset-4">
                   {t("app.profile.signOut")}

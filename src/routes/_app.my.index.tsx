@@ -47,6 +47,7 @@ function MissionSubmissionLink({ submission }: { submission: MyMission }) {
     <Link
       to="/mission/$missionSlug"
       params={{ missionSlug: submission.missions.slug }}
+      hash="my-submission"
       className={className}
     >
       {content}

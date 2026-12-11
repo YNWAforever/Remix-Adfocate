@@ -13,12 +13,14 @@ import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 import { ReviewBadge, ShortlistBadge } from "@/components/operator/OperatorBadges";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
 
 export const Route = createFileRoute("/admin/applications")({ component: ApplicationsTab });
 
 function ApplicationsTab() {
   const { t } = useI18n();
+  const { tx } = useAdminText();
   const { authed, reportAuthError } = useAdminAuth();
   const { workspace } = useAdminWorkspace();
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -77,12 +79,12 @@ function ApplicationsTab() {
             </div>
             <p className="text-sm text-[var(--color-soft-ink)]">{a.missions.title}</p>
             {a.mission_id ? (
-              <a href={`/operator/missions/${a.mission_id}`} className="text-xs font-bold underline">Mission selection</a>
+              <a href={`/operator/missions/${a.mission_id}`} className="text-xs font-bold underline">{tx("挑選創作者", "Mission selection")}</a>
             ) : null}
           </div>
           <div className="w-full space-y-2 sm:w-auto sm:max-w-md">
             <label className="block space-y-1 text-sm" htmlFor={`application-reason-${a.id}`}>
-              <span>拒絕原因 / Decline reason（上限 500 字）</span>
+              <span>{tx("拒絕原因（上限 500 字）", "Decline reason (max 500 characters)")}</span>
               <textarea id={`application-reason-${a.id}`} value={reasons[`${workspace}:${a.id}`] ?? ""} maxLength={500}
                 disabled={decide.isPending && decide.variables?.workspace === workspace && decide.variables.id === a.id}
                 onChange={(event) => setReasons((previous) => ({ ...previous, [`${workspace}:${a.id}`]: event.target.value }))}

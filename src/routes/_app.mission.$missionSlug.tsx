@@ -36,6 +36,18 @@ function MissionDetail() {
   const [showHooks, setShowHooks] = useState(false);
   const viewedMissions = useRef(new Set<string>());
   const activationTracked = useRef(false);
+  const submissionScrolled = useRef(false);
+  const hasOwnSubmission = Boolean(showSavedMissions && mine.data?.some((submission) => submission.missions.slug === missionSlug));
+  // /my links legacy missions here with #my-submission; the section renders only after both queries load.
+  useEffect(() => {
+    if (submissionScrolled.current || !hasOwnSubmission || !m.data || window.location.hash !== "#my-submission") return;
+    // Wait out the router's own scroll reset after navigation.
+    const timer = window.setTimeout(() => {
+      submissionScrolled.current = true;
+      document.getElementById("my-submission")?.scrollIntoView({ block: "start" });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [hasOwnSubmission, m.data]);
   const missionId = m.data?.id;
   const missionType = m.data?.mission_type;
 
@@ -86,6 +98,8 @@ function MissionDetail() {
 
   const sub = showSavedMissions ? mine.data?.find((submission) => submission.missions.slug === missionSlug) : undefined;
   const isApplication = m.data.access_type === "application";
+  // Mirrors the render condition of the pre-join commitment summary below.
+  const showCommitment = showSavedMissions && !(mine.isError && !mine.data) && !mine.isLoading && !sub;
   const closedSupport = sub ? supportHref({ reason: "rejected_closed", submissionId: sub.id }) : null;
 
 
@@ -93,7 +107,7 @@ function MissionDetail() {
     <div className="mx-auto max-w-lg pb-6 lg:max-w-5xl">
       <header className="glass-panel sticky top-0 z-30 flex items-center gap-3 border-b-2 border-[var(--color-ink)] p-3">
         <Link to="/mission" aria-label={t("common.back")} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--color-ink)] bg-white"><ArrowLeft size={18} /></Link>
-        <h1 className="truncate font-heading font-semibold">{m.data.title}</h1>
+        <span className="truncate font-heading font-semibold" aria-hidden="true">{m.data.title}</span>
       </header>
 
       <div className="p-4 lg:grid lg:grid-cols-[1.5fr_1fr] lg:items-start lg:gap-6">
@@ -106,11 +120,11 @@ function MissionDetail() {
             {m.data.category && <BadgePill>{m.data.category}</BadgePill>}
             <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-xs font-heading font-bold">{t(missionTypeLabelKey(m.data.mission_type))}</span>
           </div>
-          <h2 className="font-display text-xl font-bold">{m.data.title}</h2>
-          <MissionBrief mission={m.data} />
+          <h1 className="font-display text-xl font-bold">{m.data.title}</h1>
+          <MissionBrief mission={m.data} hideDeliverables={showCommitment} />
         </div>
 
-        <div className="mt-4 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
+        <div id="my-submission" className="mt-4 scroll-mt-20 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
           {mine.isError && <RequestFeedback error={mine.error} stale={showSavedMissions && Boolean(mine.data)} retry={() => void mine.refetch()} />}
           {!showSavedMissions || (mine.isError && !mine.data) ? null : mine.isLoading ? <p role="status">{t("common.loading")}</p> : !sub ? (
             <>
@@ -173,7 +187,7 @@ function MissionDetail() {
             <>
               <button
                 onClick={() => setShowHooks((visible) => !visible)}
-                className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-magenta)] py-3 text-center font-heading font-bold text-white"
+                className="flex w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--color-ink)] bg-white py-3 text-center font-heading font-bold text-[var(--color-ink)]"
               >
                 <Lightbulb size={18} aria-hidden /> {t("app.mission.hooksCta")}
               </button>
@@ -210,7 +224,7 @@ function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], dis
 
   return (
     <section className="pastel-card space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4">
-      <h3 className="font-heading font-bold">{t("app.mission.submitContent")}</h3>
+      <h3 className="font-heading font-bold">{t("app.mission.yourSubmission")}</h3>
       {validationError && <p role="alert">{validationError}</p>}
       {submitCode === "revision_limit_reached" ? (
         <p role="alert">{t("app.mission.errorRevisionLimit")}</p>

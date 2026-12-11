@@ -86,7 +86,7 @@ function Home() {
             >
               {(() => {
                 const level = LEVELS[levelIndex(effectiveLevel)];
-                return <>{level.emoji} {t(level.labelKey)}</>;
+                return <><level.icon aria-hidden className="inline h-4 w-4" /> {t(level.labelKey)}</>;
               })()}
             </Link>
           ) : null}

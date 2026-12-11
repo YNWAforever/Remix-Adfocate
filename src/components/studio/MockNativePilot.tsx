@@ -26,7 +26,7 @@ function MockSummaryDownload({evidence,decision}:{evidence:ReturnType<MockNative
 
 function MockNativePilotSession({ownerKey}:{ownerKey:string}){
   const tx=useStudioText(), id=useId();
-  const [caption,setCaption]=useState("今天練習把一個小靈感，變成一份完整作品。🌱");
+  const [caption,setCaption]=useState("今天練習把一個小靈感，變成一份完整作品。");
   const [scenario,setScenario]=useState("receipt");
   const [format,setFormat]=useState<"image/png"|"image/webp">("image/png");
   const [account,setAccount]=useState<DemoAccountKey>("primary"),[publishing,setPublishing]=useState(false);
@@ -50,7 +50,7 @@ function MockNativePilotSession({ownerKey}:{ownerKey:string}){
   function revoke(){
     if(!journey.current)return;
     const result=journey.current.revoke(ownerKey);
-    reset();setCaption(tx("今天練習把一個小靈感，變成一份完整作品。🌱","Today I am turning a small idea into a complete creation. 🌱"));setRevocation(result);setFocusRequest({target:"revoked"});
+    reset();setCaption(tx("今天練習把一個小靈感，變成一份完整作品。","Today I am turning a small idea into a complete creation."));setRevocation(result);setFocusRequest({target:"revoked"});
   }
   function simulateReview(decision:DemoReviewDecision){
     try{if(!proof||!journey.current)return;setReview(journey.current.simulateReview(ownerKey,proof,decision).decision);}

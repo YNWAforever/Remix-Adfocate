@@ -36,8 +36,8 @@ function StoriesPage() {
           )}
         </p>
         <div className="s-row">
-          <Link to="/contact" className="s-btn s-primary">{tx("開始你嘅故事", "Start your story")}<ArrowRight size={17}/></Link>
-          <Link to="/packages" className="s-btn">{tx("睇合作方案", "See packages")}</Link>
+          <Link to="/contact" className="s-btn s-primary">{tx("開始你的故事", "Start your story")}<ArrowRight size={17}/></Link>
+          <Link to="/packages" className="s-btn">{tx("查看合作方案", "See packages")}</Link>
         </div>
         <small>{tx("案例只展示合作類型，未在此頁展示成效數字。", "Cases show collaboration types; no performance figures are claimed on this page.")}</small>
       </section>
@@ -72,7 +72,7 @@ function StoriesPage() {
       <section className="s-card lilac s-between">
         <div className="s-stack">
           <h2>{tx("想成為下一個案例？", "Want to be the next case?")}</h2>
-          <p>{tx("加入 KOCmax，逐級升級，將你嘅內容變成有紀錄、有收入嘅成果。", "Join KOCmax, level up, and turn your content into recorded, rewarded work.")}</p>
+          <p>{tx("加入 KOCmax，逐級升級，將你的內容變成有紀錄、有收入的成果。", "Join KOCmax, level up, and turn your content into recorded, rewarded work.")}</p>
           <div className="s-row">
             <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("以創作者身份加入", "Join as a creator")}<ArrowRight size={16}/></Link>
             <Link to="/contact" className="s-btn">{tx("品牌合作", "Work with us")}</Link>

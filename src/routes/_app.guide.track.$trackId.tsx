@@ -9,6 +9,7 @@ import { Markdown } from "@/components/Markdown";
 import { ApiError } from "@/lib/api";
 import { AcademyLearning } from "@/components/AcademyLearning";
 import { useCanShowPreviousData } from "@/components/RequestFeedback";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 export const Route = createFileRoute("/_app/guide/track/$trackId")({ component: TrackDetailPage });
 
@@ -46,7 +47,7 @@ function TrackDetailPage() {
         <Link to="/guide" aria-label={t("common.back")} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--color-ink)] bg-white">
           <ArrowLeft size={18} />
         </Link>
-        <span className="mr-1 text-xl">{track.emoji}</span>
+        <AcademyIcon emoji={track.emoji} size={22} className="mr-1 shrink-0 text-[var(--a-magenta,#C4007A)]" />
         <h1 className="truncate font-heading font-semibold">{track.title}</h1>
       </header>
 

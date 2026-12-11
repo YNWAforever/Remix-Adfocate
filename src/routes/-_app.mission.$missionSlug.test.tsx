@@ -130,8 +130,8 @@ describe("Mission detail writes", () => {
     page.refresh();
     expect(screen.getByRole("textbox")).toHaveValue("https://ig.com/p/corrected");
     expect(screen.getByRole("button", { name: "提交內容" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/previous saved data/);
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/上次載入的資料|previous saved data/);
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(hoisted.my.refetch).toHaveBeenCalledOnce();
     hoisted.my.isError = false;
     hoisted.my.error = null;
@@ -290,11 +290,19 @@ describe("Mission detail writes", () => {
     expect(screen.getByText("尚餘 4 個")).toBeInTheDocument(); // quota 5 - filled 1
   });
 
-  it("renders brief deliverables when present", () => {
+  it("lists deliverables once, in the pre-join commitment summary", () => {
     hoisted.mission.data.deliverables = ["1 條 Reel"];
     renderDetail();
-    expect(screen.getAllByText("交付內容")).toHaveLength(2);
-    expect(screen.getAllByText("1 條 Reel")).toHaveLength(2);
+    expect(screen.getAllByText("交付內容")).toHaveLength(1);
+    expect(screen.getAllByText("1 條 Reel")).toHaveLength(1);
+    const summary = screen.getByRole("heading", { name: "參加前確認" }).closest("section");
+    expect(summary).toHaveTextContent("1 條 Reel");
+  });
+
+  it("shows the mission title once as the page heading", () => {
+    renderDetail();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(hoisted.mission.data.title);
   });
 
   it("shows verify copy and /profile link when join returns verification_required 409", () => {

@@ -134,7 +134,7 @@ describe("Passport page", () => {
     renderPassport();
     expect(screen.getByRole("heading", { name: "阿明" })).toBeInTheDocument();
     expect(screen.getByText("KOC 新手")).toBeInTheDocument();
-    expect(screen.getByText("還需 1400 XP 升至 信譽 KOC")).toBeInTheDocument();
+    expect(screen.getByText("還需 1400 經驗值升至 信譽 KOC")).toBeInTheDocument();
   });
 
   it("creates and revokes a public passport link", async () => {

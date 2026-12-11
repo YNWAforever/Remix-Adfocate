@@ -16,7 +16,7 @@ function Match() {
   return (
     <div className="s-stack">
       <header className="s-stack" style={{ gap: 6 }}>
-        <span className="s-eyebrow">ADFOCATE · KOCMAX</span>
+        <span className="s-eyebrow">Adfocate · KOCmax</span>
         <h1 style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Sparkles size={22} aria-hidden /> {t("app.match.pageTitle")}
         </h1>

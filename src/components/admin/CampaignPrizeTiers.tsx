@@ -35,7 +35,7 @@ export function validateTiersClient(tiers: DraftTier[]): { ok: boolean; error?: 
     if (rank_from < 1) return { ok: false, error: "起始名次必須 >= 1" };
     if (rank_to < rank_from) return { ok: false, error: "結束名次必須 >= 起始名次" };
     if (rank_from <= prevTo) return { ok: false, error: "名次階級必須遞增且不重疊" };
-    if (cash < 0 || points < 0 || xp < 0) return { ok: false, error: "獎金/分數/XP 不可為負" };
+    if (cash < 0 || points < 0 || xp < 0) return { ok: false, error: "獎金/分數/經驗值不可為負" };
     prevTo = rank_to;
   }
   return { ok: true };
@@ -85,7 +85,7 @@ export function PrizeTierEditor({
               <input aria-label={`tier-${i}-points`} type="number" min={0} value={t.points} disabled={disabled} onChange={(e) => set(i, "points", e.target.value)} className={cell} />
             </label>
             <label className="space-y-0.5">
-              <span className="block text-[10px] text-[var(--color-soft-ink)]">XP</span>
+              <span className="block text-[10px] text-[var(--color-soft-ink)]">經驗值</span>
               <input aria-label={`tier-${i}-xp`} type="number" min={0} value={t.xp} disabled={disabled} onChange={(e) => set(i, "xp", e.target.value)} className={cell} />
             </label>
             <div>

@@ -25,9 +25,9 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
 
   const model = process.env.AI_GATEWAY_MODEL ?? DEFAULT_MODEL;
   const sys =
-    "你係香港 KOC 平台嘅文案助手。每個任務有一句『建議理由』草稿，請改寫成更自然、口語化嘅廣東話短句" +
-    "（每句 20 字以內），保留原意（包括 🔒 升級提示）。只回覆一個 JSON 物件：key 係任務 id，" +
-    "value 係改寫後嘅句子，唔好有其他文字。";
+    "你是香港 KOC 平台的文案助手。每個任務有一句『建議理由』草稿，請改寫成更自然、簡潔的繁體中文書面語短句" +
+    "（每句 20 字以內，不要使用廣東話口語），保留原意（包括 🔒 升級提示）。只回覆一個 JSON 物件：key 是任務 id，" +
+    "value 是改寫後的句子，不要有其他文字。";
   const user = JSON.stringify(
     items.map((i) => ({ id: i.id, title: i.title, category: i.category, draft: i.rationale, locked: i.locked })),
   );
@@ -88,9 +88,9 @@ export async function enhanceHooks(input: {
 
   const model = process.env.AI_GATEWAY_MODEL ?? DEFAULT_MODEL;
   const sys =
-    "你係香港 KOC 平台嘅內容文案助手。下面有 5 句『內容鈎子』草稿，每句有一個 angle。" +
-    `請按目標平台語氣改寫到更吸引、更口語化嘅廣東話（每句 30 字以內），平台語氣：${PLATFORM_TONE[input.platform]}。` +
-    '必須保留同樣 5 個 angle、同樣次序。只回覆一個 JSON 陣列，每個元素係 {"angle":..., "text":...}，唔好有其他文字。';
+    "你是香港 KOC 平台的內容文案助手。下面有 5 句『內容鈎子』草稿，每句有一個 angle。" +
+    `請按目標平台語氣改寫得更吸引，使用自然、簡潔的繁體中文書面語，不要使用廣東話口語（每句 30 字以內），平台語氣：${PLATFORM_TONE[input.platform]}。` +
+    '必須保留同樣的 5 個 angle 及次序。只回覆一個 JSON 陣列，每個元素是 {"angle":..., "text":...}，不要有其他文字。';
   const user = JSON.stringify({ title: input.title, category: input.category, description: input.description, hooks: input.hooks });
 
   const controller = new AbortController();

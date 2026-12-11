@@ -8,6 +8,12 @@ import { AdminAuthContext } from "./AdminAuthContext";
 import { AdminWorkspaceProvider } from "./AdminWorkspaceContext";
 import { StaffAccessProvider } from "./StaffAccessContext";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 
 beforeEach(() => {
   vi.clearAllMocks();

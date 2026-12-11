@@ -10,6 +10,7 @@ import {
   ShortlistBadge,
   SocialSyncBadge,
 } from "@/components/operator/OperatorBadges";
+import { SCORE_LABELS, SOCIAL_LABELS, useAdminText } from "@/lib/adminLabels";
 import {
   postMissionShortlist,
   type AdminCreatorReviewRow,
@@ -21,33 +22,37 @@ type CreatorReviewRowProps = {
   onShortlistSuccess?: () => void;
 };
 
-export function formatAdminErrorMessage(error: unknown) {
+type Tx = (zh: string, en: string) => string;
+const english: Tx = (_zh, en) => en;
+
+export function formatAdminErrorMessage(error: unknown, tx: Tx = english) {
   if (error instanceof Error) {
     if (error.message === "flagged_note_required") {
-      return "Flagged creators need a shortlist note";
+      return tx("已標記的創作者需要填寫入選備註", "Flagged creators need a shortlist note");
     }
     if (error.message === "flagged_invite_blocked") {
-      return "Flagged creators cannot be invited";
+      return tx("已標記的創作者不能獲邀", "Flagged creators cannot be invited");
     }
     return error.message;
   }
-  return "Something went wrong";
+  return tx("發生錯誤，請重試", "Something went wrong");
 }
 
-function formatTrustSummary(scores: AdminCreatorReviewRow["scores"]) {
+function formatTrustSummary(scores: AdminCreatorReviewRow["scores"], tx: Tx) {
   const entries = Object.entries(scores).filter(([, value]) => typeof value === "number") as Array<[string, number]>;
   if (entries.length === 0) {
-    return "No trust scores";
+    return tx("暫無信任分數", "No trust scores");
   }
   const average = Math.round(entries.reduce((sum, [, value]) => sum + value, 0) / entries.length);
-  return `Trust ${average} · ${entries.map(([key, value]) => `${key} ${value}`).join(" · ")}`;
+  const name = (key: string) => (SCORE_LABELS[key] ? tx(...SCORE_LABELS[key]) : key);
+  return `${tx("信任", "Trust")} ${average} · ${entries.map(([key, value]) => `${name(key)} ${value}`).join(" · ")}`;
 }
 
-function formatLastActivity(lastActivityAt: string | null) {
+function formatLastActivity(lastActivityAt: string | null, tx: Tx, lang: string) {
   if (!lastActivityAt) {
-    return "No recent activity";
+    return tx("最近沒有活動", "No recent activity");
   }
-  return new Date(lastActivityAt).toLocaleDateString("en-US", {
+  return new Date(lastActivityAt).toLocaleDateString(lang === "en" ? "en-US" : "zh-HK", {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -57,6 +62,7 @@ function formatLastActivity(lastActivityAt: string | null) {
 export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: CreatorReviewRowProps) {
   const access=useStaffAccess(),canReview=!access||access.can("creator.review");
   const queryClient = useQueryClient();
+  const { tx, label, lang } = useAdminText();
   const [showShortlistNote, setShowShortlistNote] = useState(false);
   const [shortlistNote, setShortlistNote] = useState("");
   const [shortlistError, setShortlistError] = useState("");
@@ -86,7 +92,7 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
       onShortlistSuccess?.();
     },
     onError: (error) => {
-      setShortlistError(formatAdminErrorMessage(error));
+      setShortlistError(formatAdminErrorMessage(error, tx));
     },
   });
 
@@ -109,8 +115,8 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
               {creator.level}
             </span>
           </div>
-          <p className="truncate text-sm text-[var(--color-soft-ink)]">{creator.categories.join(", ") || "No categories"}</p>
-          <p className="text-xs text-[var(--color-soft-ink)]">{formatTrustSummary(creator.scores)}</p>
+          <p className="truncate text-sm text-[var(--color-soft-ink)]">{creator.categories.join(", ") || tx("未設定類別", "No categories")}</p>
+          <p className="text-xs text-[var(--color-soft-ink)]">{formatTrustSummary(creator.scores, tx)}</p>
         </div>
       </div>
 
@@ -118,11 +124,11 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
         <div className="flex flex-wrap gap-2">
           <SocialSyncBadge label={creator.social.label} />
           <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-2 py-0.5 text-xs font-bold">
-            {creator.social.ownershipLabel}
+            {label(SOCIAL_LABELS, creator.social.ownershipLabel)}
           </span>
         </div>
         <p className="text-xs text-[var(--color-soft-ink)]">
-          {creator.social.platforms.join(", ") || "No platforms"} · {creator.social.followerCount?.toLocaleString() ?? "0"}
+          {creator.social.platforms.join(", ") || tx("未連結平台", "No platforms")} · {creator.social.followerCount?.toLocaleString() ?? "0"}
         </p>
       </div>
 
@@ -132,7 +138,7 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
           <RiskBadge risk={creator.review.riskLevel} />
           {creator.shortlist ? <ShortlistBadge status={creator.shortlist.status} /> : null}
         </div>
-        <p className="text-xs text-[var(--color-soft-ink)]">Last activity: {formatLastActivity(creator.lastActivityAt)}</p>
+        <p className="text-xs text-[var(--color-soft-ink)]">{tx("最近活動：", "Last activity: ")}{formatLastActivity(creator.lastActivityAt, tx, lang)}</p>
       </div>
 
       <div className="space-y-2">
@@ -140,7 +146,7 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
           {missionId && canReview ? (
             <button
               type="button"
-              aria-label={`Shortlist ${creator.displayName}`}
+              aria-label={tx(`將 ${creator.displayName} 加入入選名單`, `Shortlist ${creator.displayName}`)}
               disabled={shortlistMutation.isPending}
               onClick={() => {
                 setShortlistError("");
@@ -153,7 +159,7 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
               className="inline-flex h-9 items-center gap-2 rounded-full border-2 border-[var(--color-ink)] bg-white px-3 text-sm font-heading font-bold disabled:opacity-50"
             >
               <Flag className="h-4 w-4" />
-              Shortlist
+              {tx("加入入選", "Shortlist")}
             </button>
           ) : null}
           <ReviewActionPanel creator={creator} />
@@ -162,9 +168,9 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
         {missionId && showShortlistNote && canReview ? (
           <div className="space-y-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-[var(--color-sky)] p-2">
             <label className="block space-y-1 text-xs font-bold text-[var(--color-soft-ink)]">
-              <span>Shortlist note</span>
+              <span>{tx("入選備註", "Shortlist note")}</span>
               <textarea
-                aria-label={`Shortlist note for ${creator.displayName}`}
+                aria-label={tx(`${creator.displayName} 的入選備註`, `Shortlist note for ${creator.displayName}`)}
                 value={shortlistNote}
                 onChange={(event) => {
                   setShortlistNote(event.target.value);
@@ -183,16 +189,16 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
                 }}
                 className="inline-flex h-9 items-center rounded-full border-2 border-[var(--color-ink)] bg-white px-3 text-sm font-heading font-bold"
               >
-                Cancel
+                {tx("取消", "Cancel")}
               </button>
               <button
                 type="button"
-                aria-label={`Save shortlist ${creator.displayName}`}
+                aria-label={tx(`儲存 ${creator.displayName} 的入選`, `Save shortlist ${creator.displayName}`)}
                 disabled={shortlistMutation.isPending}
                 onClick={() => shortlistMutation.mutate(shortlistNote.trim() || undefined)}
                 className="inline-flex h-9 items-center rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-3 text-sm font-heading font-bold disabled:opacity-50"
               >
-                Save shortlist
+                {tx("儲存入選", "Save shortlist")}
               </button>
             </div>
           </div>

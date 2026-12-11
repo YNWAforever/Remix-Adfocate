@@ -15,7 +15,7 @@ const ENTRY_PRODUCTS = [
 const FLOW = [
   ["01", "申請", "Apply", "提交個人檔案、社交帳號與想接的 Offer。", "Submit your profile, social accounts and the offers you want."],
   ["02", "配對", "Match", "按受眾、內容類別與平台表現配對合適品牌。", "Get matched to brands by audience, category and platform performance."],
-  ["03", "創作", "Create", "按 Brief 製作原創內容，加入可追蹤連結或任務證明。", "Create original work from the brief with trackable links or mission proof."],
+  ["03", "創作", "Create", "按簡報製作原創內容，加入可追蹤連結或任務證明。", "Create original work from the brief with trackable links or mission proof."],
   ["04", "核實收益", "Earn after verification", "經驗證的成果累積積分、佣金與等級進度。", "Verified outcomes build points, commissions and level progress."],
 ];
 
@@ -33,16 +33,16 @@ function EarnPage() {
     <div className="s-public-main s-stack">
       <section className="s-stack">
         <span className="s-tag mint">💸 {tx("收入方式 · EARN", "Earn")}</span>
-        <h1>{tx("你嘅創作，變收入。", "Turn your content into income.")}</h1>
+        <h1>{tx("讓你的創作，成為收入。", "Turn your content into income.")}</h1>
         <p>
           {tx(
-            "三條收入線，集中喺一個平台：積分與獎賞、Affiliate 佣金，以及結算後的現金獎賞。",
+            "三條收入線，集中在一個平台：積分與獎賞、Affiliate 佣金，以及結算後的現金獎賞。",
             "Three income lines on one platform: points and rewards, affiliate commissions, and cash rewards after settlement.",
           )}
         </p>
         <div className="s-row">
           <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("開始創作", "Start creating")}<ArrowRight size={17}/></Link>
-          <Link to="/packages" className="s-btn">{tx("睇合作方案", "See packages")}</Link>
+          <Link to="/packages" className="s-btn">{tx("查看合作方案", "See packages")}</Link>
         </div>
         <small>{tx("以上為收入結構說明，並非收益承諾；實際金額以核實及結算記錄為準。", "This explains the income structure, not an earnings promise. Amounts follow verification and settlement records.")}</small>
       </section>
@@ -66,7 +66,7 @@ function EarnPage() {
         <div className="s-card-grid-3">
           {FLOW.map(([number, zh, en, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={number}>
-              <span className="s-step-number">{tx("STEP", "STEP")} {number}</span>
+              <span className="s-step-number">{tx(`第 ${Number(number)} 步`, `STEP ${number}`)}</span>
               <h3>{tx(zh, en)}</h3>
               <p className="s-muted">{tx(detailZh, detailEn)}</p>
             </article>
@@ -75,7 +75,7 @@ function EarnPage() {
       </section>
 
       <section className="s-stack" aria-label={tx("收入層", "Income layers")}>
-        <h2>{tx("收入點樣疊上去", "How the layers stack")}</h2>
+        <h2>{tx("收入如何累積", "How the layers stack")}</h2>
         <div className="s-card-grid-3">
           {LAYERS.map(([zhLayer, enLayer, zhTitle, enTitle, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={enTitle}>
@@ -92,8 +92,8 @@ function EarnPage() {
 
       <section className="s-card lilac s-between">
         <div className="s-stack">
-          <h2>{tx("喺 Adfoplace 開始賺錢。", "Start earning on Adfoplace.")}</h2>
-          <p>{tx("瀏覽公開 Offer、配對品牌 — 你嘅第一條收入線，撳一下就開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
+          <h2>{tx("在 Adfoplace 開始賺取收入。", "Start earning on Adfoplace.")}</h2>
+          <p>{tx("瀏覽公開 Offer、配對品牌 — 你的第一條收入線，一按即可開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
           <div className="s-row">
             <Link to="/login" search={{ mode: "signup", next: "/home" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
             <Link to="/explore" className="s-btn">{tx("瀏覽 Offer", "Browse offers")}</Link>

@@ -6,8 +6,10 @@ import {
 } from "@/lib/admin";
 import { useAdminAuth } from "./AdminAuthContext";
 import { useAdminWorkspace } from "./AdminWorkspaceContext";
+import { useAdminText } from "@/lib/adminLabels";
 
 export function MissionManage({ missionId }: { missionId: string }) {
+  const { tx } = useAdminText();
   const { authed, reportAuthError } = useAdminAuth();
   const { workspace } = useAdminWorkspace();
   const qc = useQueryClient();
@@ -36,7 +38,7 @@ export function MissionManage({ missionId }: { missionId: string }) {
 
   // Decline and return both require a reason the creator will see; cancelling or leaving it
   // empty leaves the item pending.
-  const askReason = () => window.prompt("原因（Creator 會看到） / Reason (shown to the creator)")?.trim() ?? "";
+  const askReason = () => window.prompt(tx("原因（創作者會看到）", "Reason (shown to the creator)"))?.trim() ?? "";
 
   const accept = useMutation({ mutationFn: (id: string) => acceptApplication(id), onSuccess: invalidate, onError: onErr });
   const decline = useMutation({ mutationFn: (v: { id: string; notes: string }) => declineApplication(v.id, v.notes), onSuccess: invalidate, onError: onErr });

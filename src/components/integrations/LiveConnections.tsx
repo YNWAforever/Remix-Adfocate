@@ -48,7 +48,7 @@ function LiveProvider({ provider, connection }: { provider: ProviderId; connecti
   return <section className={`i-card ${provider === "google_drive" ? "i-mint" : "i-lilac"}`} aria-label={`${name} live connection`}>
     <div className="i-row"><span className="i-provider-icon" aria-hidden>{provider === "google_drive" ? "📁" : "📸"}</span><LiveBadge/></div>
     <div><p className="i-eyebrow">{provider === "google_drive" ? tx("來源背包", "Source backpack") : tx("成效雷達", "Performance radar")}</p><h2>{name}</h2></div>
-    <p>{provider === "google_drive" ? tx("把你揀選的文件帶進討論。", "Bring the documents you choose into a discussion.") : tx("從自己的成效訊號找下一個靈感。", "Find clues in your own results for your next creation.")}</p>
+    <p>{provider === "google_drive" ? tx("把你選擇的文件帶進討論。", "Bring the documents you choose into a discussion.") : tx("從自己的成效訊號找下一個靈感。", "Find clues in your own results for your next creation.")}</p>
     <span className={`i-badge ${connection && readable ? "i-ready" : ""}`} role="status">{status}</span>
     <dl className="i-facts">
       <div><dt>{tx("帳戶", "Account")}</dt><dd>{connection?.label ?? tx("尚未授權", "Not authorized")}</dd></div>
@@ -65,7 +65,7 @@ function LiveProvider({ provider, connection }: { provider: ProviderId; connecti
       {provider === "instagram" && readable && <button type="button" className="i-button" disabled={command.isPending} onClick={sync}>{command.isPending ? tx("正在同步…", "Syncing…") : tx("同步見解", "Sync insights")}</button>}
       {connection && <button type="button" className="i-button i-quiet" disabled={command.isPending} onClick={() => command.mutate({ action: "revoke", connectionId: connection.id, requestId: crypto.randomUUID() })}>{tx("撤銷存取", "Revoke access")}</button>}
     </div>
-    {provider === "google_drive" && connection && <p className="i-note">{tx("即時檔案揀選會於下一階段開放；此連接已可撤銷。", "Live file selection arrives next; this connection can already be revoked.")}</p>}
+    {provider === "google_drive" && connection && <p className="i-note">{tx("即時檔案選擇會於下一階段開放；此連接已可撤銷。", "Live file selection arrives next; this connection can already be revoked.")}</p>}
     {connection && <button type="button" className="i-text-button" disabled={command.isPending} onClick={() => setPurge(true)}>{tx("刪除已匯入內容及衍生草稿", "Delete imported content and derived drafts")}</button>}
     {purge && connection && <IntegrationDialog title={tx("刪除已匯入內容", "Delete imported content")} busy={command.isPending} badge={<LiveBadge/>} onClose={() => setPurge(false)}>
       <p>{tx("這會刪除已匯入的來源及相關衍生草稿；獨立撰寫的內容與必要的任務紀錄會保留。", "This deletes imported sources and related derived drafts; independently written content and necessary mission records remain.")}</p>
@@ -77,7 +77,7 @@ function LiveProvider({ provider, connection }: { provider: ProviderId; connecti
     {authorization && <IntegrationDialog title={tx(`連接 ${name}`, `Connect ${name}`)} badge={<LiveBadge/>} busy={start.isPending} onClose={() => setAuthorization(null)}>
       <p>{tx("你將前往平台登入並授權 KOCmax 讀取以下範圍；完成後會返回此頁。", "You will sign in with the provider and grant KOCmax the scopes below, then return here.")}</p>
       <ScopeDisclosure scopes={authorization.scopes}/>
-      <p className="i-note">{provider === "instagram" ? tx("需要 Instagram 專業帳戶（Business / Creator）。個人帳戶可繼續使用手動來源。", "Insights need a Business or Creator account. Personal accounts can keep using manual sources.") : tx("只讀取你揀選的檔案。", "Selected files only.")}</p>
+      <p className="i-note">{provider === "instagram" ? tx("需要 Instagram 專業帳戶（Business / Creator）。個人帳戶可繼續使用手動來源。", "Insights need a Business or Creator account. Personal accounts can keep using manual sources.") : tx("只讀取你選擇的檔案。", "Selected files only.")}</p>
       <small>{tx("授權只代表資料存取；AI 使用與分享仍需另行確認。", "Access only grants data reading; AI processing and sharing need separate confirmation.")}</small>
       <div className="i-actions"><button type="button" className="i-button" disabled={start.isPending} onClick={() => setAuthorization(null)}>{tx("取消", "Cancel")}</button>
         <button type="button" className="i-button i-primary" disabled={start.isPending || Date.parse(authorization.expiresAt) <= Date.now()} onClick={() => beginProviderLogin(authorization.authorizationUrl)}>{tx(`前往 ${name} 登入`, `Continue to ${name}`)}</button>

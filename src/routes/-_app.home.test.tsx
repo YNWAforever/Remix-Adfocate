@@ -171,7 +171,7 @@ describe("Home", () => {
   it("shows a level chip with the effective level label (not raw ID)", () => {
     renderHome();
     // effective_level = "L1" → emoji 🌱, label = "KOC 新手" (zh locale)
-    expect(screen.getByText("🌱 KOC 新手")).toBeInTheDocument();
+    expect(screen.getByText("KOC 新手")).toBeInTheDocument();
   });
 
   it("links the level chip to the creator passport", () => {
@@ -179,9 +179,9 @@ describe("Home", () => {
     expect(screen.getByLabelText("創作者護照")).toHaveAttribute("href", "/passport");
   });
 
-  it("shows a '今日整乜好' CTA linking to /match", () => {
+  it("shows a '今天想創作甚麼' CTA linking to /match", () => {
     renderHome();
-    expect(screen.getByLabelText("今日整乜好")).toHaveAttribute("href", "/match");
+    expect(screen.getByLabelText("今天想創作甚麼")).toHaveAttribute("href", "/match");
   });
 
   it("orders welcome, next action, active work, earnings, recommendations, and readiness", () => {
@@ -204,7 +204,7 @@ describe("Home", () => {
     renderHome();
 
     const headings = [
-      screen.getByRole("heading", { name: /歡迎返嚟/ }),
+      screen.getByRole("heading", { name: /歡迎回來/ }),
       screen.getByRole("heading", { name: dict.zh["app.activation.next.submitProof.title"] }),
       screen.getByRole("heading", { name: dict.zh["app.activation.missions.heading"] }),
       screen.getByRole("heading", { name: dict.zh["app.activation.earnings.heading"] }),

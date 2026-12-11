@@ -1,4 +1,5 @@
 import { STUDIO_SHELL } from "@/lib/features";
+import { BrandLockup } from "@/components/BrandLockup";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { supabase } from "@/lib/supabase";
@@ -35,9 +36,7 @@ function BrandLogin() {
       <div aria-hidden className="dot-pattern pointer-events-none absolute inset-0 z-0 opacity-30" />
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-4 flex items-center justify-between">
-          <span className="font-display text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            {STUDIO_SHELL ? "KOCmax" : "Adfocate"}<span className="text-[var(--color-magenta)]">.</span>
-          </span>
+          <BrandLockup product={STUDIO_SHELL} />
           <button type="button" onClick={() => setLang(lang === "en" ? "zh" : "en")} className="tag-mono" aria-label={tx("Switch language", "切換語言")}>
             EN · 繁
           </button>

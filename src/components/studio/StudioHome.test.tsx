@@ -10,7 +10,7 @@ const LEVEL_LABELS: Record<string, string> = {
   "app.level.l5": "KOC 專業",
   "app.level.l6": "KOC 大師",
 };
-const h=vi.hoisted(()=>({meError:null as Error|null,balanceError:null as Error|null,historyError:null as Error|null,enabled:true,mutate:vi.fn(),navigate:vi.fn(),historyOptions:vi.fn(),lang:"zh",track:[] as Array<[string,unknown]>,
+const h=vi.hoisted(()=>({displayName:"阿明" as string,meError:null as Error|null,balanceError:null as Error|null,historyError:null as Error|null,enabled:true,mutate:vi.fn(),navigate:vi.fn(),historyOptions:vi.fn(),lang:"zh",track:[] as Array<[string,unknown]>,
   balance:98765,
   gifts:[] as Array<Record<string,unknown>>,
   missions:[] as Array<Record<string,unknown>>,
@@ -22,7 +22,7 @@ vi.mock("@/lib/activationAnalytics",()=>({trackActivationEvent:(name:string,prop
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:h.lang,t:(key:string)=>LEVEL_LABELS[key]??key})}));
 vi.mock("@/lib/features",()=>({get STUDIO_THREADS(){return h.enabled;}}));
 vi.mock("@/lib/queries/kocmax",()=>({
-  useMe:()=>({data:{id:"owner",display_name:"阿明",level:"L1",effective_level:"L1",xp:12345},isError:!!h.meError,error:h.meError,refetch:vi.fn()}),
+  useMe:()=>({data:{id:"owner",display_name:h.displayName,level:"L1",effective_level:"L1",xp:12345},isError:!!h.meError,error:h.meError,refetch:vi.fn()}),
   useBalance:()=>({data:{balance:h.balance},isError:!!h.balanceError,error:h.balanceError,refetch:vi.fn()}),
   useMissions:()=>({data:h.missions,refetch:vi.fn()}),
   useGifts:()=>({data:h.gifts,isError:false,refetch:vi.fn()}),
@@ -30,7 +30,7 @@ vi.mock("@/lib/queries/kocmax",()=>({
 }));
 vi.mock("@/lib/studio/queries",()=>({useStudioThreads:(...args:unknown[])=>{h.historyOptions(...args);return {data:{threads:[{id:"private",title:"PRIVATE_HISTORY_TITLE",topic:"creation",created_at:"2026-11-01T00:00:00.000Z"}],nextPage:null},isError:!!h.historyError,error:h.historyError,refetch:vi.fn()};},useStudioBadges:()=>({data:{badges:h.badges}}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
 import { StudioHome, StudioStarter } from "./StudioHome";
-beforeEach(()=>{h.meError=null;h.balanceError=null;h.historyError=null;h.enabled=true;h.mutate.mockReset();h.navigate.mockReset();h.historyOptions.mockReset();h.lang="zh";h.track.length=0;h.balance=98765;h.gifts=[];h.missions=[];h.myMissions=[];h.badges=[];});
+beforeEach(()=>{h.displayName="阿明";h.meError=null;h.balanceError=null;h.historyError=null;h.enabled=true;h.mutate.mockReset();h.navigate.mockReset();h.historyOptions.mockReset();h.lang="zh";h.track.length=0;h.balance=98765;h.gifts=[];h.missions=[];h.myMissions=[];h.badges=[];});
 it.each(["meError","balanceError","historyError"] as const)("hides cached home data and actions after %s 401",key=>{
   h[key]=new ApiError(401,"no_auth","PRIVATE_SERVER_TEXT");
   render(<StudioHome/>);
@@ -112,7 +112,7 @@ it("counts the verified badges next to the recent threads",()=>{
 });
 it("spells out the experience left before the next level",()=>{
   render(<StudioHome/>);
-  expect(screen.getByText(/還差 2,655 XP 到/)).toBeInTheDocument();
+  expect(screen.getByText(/還差 2,655 經驗值到/)).toBeInTheDocument();
 });
 it("shows how many points are left before the next reward",()=>{
   h.balance=98765;
@@ -189,4 +189,17 @@ it("emits activation events for the template, continue and reward actions",()=>{
     ["continue_clicked",{locale:"zh",target:"mission"}],
     ["reward_card_clicked",{locale:"zh",rewardKind:"claimable"}],
   ]);
+});
+
+it("never greets a creator by their sign-in email",()=>{
+  h.displayName="creator.qa1@adfocate.test";
+  render(<StudioHome/>);
+  expect(screen.getByRole("heading",{level:1,name:"今天，想創作些甚麼？"})).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent("creator.qa1@adfocate.test");
+});
+it("shows a quiet notice instead of an error when studio chat is switched off on the server",()=>{
+  h.historyError=new ApiError(404,"studio_disabled","工作室尚未開放");
+  render(<StudioHome/>);
+  expect(screen.getByText("工作室對話尚未開放，你仍可照常完成任務。")).toBeVisible();
+  expect(screen.queryByText("暫時讀取不到資料，已保存的內容不受影響。")).not.toBeInTheDocument();
 });

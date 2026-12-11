@@ -13,6 +13,7 @@ import {
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
 import { validateSubmissionEvidence } from "@/lib/submissionEvidence";
 
@@ -65,6 +66,7 @@ function SubmissionsTab() {
 
 function SubmissionCard({ submission, onDone }: { submission: Submission; onDone: () => void }) {
   const { t } = useI18n();
+  const { tx } = useAdminText();
   const [rating, setRating] = useState("");
   const [notes, setNotes] = useState("");
   const correctionCommand = useRef<{ note: string; requestId: string; expectedRevision: number } | null>(null);
@@ -98,8 +100,8 @@ function SubmissionCard({ submission, onDone }: { submission: Submission; onDone
       </div>
       <RequestFeedback error={approve.error ?? reject.error ?? correction.error}
         retry={correction.error && "code" in correction.error && correction.error.code === "EVIDENCE_STALE" ? onDone : undefined} />
-      {!validEvidence && <p role="alert">作品網址無效，請先要求 Creator 修正。 / Invalid work URL. Request correction before approval.</p>}
-      {!validEvidence && <button type="button" disabled={busy || (!correctionCommand.current && !notes.trim())} onClick={() => correction.mutate()} className="font-bold underline">要求修正網址 / Request correction</button>}
+      {!validEvidence && <p role="alert">{tx("作品網址無效，請先要求創作者修正。", "Invalid work URL. Request correction before approval.")}</p>}
+      {!validEvidence && <button type="button" disabled={busy || (!correctionCommand.current && !notes.trim())} onClick={() => correction.mutate()} className="font-bold underline">{tx("要求修正網址", "Request correction")}</button>}
       <ul className="space-y-1 text-sm">
         {submission.content_urls.map((url) => (
           <li key={url}>

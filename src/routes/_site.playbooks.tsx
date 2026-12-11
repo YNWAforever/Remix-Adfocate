@@ -5,6 +5,7 @@ import { legacyPlaybookTopics, localized } from "@/data/legacyAdfocateContent";
 import { playbooks } from "@/data/mockData";
 import { useI18n } from "@/lib/i18n";
 import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 export const Route = createFileRoute("/_site/playbooks")({
   component: PlaybooksPage,
@@ -31,7 +32,7 @@ function PlaybooksPage() {
           )}
         </p>
         <div className="s-row">
-          <Link to="/packages" className="s-btn s-primary">{tx("睇合作方案", "See packages")}<ArrowRight size={17}/></Link>
+          <Link to="/packages" className="s-btn s-primary">{tx("查看合作方案", "See packages")}<ArrowRight size={17}/></Link>
           <Link to="/contact" className="s-btn">{tx("聯絡我們", "Contact us")}</Link>
         </div>
         <small>{tx("內容為方法整理，並非成效承諾。", "Guidance, not a performance promise.")}</small>
@@ -39,13 +40,13 @@ function PlaybooksPage() {
 
       <section className="s-stack" aria-label={tx("行業 Playbook", "Industry plays")}>
         <div className="s-between">
-          <h2>{tx("揀返一份啱你行業嘅打法", "Pick the play for your sector")}</h2>
+          <h2>{tx("選擇適合你行業的打法", "Pick the play for your sector")}</h2>
           <span className="s-tag ghost">{playbooks.length} {tx("份行業", "industries")}</span>
         </div>
         <div className="s-grid">
           {visiblePlays.map((play) => (
             <article className="s-card s-stack" key={play.industry.en}>
-              <h3>{play.emoji} {localized(play.industry, lang)}</h3>
+              <h3 className="s-icon-title"><AcademyIcon emoji={play.emoji} size={20} /> {localized(play.industry, lang)}</h3>
               <div className="s-row">{play.levels.map((level) => <span className="s-tag ghost" key={level.en}>{localized(level, lang)}</span>)}</div>
               <div className="s-stack" style={{ gap: 8 }}>
                 <span className="s-eyebrow">{tx("活動點子", "Campaign ideas")}</span>
@@ -97,7 +98,7 @@ function PlaybooksPage() {
 
       <section className="s-card lilac s-between">
         <div className="s-stack">
-          <h2>{tx("想要為品牌度身訂造嘅 Playbook？", "Want a custom playbook for your brand?")}</h2>
+          <h2>{tx("想要為品牌度身訂造的 Playbook？", "Want a custom playbook for your brand?")}</h2>
           <p>{tx("按你的行業、目標與預算，設計一份專屬的創作者啟動方案。", "We can design a tailored creator activation plan for your industry, goals and budget.")}</p>
           <div className="s-row">
             <Link to="/contact" className="s-btn s-primary">{tx("索取 Playbook", "Request a playbook")}<ArrowRight size={16}/></Link>

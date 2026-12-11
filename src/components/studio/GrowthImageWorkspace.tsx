@@ -5,14 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ArrowRight,
-  Check,
-  ChevronRight,
-  ImagePlus,
-  Info,
-  LockKeyhole,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronRight, ImagePlus, Info, LockKeyhole, Puzzle, UserRound } from "lucide-react";
 import type { GrowthEvidenceReport } from "../../../server/lib/creatorGrowth/report";
 import type {
   GrowthSkillId,
@@ -329,7 +322,7 @@ function GrowthWorkspaceBoundary({
     >
       <div className="s-between s-growth-workspace-head">
         <div>
-          <span className="s-eyebrow">IMAGE QUEST</span>
+          <span className="s-eyebrow">{tx("圖片練習", "Image practice")}</span>
           <h2>{tx("把一張圖，整理成下一步", "Turn one image into a next step")}</h2>
           <span className="s-growth-skill-name">{skill?.titleZh}</span>
         </div>
@@ -468,7 +461,7 @@ function GrowthWorkspaceBoundary({
 
             {activeReport === null ? (
               <div className="s-growth-empty">
-                <span aria-hidden>🧩</span>
+                <Puzzle size={28} aria-hidden />
                 <strong>{tx("尚未載入證據", "No evidence loaded yet")}</strong>
                 <p>{tx(
                   "選擇圖片後先寫手動描述，或載入可用的證據。",
@@ -566,7 +559,7 @@ function GrowthWorkspaceBoundary({
 
                 {hasManualSource && <article className="s-evidence-source self-upload">
                   <div className="s-evidence-source-head">
-                    <span className="s-source-icon" aria-hidden>♙</span>
+                    <span className="s-source-icon" aria-hidden><UserRound size={18}/></span>
                     <div>
                       <h3>
                         {sampleUi?.manualHeading ?? tx("你的圖片／手動描述", "Your image / manual description")}
@@ -681,7 +674,7 @@ function GrowthWorkspaceBoundary({
               </button>
               {onOpenBrief && (
                 <button type="button" className="s-btn" onClick={onOpenBrief}>
-                  {tx("前往私人 Brief", "Open private brief")}
+                  {tx("前往私人簡報", "Open private brief")}
                   <ArrowRight size={16} />
                 </button>
               )}

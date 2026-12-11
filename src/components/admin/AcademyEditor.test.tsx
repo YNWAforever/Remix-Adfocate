@@ -24,6 +24,12 @@ vi.mock("@/lib/academy", () => ({
 }));
 
 import { AcademyEditor } from "./AcademyEditor";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 
 function r(id: string, qc = new QueryClient()) {
   const utils = render(

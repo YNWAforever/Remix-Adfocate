@@ -47,7 +47,7 @@ describe("R2 original empty/list UI acceptance", () => {
     h.creator.mockRejectedValueOnce(unavailable()); show(History);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByText("暫無兌換記錄")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(await screen.findByText("暫無兌換記錄")).toBeInTheDocument();
   });
   it("UC-C15 revoked permission hides a previously cached redemption code", async () => {
@@ -56,7 +56,7 @@ describe("R2 original empty/list UI acceptance", () => {
     await screen.findByText(/PRIVATE-CODE/);
     h.creator.mockRejectedValueOnce(new ApiError(403, "forbidden", "Denied"));
     await act(async () => { await client.refetchQueries({ queryKey: ["redemptions"] }); });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Workspace access/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/權限不足|Workspace access/);
     expect(screen.queryByText(/PRIVATE-CODE/)).not.toBeInTheDocument();
     h.creator.mockRejectedValue(unavailable());
     await act(async () => { await client.refetchQueries({ queryKey: ["redemptions"] }); });
@@ -67,14 +67,14 @@ describe("R2 original empty/list UI acceptance", () => {
     expect(screen.queryByText(/PRIVATE-CODE/)).not.toBeInTheDocument();
   });
   it("UC-C16 shows no active challenge only after a successful read", async () => {
-    show(Campaigns); expect(await screen.findByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。" )).toBeInTheDocument();
+    show(Campaigns); expect(await screen.findByText("暫時未有進行中的挑戰，請稍後再查看。" )).toBeInTheDocument();
   });
   it("UC-C16 failure is recoverable and is not an empty challenge result", async () => {
     h.creator.mockRejectedValueOnce(unavailable()); show(Campaigns);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
-    expect(await screen.findByText("暫時未有進行中嘅挑戰，遲啲再嚟睇睇。")).toBeInTheDocument();
+    expect(screen.queryByText("暫時未有進行中的挑戰，請稍後再查看。")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
+    expect(await screen.findByText("暫時未有進行中的挑戰，請稍後再查看。")).toBeInTheDocument();
   });
   it("UC-C17 names an empty Academy instead of rendering a blank course section", async () => {
     show(Guide); expect(await screen.findByText(/No courses available/)).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("R2 original empty/list UI acceptance", () => {
     show(Guide); expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByText(/No courses available/)).not.toBeInTheDocument();
     h.creator.mockImplementation(async path => path.startsWith("/academy") ? emptyBundle : { id: "owned", level: "L0" });
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(await screen.findByText(/No courses available/)).toBeInTheDocument();
   });
   it("UC-C17 lists readable and locked requirements without promising lesson completion", async () => {
@@ -99,7 +99,7 @@ describe("R2 original empty/list UI acceptance", () => {
   });
   it("UC-A45 empty applications are explicit; a failed read can retry", async () => {
     h.applications.mockRejectedValueOnce(unavailable()); show(Applications);
-    await screen.findByRole("alert"); fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    await screen.findByRole("alert"); fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(await screen.findByText("暫無待審批申請")).toBeInTheDocument();
   });
   it("UC-A45 stale applications remain visible with a warning but cannot be decided", async () => {
@@ -107,14 +107,14 @@ describe("R2 original empty/list UI acceptance", () => {
     const { client } = show(Applications); await screen.findByText("Owned applicant");
     h.applications.mockRejectedValueOnce(unavailable());
     await act(async () => { await client.refetchQueries({ queryKey: adminKeys.applications("owned") }); });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/previous saved data/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/上次載入的資料|previous saved data/);
     expect(screen.getByRole("button", { name: "接受" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "拒絕" })).toBeDisabled();
   });
   it("UC-A49 empty challenges retain the create entrance, and read failure has retry", async () => {
     h.campaigns.mockRejectedValueOnce(unavailable()); show(AdminCampaigns);
     await screen.findByRole("alert"); expect(screen.getByRole("link", { name: /新挑戰/ })).toHaveAttribute("href", "/admin/campaigns/new");
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(await screen.findByText("此品牌尚未有挑戰。")).toBeInTheDocument();
   });
   it("UC-A49 content failure is not empty and retry preserves the selected status", async () => {
@@ -125,7 +125,7 @@ describe("R2 original empty/list UI acceptance", () => {
     expect(screen.queryByText("尚未有內容。")).not.toBeInTheDocument();
     expect(screen.getByRole("combobox")).toHaveValue("draft");
     expect(screen.getByRole("link", { name: /新增/ })).toHaveAttribute("href", "/admin/content/$id");
-    fireEvent.click(screen.getByRole("button", { name: /Retry/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     expect(await screen.findByText("尚未有內容。")).toBeInTheDocument();
   });
 });

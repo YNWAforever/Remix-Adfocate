@@ -35,8 +35,8 @@ function renderCard(creatorLevel: string, isTrusted: boolean) {
 
 describe("AcademyTrackCard", () => {
   it("shows a lock + 'unlock at' label when under-levelled (need more XP)", () => {
-    renderCard("L1", false);
-    expect(screen.getByText(/🔒/)).toBeInTheDocument();
+    const { container } = renderCard("L1", false);
+    expect(container.querySelector("svg.lucide-lock")).not.toBeNull();
     expect(screen.getByText(/解鎖/)).toBeInTheDocument();
   });
 

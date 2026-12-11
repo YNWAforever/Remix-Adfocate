@@ -55,7 +55,7 @@ describe("admin applications tab", () => {
     fireEvent.change(reason, { target: { value: "Please improve the portfolio" } });
     fireEvent.click(screen.getByLabelText("拒絕")); await screen.findByRole("alert");
     expect(reason).toHaveValue("Please improve the portfolio"); expect(screen.getByText("Amy")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "重試 / Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     await waitFor(() => expect(h.declineApplication).toHaveBeenCalledTimes(2));
     expect(h.declineApplication.mock.calls[0]).toEqual(["a1", "Please improve the portfolio", expect.any(String)]);
     expect(h.declineApplication.mock.calls[1]).toEqual(h.declineApplication.mock.calls[0]);
@@ -75,7 +75,7 @@ describe("admin applications tab", () => {
     h.declineApplication.mockRejectedValueOnce(Object.assign(new Error("Invalid reason"), { status: 400 })).mockResolvedValue({});
     r(); await screen.findByText("Amy"); const reason = screen.getByLabelText(/拒絕原因/);
     fireEvent.change(reason, { target: { value: "First reason" } }); fireEvent.click(screen.getByLabelText("拒絕")); await screen.findByRole("alert");
-    fireEvent.change(reason, { target: { value: "Updated reason" } }); fireEvent.click(screen.getByRole("button", { name: "重試 / Retry" }));
+    fireEvent.change(reason, { target: { value: "Updated reason" } }); fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     await waitFor(() => expect(h.declineApplication).toHaveBeenCalledTimes(2));
     expect(h.declineApplication.mock.calls[0]).toEqual(["a1", "First reason", expect.any(String)]);
     expect(h.declineApplication.mock.calls[1]).toEqual(["a1", "Updated reason", expect.any(String)]);
@@ -90,7 +90,7 @@ describe("admin applications tab", () => {
     fireEvent.change(reason, { target: { value: "First reason" } });
     fireEvent.click(screen.getByLabelText("拒絕")); await screen.findByRole("alert");
     fireEvent.change(reason, { target: { value: "Updated reason" } });
-    fireEvent.click(screen.getByRole("button", { name: "重試 / Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
     await waitFor(() => expect(h.declineApplication).toHaveBeenCalledTimes(2));
     expect(h.declineApplication.mock.calls[1]).toEqual(h.declineApplication.mock.calls[0]);
     expect(reason).toHaveValue("Updated reason");

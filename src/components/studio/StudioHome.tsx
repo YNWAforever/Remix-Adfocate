@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Send } from "lucide-react";
+import { LockKeyhole, Send } from "lucide-react";
 import { useBalance, useMe, useMissions } from "@/lib/queries/kocmax";
 import { ApiError } from "@/lib/api";
 import { STUDIO_THREADS } from "@/lib/features";
@@ -23,7 +23,9 @@ export function StudioHome() {
   const tx = useStudioText(), me = useMe(), balance = useBalance();
   const history = useStudioThreads(0, STUDIO_THREADS);
   const badges = useStudioBadges();
-  const name = me.data?.display_name?.trim();
+  // An unset profile name can fall back to the sign-in email; never greet anyone by their address.
+  const rawName = me.data?.display_name?.trim();
+  const name = rawName && !rawName.includes("@") ? rawName : undefined;
   const [loginRequired, setLoginRequired] = useState(false);
   const sessionQueries = STUDIO_THREADS ? [me, balance, history] : [me, balance];
   const readLoginRequired = sessionQueries.some(query => query.isError && query.error instanceof ApiError && query.error.status === 401);
@@ -37,7 +39,7 @@ export function StudioHome() {
       <div className="s-stack">
         <div className="s-between s-welcome">
           <div>
-            <span className="s-eyebrow">YOUR NEXT LITTLE WIN</span>
+            <span className="s-eyebrow">{tx("今日的一小步", "Your next small win")}</span>
             <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
             <p>{tx("問一句，我們一起把靈感變成成果。", "Ask a question. Turn your idea into something real.")}</p>
           </div>
@@ -163,17 +165,17 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
         <label><small>{tx("主題", "Topic")}</small><select value={topic} onChange={event => setTopic(event.target.value as StudioTopic)}><option value="creation">{tx("內容創作", "Creation")}</option><option value="missions">{tx("接任務", "Missions")}</option><option value="performance">{tx("成效檢討", "Performance")}</option><option value="rewards">{tx("積分與獎賞", "Rewards")}</option></select></label>
       </div>
       <div className="s-ask-footer">
-        <small>🔒 {tx("討論預設私人", "Private by default")}</small>
+        <small><LockKeyhole size={13} aria-hidden/> {tx("討論預設私人", "Private by default")}</small>
         {prompt.length > 3600 && <small aria-live="polite">{prompt.length}/4000</small>}
         <button className="s-btn s-primary" disabled={!prompt.trim() || command.isPending}><Send size={16}/>{command.isPending ? tx("準備中…", "Starting…") : tx("開始討論", "Start chatting")}</button>
       </div>
     </form>
-    {command.isError && <StudioError>{tx("未確認建立成功。輸入已保留，再按開始會查看同一要求。", "Creation is not confirmed. Your input is retained; retry uses the same request.")}</StudioError>}
+    {command.isError && command.error instanceof ApiError && command.error.code === "studio_disabled" ? <StudioError>{tx("工作室對話尚未開放，你的文字已保留。你仍可照常完成任務。", "Studio chat isn't open yet. Your text is kept, and missions work as usual.")}</StudioError> : command.isError && <StudioError>{tx("未能確認討論是否已建立。你的文字已保留；再按「開始討論」只會查看同一個要求，不會重複建立。", "We could not confirm the chat was created. Your text is kept; pressing Start again checks the same request and never creates a duplicate.")}</StudioError>}
     <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={selectedSkill} disabled={command.isPending}/>
     {selected && <div className="s-growth-selection" aria-live="polite"><span className="s-tag">{tx("已選技能", "Selected skill")}</span><div><h3>{tx(selected.titleZh, selected.titleEn)}</h3><p>{tx("只套用在這段討論。", "Applies to this chat only.")}</p></div><div className="s-growth-selection-actions"><span className="s-tag ghost">{selected.estimatedMinutes} {tx("分鐘", "min")}</span><button type="button" className="s-btn" onClick={() => setSelectedSkill(null)}>{tx("一般討論", "General chat")}</button></div></div>}
     <div className="s-between">
       <div>
-        <span className="s-eyebrow">MORE WAYS TO BEGIN</span>
+        <span className="s-eyebrow">{tx("提問靈感", "Prompt ideas")}</span>
         <h2>{tx("更多提問靈感", "More ways to begin")}</h2>
       </div>
       {appliedTemplate ? <button type="button" className="s-btn" onClick={undoTemplate}>{tx("還原", "Undo")}</button> : null}
@@ -189,7 +191,7 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
           disabled={command.isPending}
           onClick={() => applyTemplate(card)}
         >
-          <div className="s-task-icon" aria-hidden>{card.icon}</div>
+          <div className="s-task-icon" aria-hidden><card.icon size={20}/></div>
           <h3>{tx(...card.title)}</h3>
           <p>{tx(...card.prompt)}</p>
           <div className="s-row">

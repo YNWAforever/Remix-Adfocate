@@ -2,64 +2,64 @@
 @import "tw-animate-css";
 
 @theme {
-  /* Typography — Acid Y2K: Space Grotesk display + DM Sans body + JetBrains Mono kicker */
-  --font-display: "Space Grotesk", "Noto Sans TC", system-ui, sans-serif;
-  --font-heading: "Space Grotesk", "Noto Sans TC", system-ui, sans-serif;
-  --font-body: "DM Sans", "Noto Sans TC", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Typography — Adfocate Brand Guideline v1.5: Roboto (EN/numerals) + Noto Sans TC (繁中) */
+  --font-display: Roboto, "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-heading: Roboto, "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-body: Roboto, "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, monospace;
 
   /* Surfaces — paper / ink */
-  --color-cream: #EFEFEF;          /* "paper" — kept under cream name for cascade */
-  --color-paper: #EFEFEF;
-  --color-charcoal: #0A0A0A;
-  --color-ink: #0A0A0A;
-  --color-soft-ink: #4A4A4A;
+  --color-cream: #F5F5F3;          /* "paper" — kept under cream name for cascade */
+  --color-paper: #F5F5F3;
+  --color-charcoal: #141414;
+  --color-ink: #141414;
+  --color-soft-ink: #343434;
 
-  /* Brand accents — Acid Y2K (a11y-tuned) */
-  --color-acid:    #D4FF00;
-  --color-magenta: #CE1A5C;   /* darkened to clear WCAG AA 4.5:1 on paper #EFEFEF (4.65:1) — was #D81B60 (4.30:1, failed) */
-  --color-magenta-pop: #FF3D7F; /* decorative-only, never as text on light */
-  --color-violet:  #7C5CFF;
-  --color-cyan:    #00E5FF;
-  --color-lemon:   #FAFFC2;   /* soft-acid wash for callout cards (onboarding primer) */
+  /* Brand accents — Adfocate v1.5 (UI Magenta #C4007A, Lime #8CC63F, Soft Green/Pink) */
+  --color-acid: #EAF5DC;
+  --color-magenta: #C4007A;   /* darkened to clear WCAG AA 4.5:1 on paper #EFEFEF (4.65:1) — was #D81B60 (4.30:1, failed) */
+  --color-magenta-pop: #EC008C; /* decorative-only, never as text on light */
+  --color-violet: #C4007A;
+  --color-cyan: #8CC63F;
+  --color-lemon: #EAF5DC;   /* soft-acid wash for callout cards (onboarding primer) */
 
   /* Legacy brand-* names remapped (so every existing className still themes) */
-  --color-rose: #D81B60;
-  --color-rose-hover: #B0144C;
-  --color-lavender: #7C5CFF;
-  --color-butter: #D4FF00;
-  --color-mint: #00E5FF;
-  --color-sky: #00E5FF;
-  --color-peach: #D81B60;
+  --color-rose: #C4007A;
+  --color-rose-hover: #A10065;
+  --color-lavender: #FDE6F3;
+  --color-butter: #EAF5DC;
+  --color-mint: #EAF5DC;
+  --color-sky: #F5F5F3;
+  --color-peach: #FDE6F3;
 
-  --color-brand-pink:   #D81B60;
-  --color-brand-yellow: #D4FF00;
-  --color-brand-mint:   #00E5FF;
-  --color-brand-blue:   #7C5CFF;
-  --color-brand-lilac:  #7C5CFF;
-  --color-brand-gold:   #D4FF00;
+  --color-brand-pink: #C4007A;
+  --color-brand-yellow: #EAF5DC;
+  --color-brand-mint: #EAF5DC;
+  --color-brand-blue: #FDE6F3;
+  --color-brand-lilac: #FDE6F3;
+  --color-brand-gold: #8CC63F;
 
   /* Semantic */
-  --color-background: #EFEFEF;
-  --color-foreground: #0A0A0A;
+  --color-background: #F5F5F3;
+  --color-foreground: #141414;
   --color-card: #FFFFFF;
-  --color-card-foreground: #0A0A0A;
+  --color-card-foreground: #141414;
   --color-popover: #FFFFFF;
-  --color-popover-foreground: #0A0A0A;
-  --color-primary: #D4FF00;
-  --color-primary-foreground: #0A0A0A;
-  --color-secondary: #D81B60;
-  --color-secondary-foreground: #FFFFFF;
-  --color-muted: #E4E4E4;
-  --color-muted-foreground: #4A4A4A;
-  --color-accent: #7C5CFF;
-  --color-accent-foreground: #0A0A0A;   /* was #FFFFFF — only 4.35 ratio; ink = 4.56 AA */
-  --color-destructive: #D81B60;
+  --color-popover-foreground: #141414;
+  --color-primary: #C4007A;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #FDE6F3;
+  --color-secondary-foreground: #C4007A;
+  --color-muted: #F5F5F3;
+  --color-muted-foreground: #6B6B6A;
+  --color-accent: #EAF5DC;
+  --color-accent-foreground: #141414;   /* was #FFFFFF — only 4.35 ratio; ink = 4.56 AA */
+  --color-destructive: #B3261E;
   --color-destructive-foreground: #FFFFFF;
-  --color-border: #0A0A0A;
-  --color-input: #D4D4D4;
-  --color-ring: #0A0A0A;
-  --radius: 1.25rem;
+  --color-border: #E6E6E4;
+  --color-input: #CFCFCD;
+  --color-ring: #C4007A;
+  --radius: 1rem;
 
   /* Keep core utility colors so text-white / text-black / text-gray-* still resolve under v4 @theme */
   --color-white: #FFFFFF;
@@ -130,8 +130,8 @@ body {
   font-family: var(--font-body);
   font-size: 16px;
   line-height: 1.55;
-  background: #EFEFEF;
-  color: #0A0A0A;
+  background: #F5F5F3;
+  color: #141414;
   min-height: 100vh;
   min-height: 100dvh;
   overflow-x: hidden;
@@ -160,7 +160,7 @@ body::before {
     font-family: var(--font-heading);
     font-weight: 700;
     line-height: 1.05;
-    color: #0A0A0A;
+    color: #141414;
     letter-spacing: -0.03em;
   }
 
@@ -191,7 +191,7 @@ a {
 /* Global keyboard focus ring — applies to native interactive elements
    that don't define their own focus-visible style above. */
 :where(button, a, [role="button"], summary):focus-visible {
-  outline: 2px solid #0A0A0A;
+  outline: 2px solid #141414;
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -213,9 +213,9 @@ a {
   [role="option"]
 )[data-highlighted] {
   outline: none;
-  background: #D4FF00 !important;
-  color: #0A0A0A !important;
-  box-shadow: inset 2px 0 0 0 #0A0A0A;
+  background: #EAF5DC !important;
+  color: #141414 !important;
+  box-shadow: inset 2px 0 0 0 #141414;
   border-radius: 6px;
 }
 
@@ -224,7 +224,7 @@ a {
   [data-state][aria-haspopup],
   [role="combobox"]
 ):focus-visible {
-  outline: 2px solid #0A0A0A;
+  outline: 2px solid #141414;
   outline-offset: 2px;
   border-radius: 8px;
 }
@@ -234,7 +234,7 @@ a {
   [role="dialog"],
   [role="alertdialog"]
 ):focus-visible {
-  outline: 3px solid #0A0A0A;
+  outline: 3px solid #141414;
   outline-offset: -3px;
   border-radius: 12px;
 }
@@ -242,9 +242,9 @@ a {
 /* Close buttons inside overlays — make the ring obvious on any bg */
 :where([role="dialog"], [role="alertdialog"]) [aria-label*="lose" i]:focus-visible,
 :where([role="dialog"], [role="alertdialog"]) [data-radix-dialog-close]:focus-visible {
-  outline: 2px solid #0A0A0A;
+  outline: 2px solid #141414;
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px #0A0A0A;
+  box-shadow: 0 0 0 4px #141414;
   border-radius: 9999px;
 }
 
@@ -283,51 +283,51 @@ a {
 .pastel-card,
 .game-card {
   background: #FFFFFF;
-  border: 2px solid #0A0A0A;
+  border: 2px solid #141414;
   border-radius: 1.25rem;
   padding: 1.25rem;
   transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
               box-shadow 200ms ease;
-  box-shadow: 4px 4px 0 0 #0A0A0A;
+  box-shadow: 4px 4px 0 0 #141414;
 }
 .pastel-card:hover,
 .game-card:hover {
   transform: translate(-2px, -2px);
-  box-shadow: 6px 6px 0 0 #0A0A0A;
+  box-shadow: 6px 6px 0 0 #141414;
 }
 .pastel-card:active,
 .game-card:active {
   transform: translate(1px, 1px);
-  box-shadow: 2px 2px 0 0 #0A0A0A;
+  box-shadow: 2px 2px 0 0 #141414;
   transition-duration: 80ms;
 }
 .pastel-card:focus-visible,
 .game-card:focus-visible {
   outline: none;
-  box-shadow: 6px 6px 0 0 #0A0A0A, 0 0 0 3px #0A0A0A;
+  box-shadow: 6px 6px 0 0 #141414, 0 0 0 3px #141414;
 }
-.game-card-mint:hover   { box-shadow: 6px 6px 0 0 #00E5FF; }
-.game-card-yellow:hover { box-shadow: 6px 6px 0 0 #D4FF00; }
-.game-card-blue:hover   { box-shadow: 6px 6px 0 0 #7C5CFF; }
+.game-card-mint:hover   { box-shadow: 6px 6px 0 0 #8CC63F; }
+.game-card-yellow:hover { box-shadow: 6px 6px 0 0 #EAF5DC; }
+.game-card-blue:hover   { box-shadow: 6px 6px 0 0 #C4007A; }
 
 /* ─── PILL BUTTON ─── */
 .pill-btn {
-  border: 2px solid #0A0A0A;
-  box-shadow: 3px 3px 0 0 #0A0A0A;
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 0 #141414;
   transition: transform 150ms ease, box-shadow 150ms ease;
 }
 .pill-btn:hover {
   transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 0 #0A0A0A;
+  box-shadow: 4px 4px 0 0 #141414;
 }
 .pill-btn:active {
   transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0 0 #0A0A0A;
+  box-shadow: 1px 1px 0 0 #141414;
   transition-duration: 70ms;
 }
 .pill-btn:focus-visible {
   outline: none;
-  box-shadow: 4px 4px 0 0 #0A0A0A, 0 0 0 3px #0A0A0A;
+  box-shadow: 4px 4px 0 0 #141414, 0 0 0 3px #141414;
 }
 
 /* ─── BUTTONS — Acid + Ink ─── */
@@ -335,48 +335,48 @@ a {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 12px 22px;
   border-radius: 9999px;
-  background: #D4FF00;
-  color: #0A0A0A;
+  background: #EAF5DC;
+  color: #141414;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 14px;
-  border: 2px solid #0A0A0A;
-  box-shadow: 3px 3px 0 0 #0A0A0A;
+  border: 2px solid #141414;
+  box-shadow: 3px 3px 0 0 #141414;
   transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
               box-shadow 160ms ease,
               background 160ms ease;
 }
 .btn-primary:hover {
   transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 0 #0A0A0A;
-  background: #E0FF4D;
+  box-shadow: 5px 5px 0 0 #141414;
+  background: #DCEFC4;
 }
 .btn-primary:active {
   transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 0 #0A0A0A;
+  box-shadow: 1px 1px 0 0 #141414;
   transition-duration: 70ms;
 }
 .btn-primary:focus-visible {
   outline: none;
-  box-shadow: 5px 5px 0 0 #0A0A0A, 0 0 0 3px #D81B60;
+  box-shadow: 5px 5px 0 0 #141414, 0 0 0 3px #C4007A;
 }
 
 .btn-ink {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 12px 22px;
   border-radius: 9999px;
-  background: #0A0A0A;
-  color: #EFEFEF;
+  background: #141414;
+  color: #F5F5F3;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 14px;
-  border: 2px solid #0A0A0A;
+  border: 2px solid #141414;
   transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 .btn-ink:hover {
-  background: #D81B60;
+  background: #C4007A;
   transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 0 #0A0A0A;
+  box-shadow: 3px 3px 0 0 #141414;
 }
 .btn-ink:active {
   transform: translate(1px, 1px);
@@ -385,7 +385,7 @@ a {
 }
 .btn-ink:focus-visible {
   outline: none;
-  box-shadow: 3px 3px 0 0 #0A0A0A, 0 0 0 3px #D4FF00;
+  box-shadow: 3px 3px 0 0 #141414, 0 0 0 3px #EAF5DC;
 }
 
 /* ─── LEVEL PILLS — mono on ink border ─── */
@@ -398,23 +398,23 @@ a {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  border: 1.5px solid #0A0A0A;
+  border: 1.5px solid #141414;
   background: #FFFFFF;
-  color: #0A0A0A;
+  color: #141414;
 }
 .level-pill-l0 { background: #FFFFFF; }
 .level-pill-l1 { background: #FFE5EE; }
 .level-pill-l2 { background: #F4FFB3; }
 .level-pill-l3 { background: #C7FFEC; }
 .level-pill-l4 { background: #DCD3FF; }
-.level-pill-l5 { background: #FFD9EA; color: #0A0A0A; }
-.level-pill-l6 { background: #0A0A0A; color: #D4FF00; }
+.level-pill-l5 { background: #FFD9EA; color: #141414; }
+.level-pill-l6 { background: #141414; color: #EAF5DC; }
 
 /* ─── STATUS BADGES ─── */
-.status-live    { background: #C7FFEC; color: #0A0A0A; border: 1.5px solid #0A0A0A; }
-.status-closing { background: #FFD9EA; color: #0A0A0A; border: 1.5px solid #0A0A0A; }
-.status-open    { background: #F4FFB3; color: #0A0A0A; border: 1.5px solid #0A0A0A; }
-.status-end     { background: #E4E4E4; color: #4A4A4A; border: 1.5px solid #0A0A0A; }
+.status-live    { background: #C7FFEC; color: #141414; border: 1.5px solid #141414; }
+.status-closing { background: #FFD9EA; color: #141414; border: 1.5px solid #141414; }
+.status-open    { background: #F4FFB3; color: #141414; border: 1.5px solid #141414; }
+.status-end     { background: #E4E4E4; color: #4A4A4A; border: 1.5px solid #141414; }
 
 /* ─── PLATFORM TAGS ─── */
 .platform-tag {
@@ -426,19 +426,19 @@ a {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   background: #FFFFFF;
-  border: 1.5px solid #0A0A0A;
-  color: #0A0A0A;
+  border: 1.5px solid #141414;
+  color: #141414;
   transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 .platform-tag:hover {
   transform: translateY(-1px);
-  background: #D4FF00;
-  box-shadow: 0 2px 0 0 #0A0A0A;
+  background: #EAF5DC;
+  box-shadow: 0 2px 0 0 #141414;
 }
 .platform-tag:active { transform: translateY(0); box-shadow: none; }
 .platform-tag:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px #0A0A0A;
+  box-shadow: 0 0 0 3px #141414;
 }
 
 /* ─── FILTER PILLS ─── */
@@ -449,8 +449,8 @@ a {
   font-size: 13px; font-weight: 600;
   font-family: var(--font-heading);
   background: #FFFFFF;
-  border: 2px solid #0A0A0A;
-  color: #0A0A0A;
+  border: 2px solid #141414;
+  color: #141414;
   cursor: pointer;
   transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1),
               background 160ms ease,
@@ -461,7 +461,7 @@ a {
 .filter-pill:hover {
   background: #F4FFB3;
   transform: translateY(-1px);
-  box-shadow: 2px 2px 0 0 #0A0A0A;
+  box-shadow: 2px 2px 0 0 #141414;
 }
 .filter-pill:active {
   transform: translateY(1px);
@@ -470,16 +470,16 @@ a {
 }
 .filter-pill:focus-visible {
   outline: none;
-  box-shadow: 2px 2px 0 0 #0A0A0A, 0 0 0 3px #D81B60;
+  box-shadow: 2px 2px 0 0 #141414, 0 0 0 3px #C4007A;
 }
 .filter-pill-active {
-  background: #D4FF00;
-  color: #0A0A0A;
-  box-shadow: 3px 3px 0 0 #0A0A0A;
+  background: #EAF5DC;
+  color: #141414;
+  box-shadow: 3px 3px 0 0 #141414;
 }
 .filter-pill-active:hover {
-  background: #D4FF00;
-  box-shadow: 4px 4px 0 0 #0A0A0A;
+  background: #EAF5DC;
+  box-shadow: 4px 4px 0 0 #141414;
 }
 
 /* ─── XP / PROGRESS BAR ─── */
@@ -487,13 +487,13 @@ a {
   height: 10px;
   border-radius: 9999px;
   background: #FFFFFF;
-  border: 1.5px solid #0A0A0A;
+  border: 1.5px solid #141414;
   overflow: hidden;
   position: relative;
 }
 .xp-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #D4FF00, #FF3D7F);
+  background: linear-gradient(90deg, #EAF5DC, #EC008C);
   transition: width 1s cubic-bezier(0.34, 1.56, 0.64, 1);
   position: relative;
 }
@@ -511,18 +511,18 @@ a {
 .score-ring circle { transition: stroke-dashoffset 1.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
 
 /* ─── OUTLINED TEXT ─── */
-.text-outline-pink   { -webkit-text-stroke: 2px #FF3D7F; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
-.text-outline-mint   { -webkit-text-stroke: 2px #00E5FF; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
-.text-outline-yellow { -webkit-text-stroke: 2px #D4FF00; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
-.text-outline-ink    { -webkit-text-stroke: 2px #0A0A0A; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
+.text-outline-pink   { -webkit-text-stroke: 2px #EC008C; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
+.text-outline-mint   { -webkit-text-stroke: 2px #8CC63F; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
+.text-outline-yellow { -webkit-text-stroke: 2px #EAF5DC; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
+.text-outline-ink    { -webkit-text-stroke: 2px #141414; -webkit-text-fill-color: transparent; paint-order: stroke fill; }
 
 /* ─── WALLET CARDS — ink with acid edge ─── */
 .wallet-card {
-  background: #0A0A0A;
-  color: #EFEFEF;
+  background: #141414;
+  color: #F5F5F3;
   border-radius: 1.5rem;
-  border: 2px solid #0A0A0A;
-  box-shadow: 6px 6px 0 0 #D4FF00;
+  border: 2px solid #141414;
+  box-shadow: 6px 6px 0 0 #EAF5DC;
   overflow: hidden;
   position: relative;
 }
@@ -536,9 +536,9 @@ a {
 }
 .wallet-card-cream {
   background: #FFFFFF;
-  color: #0A0A0A;
-  border: 2px solid #0A0A0A;
-  box-shadow: 6px 6px 0 0 #FF3D7F;
+  color: #141414;
+  border: 2px solid #141414;
+  box-shadow: 6px 6px 0 0 #EC008C;
 }
 
 /* ─── METRIC BADGE ─── */
@@ -549,41 +549,41 @@ a {
   font-family: var(--font-mono);
   font-size: 11px; font-weight: 700;
   letter-spacing: -0.02em;
-  border: 1.5px solid #0A0A0A;
+  border: 1.5px solid #141414;
 }
-.metric-up   { background: #C7FFEC; color: #0A0A0A; }
-.metric-down { background: #FFD9EA; color: #0A0A0A; }
+.metric-up   { background: #C7FFEC; color: #141414; }
+.metric-down { background: #FFD9EA; color: #141414; }
 
 /* ─── SEGMENTED PROGRESS ─── */
 .segmented-bar { display: flex; gap: 3px; height: 8px; border-radius: 9999px; overflow: hidden; }
-.segmented-bar span { flex: 1; border-radius: 9999px; transition: opacity 300ms ease; background: #D4FF00; }
+.segmented-bar span { flex: 1; border-radius: 9999px; transition: opacity 300ms ease; background: #EAF5DC; }
 .segmented-bar span.active { opacity: 1; }
-.segmented-bar span.inactive { opacity: 0.18; background: #0A0A0A; }
+.segmented-bar span.inactive { opacity: 0.18; background: #141414; }
 
 /* ─── GLASS PANEL — flat paper ─── */
 .glass-panel {
   background: rgba(239, 239, 239, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border-top: 2px solid #0A0A0A;
+  border-top: 2px solid #141414;
 }
 
 /* ─── DOT PATTERN ─── */
-.dot-pattern { background-image: radial-gradient(circle, #0A0A0A 1px, transparent 1px); background-size: 20px 20px; }
+.dot-pattern { background-image: radial-gradient(circle, #141414 1px, transparent 1px); background-size: 20px 20px; }
 
 /* ─── STICKER (rotated mono kicker) ─── */
 .sticker {
   display: inline-block;
   padding: 4px 12px;
-  background: #D4FF00;
-  border: 2px solid #0A0A0A;
+  background: #EAF5DC;
+  border: 2px solid #141414;
   border-radius: 9999px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #0A0A0A;
+  color: #141414;
   transform: rotate(-2deg);
 }
 .tag-mono {
@@ -593,13 +593,13 @@ a {
   padding: 5px 12px;
   border-radius: 9999px;
   background: #FFFFFF;
-  border: 1.5px solid #0A0A0A;
+  border: 1.5px solid #141414;
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #0A0A0A;
+  color: #141414;
 }
 
 /* ─── ANIMATIONS ─── */
@@ -655,7 +655,7 @@ a {
   position: relative;
   overflow: hidden;
   background: #FFFFFF;
-  border: 1.5px solid #0A0A0A;
+  border: 1.5px solid #141414;
   border-radius: 0.75rem;
   min-height: 1rem;
 }
@@ -678,7 +678,7 @@ a {
 .skeleton-acid.skeleton-card {
   border-width: 2px;
   border-radius: 1.25rem;
-  box-shadow: 4px 4px 0 0 #0A0A0A;
+  box-shadow: 4px 4px 0 0 #141414;
   min-height: 8rem;
 }
 .skeleton-acid.skeleton-pill {
@@ -729,12 +729,12 @@ button[data-loading="true"] .btn-spinner svg { color: currentColor; }
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2.5px solid #0A0A0A;
+  border: 2.5px solid #141414;
   border-top-color: transparent;
   animation: btn-spin 0.7s linear infinite;
 }
 .btn-ink.is-loading::after {
-  border-color: #D4FF00;
+  border-color: #EAF5DC;
   border-top-color: transparent;
 }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
@@ -747,15 +747,15 @@ button[data-loading="true"] .btn-spinner svg { color: currentColor; }
 /* ─── SCROLLBAR ─── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #0A0A0A; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #FF3D7F; }
+::-webkit-scrollbar-thumb { background: #141414; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #EC008C; }
 
 .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
 
 /* ─── FOCUS VISIBLE ─── */
 *:focus-visible {
-  outline: 3px solid #0A0A0A;
+  outline: 3px solid #141414;
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -772,3 +772,18 @@ button[data-loading="true"] .btn-spinner svg { color: currentColor; }
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ─── Adfocate Brand Guideline v1.5 overrides ───
+   Mode A: soft cards, 1 px hairlines, no hard shadows. UI Magenta #C4007A for
+   buttons/links (white text 5.79:1, WCAG AA). Lime/Soft Green never carry white text. */
+.btn-primary {
+  background: #C4007A; color: #FFFFFF; border: 1px solid #C4007A; box-shadow: none;
+}
+.btn-primary:hover { background: #A10065; border-color: #A10065; box-shadow: none; transform: translateY(-1px); }
+.btn-primary:active { box-shadow: none; transform: none; }
+.btn-primary:focus-visible { box-shadow: 0 0 0 3px #FDE6F3, 0 0 0 5px #C4007A; }
+.btn-ink { background: #141414; color: #FFFFFF; border: 1px solid #141414; box-shadow: none; }
+.btn-ink:hover { background: #343434; box-shadow: none; }
+body { color: #343434; background: #F5F5F3; }
+body::before { display: none; } /* guideline: no textures */

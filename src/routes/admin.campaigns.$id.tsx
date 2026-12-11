@@ -215,8 +215,8 @@ function EditCampaign() {
           </div>
           <div className="space-y-1">
             <label className="block space-y-1">
-              <span className={labelCls}>完成獎勵 XP</span>
-              <input aria-label="完成獎勵 XP" type="number" min={0} value={bonusXp} disabled={locked} onChange={(e) => setBonusXp(Number(e.target.value))} className={field} />
+              <span className={labelCls}>完成獎勵經驗值</span>
+              <input aria-label="完成獎勵經驗值" type="number" min={0} value={bonusXp} disabled={locked} onChange={(e) => setBonusXp(Number(e.target.value))} className={field} />
             </label>
             {fieldErrors.completion_bonus_xp ? <p className={errCls}>{fieldErrors.completion_bonus_xp}</p> : null}
           </div>

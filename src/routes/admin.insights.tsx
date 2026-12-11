@@ -7,6 +7,7 @@ import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
 import { TrendChart } from "@/components/admin/TrendChart";
 import { useI18n } from "@/lib/i18n";
+import { useAdminText } from "@/lib/adminLabels";
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
 
 export const Route = createFileRoute("/admin/insights")({ component: InsightsPage });
@@ -153,6 +154,7 @@ function InsightsSkeleton() {
 
 function InsightsPage() {
   const { t, lang } = useI18n();
+  const { tx } = useAdminText();
   const { authed, reportAuthError } = useAdminAuth();
   const { workspace } = useAdminWorkspace();
   const [win, setWin] = useState<Win>(30);
@@ -186,8 +188,8 @@ function InsightsPage() {
         )
       ) : (
         <>
-          {data.window.timezone && <p className="text-sm [overflow-wrap:anywhere]">Asia/Hong_Kong · {new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {timeZone:"Asia/Hong_Kong",dateStyle:"medium"}).format(new Date(data.window.from))} ≤ day &lt; {new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {timeZone:"Asia/Hong_Kong",dateStyle:"medium"}).format(new Date(data.window.to))} · Complete calendar days / 完整香港曆日</p>}
-          <p className="text-sm">Net posted ledger credits, including corrections. Pending reward is not credited cash or a payout. / 淨入帳含沖銷；待發獎勵不等於現金入帳或付款。</p>
+          {data.window.timezone && <p className="text-sm [overflow-wrap:anywhere]">{tx("香港時間", "Hong Kong time")} · {new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {timeZone:"Asia/Hong_Kong",dateStyle:"medium"}).format(new Date(data.window.from))} ≤ {tx("日期", "day")} &lt; {new Intl.DateTimeFormat(lang === "en" ? "en-HK" : "zh-HK", {timeZone:"Asia/Hong_Kong",dateStyle:"medium"}).format(new Date(data.window.to))} · {tx("以完整香港曆日計算", "Complete calendar days")}</p>}
+          <p className="text-sm">{tx("入帳為淨額，已計入沖銷；待發獎勵不等於現金入帳或付款。", "Net posted ledger credits, including corrections. Pending reward is not credited cash or a payout.")}</p>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
             <KpiCard label={t("app.insights.kpiActiveCreators")} metric={data.kpis.activeCreators} format={fmtNumber} primary />
             <KpiCard label={t("app.insights.kpiCompletions")} metric={data.kpis.completions} format={fmtNumber} />
@@ -211,16 +213,16 @@ function InsightsPage() {
             <FunnelView funnel={data.funnel} />
             <LevelBars levels={data.levels} />
           </div>
-          {data.denominators && <p className="text-sm">Submitted-cohort approvals: {data.denominators.submitToApprove.numerator} / {data.denominators.submitToApprove.denominator}; joined-cohort submissions: {data.denominators.joinToSubmit.numerator} / {data.denominators.joinToSubmit.denominator}. Cancelled work is excluded. / 分母按同一批次，排除取消記錄。</p>}
-          {data.outcomes && <section aria-label="Pilot outcomes" className="pastel-card space-y-3 p-5">
-            <h2 className="font-heading text-lg font-bold">Pilot outcomes / 試行結果</h2>
+          {data.denominators && <p className="text-sm">{tx("已交稿批次中獲批准", "Submitted-cohort approvals")}: {data.denominators.submitToApprove.numerator} / {data.denominators.submitToApprove.denominator}; {tx("已加入批次中有交稿", "joined-cohort submissions")}: {data.denominators.joinToSubmit.numerator} / {data.denominators.joinToSubmit.denominator}. {tx("分母按同一批次計算，並排除已取消的記錄。", "Cancelled work is excluded.")}</p>}
+          {data.outcomes && <section aria-label={tx("試行結果", "Pilot outcomes")} className="pastel-card space-y-3 p-5">
+            <h2 className="font-heading text-lg font-bold">{tx("試行結果", "Pilot outcomes")}</h2>
             <dl className="grid gap-3 sm:grid-cols-2">
-              <div><dt>Join → first valid submission / 首次有效交稿</dt><dd>{data.outcomes.timeToFirstSubmissionMs.median === null ? "Not measured" : `${data.outcomes.timeToFirstSubmissionMs.median / 60000} min`} · n={data.outcomes.timeToFirstSubmissionMs.samples}</dd></div>
-              <div><dt>First review accepted / 首次審稿接受</dt><dd>{data.outcomes.firstReviewAcceptance.numerator} / {data.outcomes.firstReviewAcceptance.denominator}</dd></div>
-              <div><dt>Revision rounds / 修稿輪數</dt><dd>{data.outcomes.revisionRounds.mean ?? "Not measured"} · n={data.outcomes.revisionRounds.samples}</dd></div>
-              <div><dt>Overdue required work / 必要交付逾期</dt><dd>{data.outcomes.overdue.numerator} / {data.outcomes.overdue.denominator}</dd></div>
-              <div><dt>Operator handling / 營運處理時間</dt><dd>{data.outcomes.operatorHandlingMs === null ? "Not measured" : `${data.outcomes.operatorHandlingMs.median! / 60000} min · n=${data.outcomes.operatorHandlingMs.samples}`}</dd></div>
-              <div><dt>Help due to unclear state / 狀態不明求助</dt><dd>Not measured: no saved support-request source / 尚無已保存的求助來源</dd></div>
+              <div><dt>{tx("加入 → 首次有效交稿", "Join → first valid submission")}</dt><dd>{data.outcomes.timeToFirstSubmissionMs.median === null ? tx("未量度", "Not measured") : `${data.outcomes.timeToFirstSubmissionMs.median / 60000} ${tx("分鐘", "min")}`} · n={data.outcomes.timeToFirstSubmissionMs.samples}</dd></div>
+              <div><dt>{tx("首次審稿即接受", "First review accepted")}</dt><dd>{data.outcomes.firstReviewAcceptance.numerator} / {data.outcomes.firstReviewAcceptance.denominator}</dd></div>
+              <div><dt>{tx("修稿輪數", "Revision rounds")}</dt><dd>{data.outcomes.revisionRounds.mean ?? tx("未量度", "Not measured")} · n={data.outcomes.revisionRounds.samples}</dd></div>
+              <div><dt>{tx("必要交付逾期", "Overdue required work")}</dt><dd>{data.outcomes.overdue.numerator} / {data.outcomes.overdue.denominator}</dd></div>
+              <div><dt>{tx("營運處理時間", "Operator handling")}</dt><dd>{data.outcomes.operatorHandlingMs === null ? tx("未量度", "Not measured") : `${data.outcomes.operatorHandlingMs.median! / 60000} ${tx("分鐘", "min")} · n=${data.outcomes.operatorHandlingMs.samples}`}</dd></div>
+              <div><dt>{tx("因狀態不明而求助", "Help due to unclear state")}</dt><dd>{tx("未量度：尚無已保存的求助來源", "Not measured: no saved support-request source")}</dd></div>
             </dl>
           </section>}
         </>

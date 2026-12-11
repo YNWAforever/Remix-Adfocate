@@ -31,6 +31,12 @@ vi.mock("@/lib/content", () => ({
 }));
 
 import { ContentEditor } from "./ContentEditor";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 
 function r(id: string, qc = new QueryClient()) {
   const utils = render(
@@ -143,7 +149,7 @@ describe("ContentEditor — form seeding", () => {
     await waitFor(() => expect(title().value).toBe("指南"));
     fireEvent.change(title(), { target: { value: "我的未儲存文章" } });
     fireEvent.click(screen.getByText("Save"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("資料已更新");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/資料已更新|This record changed/);
     expect(title().value).toBe("我的未儲存文章");
   });
   it("hides cached private content after access is revoked, including during a later outage", async () => {
@@ -164,10 +170,10 @@ describe("ContentEditor — form seeding", () => {
     const { qc } = r("c1", new QueryClient({ defaultOptions: { queries: { retry: false } } }));
     await waitFor(() => expect(title().value).toBe("私人文章"));
     fireEvent.click(screen.getByText("Save"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("資料已更新");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/資料已更新|This record changed/);
     fireEvent.click(screen.getByText("Publish"));
     await waitFor(() => expect(screen.queryByPlaceholderText("Title")).not.toBeInTheDocument());
-    expect(screen.getByRole("alert")).toHaveTextContent("權限不足");
+    expect(screen.getByRole("alert")).toHaveTextContent(/權限不足|Workspace access is required/);
     h.getAdminContent.mockRejectedValue(Object.assign(new Error("unavailable"), { status: 503 }));
     await act(async () => { await qc.refetchQueries({ queryKey: ["admin", "content", "c1"] }); });
     expect(screen.queryByPlaceholderText("Title")).not.toBeInTheDocument();

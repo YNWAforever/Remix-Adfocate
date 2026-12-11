@@ -8,6 +8,7 @@ import { MissionBrief } from "@/components/MissionBrief";
 import { MissionFacts } from "@/components/MissionFacts";
 import type { Mission } from "@/lib/queries/kocmax";
 import { useI18n } from "@/lib/i18n";
+import { missionTypeLabelKey } from "@/lib/missionMeta";
 import { validateMissionWorkflowAuthoring } from "@/lib/missionWorkflowAuthoring";
 import { ProofPolicyFields, parseProofPolicy as parsedEvidencePolicy } from "./ProofPolicyFields";
 import { PublicationInstructions } from "@/components/active-mission/PublicationInstructions";
@@ -268,7 +269,7 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
         </label>
         <label className="block text-sm">任務類型{published ? lockNote("已發佈：不可更改") : null}
           <select aria-label="任務類型" className={input} value={f.mission_type} disabled={published} onChange={set("mission_type")}>
-            {MISSION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+            {MISSION_TYPES.map((type) => <option key={type} value={type}>{t(missionTypeLabelKey(type))}</option>)}
           </select><Err k="mission_type" />
         </label>
         <label className="block text-sm">參與方式{engaged ? lockNote("已鎖定") : null}
@@ -635,10 +636,10 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
           onChange={(e) => setF({ ...f, target_audience: e.target.value })}
         />
 
-        <p className="block text-sm font-bold">建議做法（Do's）</p>
+        <p className="block text-sm font-bold">建議做法</p>
         <ArrayInput value={f.dos} onChange={(v) => setF({ ...f, dos: v })} placeholder="新增建議做法…" />
 
-        <p className="block text-sm font-bold">避免事項（Don'ts）</p>
+        <p className="block text-sm font-bold">避免事項</p>
         <ArrayInput value={f.donts} onChange={(v) => setF({ ...f, donts: v })} placeholder="新增避免事項…" />
 
         <p className="block text-sm font-bold">重點訊息</p>
@@ -649,7 +650,7 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
 
         <label className="block text-sm">投入程度
           <select aria-label="投入程度" className={input} value={f.effort} onChange={set("effort")}>
-            {EFFORTS.map((e) => <option key={e} value={e}>{e === "" ? "— 不指定 —" : e}</option>)}
+            {EFFORTS.map((e) => <option key={e} value={e}>{e === "" ? "— 不指定 —" : t(`app.effort.${e}`)}</option>)}
           </select><Err k="effort" />
         </label>
       </section>

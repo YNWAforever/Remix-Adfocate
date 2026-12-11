@@ -349,6 +349,23 @@ describe("Login (email + password primary)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("keeps the new account and retries setup in place when post-sign-up setup fails", async () => {
+    mockFinishAuth.mockRejectedValueOnce(new Error("bootstrap 500")).mockResolvedValueOnce(undefined);
+    renderLogin();
+    fireEvent.click(screen.getByRole("button", { name: "初次使用 Adfocate？建立帳戶" }));
+    fillCredentials(SIGN_UP_SECTION, "new@example.com", "hunter2hunter2");
+    submitSection(SIGN_UP_SECTION);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("已登入，但未完成帳戶設定");
+    expect(screen.queryByRole("link", { name: "返回登入" })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole("button", { name: "重試" }));
+
+    await waitFor(() => expect(mockFinishAuth).toHaveBeenCalledTimes(2));
+    expect(supabase.auth.signUp).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
   it("tells the creator to check their inbox if sign-up returns no session", async () => {
     vi.mocked(supabase.auth.signUp).mockResolvedValue({
       data: { user: { id: "u1" }, session: null },

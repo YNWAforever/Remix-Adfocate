@@ -7,6 +7,12 @@ vi.mock("@tanstack/react-router", async original => ({ ...(await original<object
 vi.mock("@/lib/academy", async original => ({ ...(await original<object>()), getAdminAcademy: h.get, updateAcademy: h.update }));
 vi.mock("./AcademyLessonsEditor", () => ({ AcademyLessonsEditor: () => null }));
 import { AcademyEditor } from "./AcademyEditor";
+// These tests assert the English admin labels; pin admin text to English.
+vi.mock("@/lib/adminLabels", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/adminLabels")>();
+  return { ...actual, useAdminText: () => ({ tx: (_zh: string, en: string) => en, label: (map: Record<string, readonly [string, string]>, value: string) => map[value]?.[1] ?? value, lang: "en" }) };
+});
+
 const metadata = { duration: { zh: "10 分鐘", en: "10 minutes" }, levelLabel: { zh: "新手", en: "Starter" }, future: { retain: [1,2] }, learningEnabled: false };
 const initial = { id: "owned-track", kind: "track", slug: "owned-track", status: "draft", title_zh: "合成 parent", body_zh: "", metadata, required_level: "L0", updated_at: "2026-10-23T00:00:00Z" };
 function show() { const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); render(<QueryClientProvider client={client}><AcademyEditor id="owned-track" /></QueryClientProvider>); return client; }
@@ -62,7 +68,7 @@ describe("F27 parent metadata business form", () => {
   it("resource format edits preserve its download link and unknown fields without JSON", async () => {
     const row = { ...initial, kind: "resource", metadata: { type: "PDF", fileUrl: "https://example.invalid/owned.pdf", future: { retain: true } } };
     h.get.mockResolvedValue({ item: row }); h.update.mockImplementation(async (_id, patch) => ({ item: { ...row, ...patch } })); show();
-    fireEvent.change(await screen.findByRole("textbox", { name: "Resource format / 資源格式" }), { target: { value: "Guide" } });
+    fireEvent.change(await screen.findByRole("textbox", { name: "Resource format" }), { target: { value: "Guide" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(h.update).toHaveBeenCalledWith("owned-track", { metadata: { ...row.metadata, type: "Guide" }, updated_at: initial.updated_at }));
     expect(screen.queryByRole("textbox", { name: /Metadata/ })).not.toBeInTheDocument();

@@ -57,10 +57,10 @@ it("can correct a refreshed evidence revision after a stale command without losi
   fireEvent.change(note, { target: { value: "Replace the invalid URL" } });
   const button = screen.getByRole("button", { name: /correction|修正/i });
   fireEvent.click(button);
-  await screen.findByText(/This record changed/);
+  await screen.findByText(/資料已更新|This record changed/);
   await waitFor(() => expect(h.correct).toHaveBeenCalledTimes(1));
   h.revision = 1;
-  fireEvent.click(screen.getByRole("button", { name: "重試 / Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: /^(重試|Retry)$/ }));
   await screen.findByText("Synthetic Mission 1");
   fireEvent.click(button);
   await waitFor(() => expect(h.correct).toHaveBeenLastCalledWith("submission", {
@@ -78,7 +78,7 @@ it("retains the correction receipt key and revision when the first outcome is un
   fireEvent.change(screen.getByLabelText("app.admin.submissionsNotesLabel"), { target: { value: "Replace the invalid URL" } });
   const button = screen.getByRole("button", { name: /correction|修正/i });
   fireEvent.click(button);
-  await screen.findByText(/The request could not be completed/);
+  await screen.findByText(/暫時未能完成要求|The request could not be completed/);
   h.revision = 1;
   await act(async () => { await client.invalidateQueries({ queryKey: ["synthetic-submissions"] }); });
   await screen.findByText("Synthetic Mission 1");
@@ -95,7 +95,7 @@ it.each(["An edited reason", ""])("replays the original correction reason after 
   fireEvent.change(note, { target: { value: "Replace the invalid URL" } });
   const button = screen.getByRole("button", { name: /correction|修正/i });
   fireEvent.click(button);
-  await screen.findByText(/The request could not be completed/);
+  await screen.findByText(/暫時未能完成要求|The request could not be completed/);
   fireEvent.change(note, { target: { value: editedNote } });
   expect(button).toBeEnabled();
   fireEvent.click(button);

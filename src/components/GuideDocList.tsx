@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useI18n } from "@/lib/i18n";
 import type { AcademyDoc, GuideCategory } from "@/lib/academy";
+import { AcademyIcon } from "@/components/AcademyIcon";
 
 type Props = {
   docs: AcademyDoc[];
@@ -37,7 +38,7 @@ export function GuideDocList({ docs, readIds }: Props) {
                   params={{ slug: doc.slug }}
                   className="flex items-center gap-2 rounded-lg border border-[var(--color-ink)] bg-white px-3 py-2 no-underline hover:opacity-90 transition-opacity"
                 >
-                  <span aria-hidden>{doc.emoji}</span>
+                  <AcademyIcon emoji={doc.emoji} size={18} />
                   <span className="flex-1 font-heading text-sm">{doc.title}</span>
                   {readIds.has(doc.slug) && (
                     <span className="text-xs text-[var(--color-soft-ink)]" aria-label={t("app.guide.read")}>✓</span>
