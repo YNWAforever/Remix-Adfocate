@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 vi.mock("@tanstack/react-router", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Link: ({ to, children, ...p }: any) => <a href={to} {...p}>{children}</a>,
-  createFileRoute: () => (opts: unknown) => opts,
+  createFileRoute: () => (opts: object) => ({ ...opts, useSearch: () => ({ ref: "ABC" }) }),
   redirect: (o: unknown) => o,
 }));
 
@@ -16,9 +16,10 @@ import { Route } from "./_site.login";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const options = Route as any;
 
-function before(next?: string) {
+function before(input?: string | Record<string, string>) {
+  const search = input === undefined ? {} : typeof input === "string" ? { next: input } : options.validateSearch(input);
   try {
-    options.beforeLoad({ search: next === undefined ? {} : { next } });
+    options.beforeLoad({ search });
     return null;
   } catch (thrown) {
     return thrown;
@@ -37,6 +38,13 @@ describe("/login studio chooser", () => {
   it("sends a creator return link straight to the creator sign-in, upgrading old paths", () => {
     expect(before("/creator/wallet")).toEqual({ to: "/creator/login", search: { next: "/creator/wallet" } });
     expect(before("/mission/x")).toEqual({ to: "/creator/login", search: { next: "/creator/missions/x" } });
+  });
+
+  it("keeps referral and sign-up parameters on the way to the creator sign-in", () => {
+    expect(before({ ref: "ABC", next: "/home" })).toEqual({ to: "/creator/login", search: { next: "/creator", ref: "ABC" } });
+    expect(before({ ref: "ABC" })).toEqual({ to: "/creator/login", search: { ref: "ABC" } });
+    expect(before({ mode: "signup" })).toEqual({ to: "/creator/login", search: { mode: "signup" } });
+    expect(before({ ref: "ABC", next: "/brand/missions" })).toEqual({ to: "/creator/login", search: { ref: "ABC" } });
   });
 
   it("sends a brand return link to the brand sign-in", () => {
