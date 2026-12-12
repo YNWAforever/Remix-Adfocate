@@ -1,12 +1,63 @@
-/** Minimal Vercel AI Gateway client for best-effort rationale polishing. Returns null on ANY
- *  problem (no key, empty input, non-2xx, timeout/abort, parse error) so callers keep their
- *  templated rationale. Never throws into the request path. OpenAI-compatible endpoint, plain
- *  fetch — no SDK dependency. */
+/** Minimal OpenAI-compatible AI client, plain fetch with no SDK dependency. Defaults to the
+ *  Vercel AI Gateway; any OpenAI-compatible provider works via the settings below. The
+ *  rationale and hook helpers return null on ANY problem (no key, empty input, non-2xx,
+ *  timeout/abort, parse error) so callers keep their templated text; they never throw into
+ *  the request path. */
 
 import type { Hook } from "./hookGen.js";
 
-const ENDPOINT = "https://ai-gateway.vercel.sh/v1/chat/completions";
+const VERCEL_AI_GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
+const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
+
+export type AiEndpoint = { baseUrl: string; key: string | undefined; model: string };
+
+const setting = (name: string) => process.env[name]?.trim() || undefined;
+
+/** An https base URL (http only for localhost), without a trailing slash; undefined if invalid. */
+function baseUrl(value: string | undefined): string | undefined {
+  if (!value) return VERCEL_AI_GATEWAY;
+  try {
+    const url = new URL(value);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return undefined;
+    if (url.username || url.password || url.search || url.hash) return undefined;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Chat settings. AI_BASE_URL, AI_API_KEY and AI_MODEL pick any OpenAI-compatible provider;
+ * the older AI_GATEWAY_API_KEY and AI_GATEWAY_MODEL still apply. An invalid base URL leaves
+ * no key, so nothing is sent.
+ */
+export function chatEndpoint(): AiEndpoint {
+  const url = baseUrl(setting("AI_BASE_URL"));
+  return {
+    baseUrl: url ?? "",
+    key: url ? setting("AI_API_KEY") ?? setting("AI_GATEWAY_API_KEY") : undefined,
+    model: setting("AI_MODEL") ?? setting("AI_GATEWAY_MODEL") ?? DEFAULT_MODEL,
+  };
+}
+
+/**
+ * Embedding settings for the assistant's knowledge search. They follow the chat settings
+ * unless AI_EMBED_BASE_URL points elsewhere; then AI_EMBED_API_KEY is required, so the chat
+ * key is never sent to a different host.
+ */
+export function embedEndpoint(): AiEndpoint {
+  const chat = chatEndpoint();
+  const own = setting("AI_EMBED_BASE_URL");
+  const url = own ? baseUrl(own) : chat.baseUrl || undefined;
+  const ownKey = setting("AI_EMBED_API_KEY");
+  return {
+    baseUrl: url ?? "",
+    key: !url ? undefined : ownKey ?? (url === chat.baseUrl ? chat.key : undefined),
+    model: setting("AI_EMBED_MODEL") ?? setting("AI_GATEWAY_EMBED_MODEL") ?? DEFAULT_EMBED_MODEL,
+  };
+}
 const TIMEOUT_MS = 6000;
 
 export type RationaleItem = {
@@ -20,10 +71,9 @@ function stripFences(s: string): string {
 }
 
 export async function enhanceRationales(items: RationaleItem[]): Promise<Record<string, string> | null> {
-  const key = process.env.AI_GATEWAY_API_KEY;
+  const { baseUrl: base, key, model } = chatEndpoint();
   if (!key || items.length === 0) return null;
 
-  const model = process.env.AI_GATEWAY_MODEL ?? DEFAULT_MODEL;
   const sys =
     "你是香港 KOC 平台的文案助手。每個任務有一句『建議理由』草稿，請改寫成更自然、簡潔的繁體中文書面語短句" +
     "（每句 20 字以內，不要使用廣東話口語），保留原意（包括 🔒 升級提示）。只回覆一個 JSON 物件：key 是任務 id，" +
@@ -35,7 +85,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -83,10 +133,9 @@ export async function enhanceHooks(input: {
   category: string | null;
   description: string | null;
 }): Promise<Hook[] | null> {
-  const key = process.env.AI_GATEWAY_API_KEY;
+  const { baseUrl: base, key, model } = chatEndpoint();
   if (!key || input.hooks.length === 0) return null;
 
-  const model = process.env.AI_GATEWAY_MODEL ?? DEFAULT_MODEL;
   const sys =
     "你是香港 KOC 平台的內容文案助手。下面有 5 句『內容鈎子』草稿，每句有一個 angle。" +
     `請按目標平台語氣改寫得更吸引，使用自然、簡潔的繁體中文書面語，不要使用廣東話口語（每句 30 字以內），平台語氣：${PLATFORM_TONE[input.platform]}。` +
@@ -96,7 +145,7 @@ export async function enhanceHooks(input: {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -129,7 +178,6 @@ export async function enhanceHooks(input: {
 }
 
 // --- assistant additions -------------------------------------------------
-const GATEWAY = "https://ai-gateway.vercel.sh/v1";
 
 export interface ChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -143,19 +191,18 @@ export interface ToolDef {
 }
 export interface ToolCall { id: string; name: string; arguments: string; }
 
-function gatewayKey(): string {
-  const key = process.env.AI_GATEWAY_API_KEY;
-  if (!key) throw new Error("AI_GATEWAY_API_KEY is not set");
-  return key;
+function required(endpoint: AiEndpoint, what: string): AiEndpoint & { key: string } {
+  if (!endpoint.key) throw new Error(`${what} is not configured: set AI_API_KEY (or AI_GATEWAY_API_KEY) and a valid AI_BASE_URL`);
+  return endpoint as AiEndpoint & { key: string };
 }
 
-/** Embed texts via the gateway. Throws on failure (callers decide how to degrade). */
+/** Embed texts via the configured provider. Throws on failure (callers decide how to degrade). */
 export async function embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {
-  const model = process.env.AI_GATEWAY_EMBED_MODEL ?? "openai/text-embedding-3-small";
-  const res = await fetch(`${GATEWAY}/embeddings`, {
+  const { baseUrl: base, key, model } = required(embedEndpoint(), "AI embeddings");
+  const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${gatewayKey()}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: texts }),
   });
   if (!res.ok) throw new Error(`embeddings failed: ${res.status}`);
@@ -171,11 +218,11 @@ export async function chatComplete(opts: {
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
 }): Promise<{ content: string | null; toolCalls: ToolCall[] }> {
-  const model = process.env.AI_GATEWAY_MODEL ?? "deepseek/deepseek-v4-flash";
-  const res = await fetch(`${GATEWAY}/chat/completions`, {
+  const { baseUrl: base, key, model } = required(chatEndpoint(), "AI chat");
+  const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal: opts.signal,
-    headers: { Authorization: `Bearer ${gatewayKey()}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       model,
       messages: opts.messages,
