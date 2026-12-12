@@ -430,7 +430,7 @@ adminRoutes.post("/gifts/:id/codes", async (c) => {
 
   const { data: g, error: gErr } = await svc
     .from("redemption_gifts")
-    .select("id, workspace_id, stock_remaining")
+    .select("id, workspace_id")
     .eq("id", giftId)
     .maybeSingle();
   if (gErr) return dbError(c, gErr, "db_error", 500);
@@ -444,10 +444,17 @@ adminRoutes.post("/gifts/:id/codes", async (c) => {
     return dbError(c, insErr, "db_error", 500);
   }
 
-  // Bump stock by the batch size (single operator → no contention on this read-modify-write).
+  // Set stock to the codes left to give out, counted after the insert, rather than adding to a
+  // value read earlier: a concurrent add or redemption would otherwise be overwritten.
+  const { count, error: countErr } = await svc
+    .from("redemption_codes")
+    .select("id", { count: "exact", head: true })
+    .eq("gift_id", giftId)
+    .eq("status", "available");
+  if (countErr) return dbError(c, countErr, "db_error", 500);
   const { error: updErr } = await svc
     .from("redemption_gifts")
-    .update({ stock_remaining: (g.stock_remaining ?? 0) + codes.length })
+    .update({ stock_remaining: count ?? 0 })
     .eq("id", giftId);
   if (updErr) return dbError(c, updErr, "db_error", 500);
   return c.json({ added: codes.length });
