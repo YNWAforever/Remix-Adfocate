@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n";
+import { getDeviceCategory, trackActivationEvent } from "@/lib/activationAnalytics";
 import { LEVELS } from "@/lib/levels";
 import { legacyActivationServices, localized } from "@/data/legacyAdfocateContent";
 import { useStudioText } from "./StudioPrimitives";
@@ -43,8 +45,18 @@ function Faq({ id, tx, items }: { id: string; tx: Tx; items: readonly (readonly 
 
 export function AdfocateCreatorsPage() {
   const tx = useStudioText();
-  const { t } = useI18n();
+  const { t, lang, localeReady } = useI18n();
   const signup = { mode: "signup", next: "/creator" } as const;
+
+  // One page view per visit, once the stored language is known; each Join button reports where it was.
+  const trackedPageView = useRef(false);
+  useEffect(() => {
+    if (!localeReady || trackedPageView.current) return;
+    trackedPageView.current = true;
+    trackActivationEvent("landing_page_viewed", { locale: lang, deviceCategory: getDeviceCategory() });
+  }, [lang, localeReady]);
+  const trackSignup = (source: "creators_hero" | "creators_footer") => () =>
+    trackActivationEvent("signup_started", { locale: lang, deviceCategory: getDeviceCategory(), source });
 
   const steps = [
     [tx("免費加入", "Join for free"), tx("建立帳戶並選擇內容類別。開始時不用連接社交帳號。", "Create an account and pick your content categories. No social account connection needed to start.")],
@@ -75,7 +87,7 @@ export function AdfocateCreatorsPage() {
   return <div className="a-home">
     <Hero kicker={tx("創作者", "For creators")} title={tx("把真實體驗，", "Turn real experiences")} accent={tx("變成有紀錄的創作成果。", "into a verified creator record.")}
       body={tx("在 KOCmax 工作室接品牌任務、按簡報創作、由香港團隊審核。每份通過核實的作品，都會累積成你的等級及合作紀錄。", "Take on brand missions in the KOCmax studio, create to a clear brief and get reviewed by our Hong Kong team. Every verified piece of work builds your level and your collaboration record.")}>
-      <Link className="s-btn s-primary" to="/creator/login" search={signup}>{tx("免費加入", "Join for free")}<ArrowRight size={17} aria-hidden/></Link>
+      <Link className="s-btn s-primary" to="/creator/login" search={signup} onClick={trackSignup("creators_hero")}>{tx("免費加入", "Join for free")}<ArrowRight size={17} aria-hidden/></Link>
       <Link className="s-btn" to="/login">{tx("登入", "Sign in")}</Link>
     </Hero>
 
@@ -135,7 +147,7 @@ export function AdfocateCreatorsPage() {
       <div className="a-wrap a-cta">
         <h2 id="a-c-join" className="a-title">{tx("由第一個任務開始", "Start with your first mission")}</h2>
         <div className="s-row">
-          <Link className="s-btn s-primary" to="/creator/login" search={signup}>{tx("免費加入", "Join for free")}<ArrowRight size={17} aria-hidden/></Link>
+          <Link className="s-btn s-primary" to="/creator/login" search={signup} onClick={trackSignup("creators_footer")}>{tx("免費加入", "Join for free")}<ArrowRight size={17} aria-hidden/></Link>
           <Link className="s-btn" to="/contact">{tx("聯絡我們", "Contact us")}</Link>
         </div>
       </div>

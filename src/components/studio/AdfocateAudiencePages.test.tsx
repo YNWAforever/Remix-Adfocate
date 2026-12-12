@@ -1,13 +1,18 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { AdfocateBrandsPage, AdfocateCreatorsPage } from "./AdfocateAudiencePages";
 import { AdfocateHome } from "./AdfocateHome";
 
-vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", setLang: vi.fn(), t: (key: string) => key }) }));
+const h = vi.hoisted(() => ({ track: vi.fn(), localeReady: true }));
+vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", localeReady: h.localeReady, setLang: vi.fn(), t: (key: string) => key }) }));
+vi.mock("@/lib/activationAnalytics", () => ({ getDeviceCategory: () => "desktop", trackActivationEvent: h.track }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => <a href={to} className={className}>{children}</a>,
+  Link: ({ to, children, className, onClick }: { to: string; children: ReactNode; className?: string; onClick?: () => void }) =>
+    <a href={to} className={className} onClick={(e) => { e.preventDefault(); onClick?.(); }}>{children}</a>,
 }));
+
+beforeEach(() => { h.track.mockClear(); h.localeReady = true; });
 
 /** Claims the public pages must not make: invented earnings, guarantees, or features that have not launched. */
 const UNSUPPORTED = /HK\$|guarantee(d|s)? (reach|sales|results|ROI)|Adfoplace|Copilot|capital|financ|commission|live shopping/i;
@@ -25,6 +30,27 @@ describe("For creators page", () => {
     const { container } = render(<AdfocateCreatorsPage />);
     expect(screen.getAllByRole("link", { name: /join for free/i })[0]).toHaveAttribute("href", "/creator/login");
     expect(container.textContent).not.toMatch(UNSUPPORTED);
+  });
+});
+
+describe("For creators page analytics", () => {
+  it("records one page view once the language is known, even across re-renders", () => {
+    h.localeReady = false;
+    const view = render(<AdfocateCreatorsPage />);
+    expect(h.track).not.toHaveBeenCalled();
+    h.localeReady = true;
+    view.rerender(<AdfocateCreatorsPage />);
+    view.rerender(<AdfocateCreatorsPage />);
+    expect(h.track.mock.calls).toEqual([["landing_page_viewed", { locale: "en", deviceCategory: "desktop" }]]);
+  });
+
+  it("records which Join button started a sign-up", () => {
+    render(<AdfocateCreatorsPage />);
+    const [hero, footer] = screen.getAllByRole("link", { name: /join for free/i });
+    fireEvent.click(hero);
+    fireEvent.click(footer);
+    expect(h.track).toHaveBeenCalledWith("signup_started", { locale: "en", deviceCategory: "desktop", source: "creators_hero" });
+    expect(h.track).toHaveBeenCalledWith("signup_started", { locale: "en", deviceCategory: "desktop", source: "creators_footer" });
   });
 });
 
