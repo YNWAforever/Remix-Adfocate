@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../app";
+import { defaultBrand } from "../../src/lib/studio/brand";
 const mock=vi.hoisted(()=>({rpc:vi.fn(),reads:[] as Array<{table:string;filters:Array<[string,unknown]>;selection:string}>,rows:{} as Record<string,unknown>}));
 vi.mock("../lib/supabase",()=>({serviceClient:()=>({rpc:mock.rpc,from:(table:string)=>{
   const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
@@ -15,6 +16,37 @@ beforeEach(()=>{vi.stubEnv("STUDIO_THREADS","true");vi.stubEnv("PUBLIC_MISSION_P
 afterEach(()=>vi.unstubAllEnvs());
 it("disabled rollout never reads private studio storage",async()=>{
   vi.stubEnv("STUDIO_THREADS","false");expect((await app.request("/studio/threads")).status).toBe(404);expect(mock.reads).toEqual([]);
+});
+it("keeps brand reads, writes and named chat creation scoped to the signed-in owner", async () => {
+  const brand = { ...defaultBrand, id: crypto.randomUUID(), profile: { ...defaultBrand.profile, name: "Tea" } };
+  mock.rows.studio_brand_profiles = [{ ...defaultBrand, id: actor }, brand];
+  const response = await app.request("/studio/brands");
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({ brands: [defaultBrand, brand] });
+  expect(mock.reads[0].filters).toEqual([["creator_id",actor],["workspace_id",workspace]]);
+  mock.rpc.mockResolvedValue({ data: brand, error: null });
+  const write = await app.request("/studio/brands", { method: "PUT", body: JSON.stringify({ ...brand, creatorId: "forged", workspaceId: "forged" }) });
+  expect(write.status).toBe(200);
+  expect(mock.rpc).toHaveBeenCalledWith("save_studio_brand", {
+    p_workspace: workspace, p_creator: actor, p_brand: brand.id, p_revision: 0, p_profile: brand.profile,
+  });
+  const payload = { brandId: brand.id, title: "Tea launch", topic: "creation" };
+  const requestId = crypto.randomUUID();
+  await app.request("/studio/commands", { method: "POST", body: JSON.stringify({ requestId, action: "create_thread", payload }) });
+  expect(mock.rpc).toHaveBeenCalledWith("create_studio_brand_thread", {
+    p_workspace: workspace, p_creator: actor, p_request: requestId, p_payload: payload,
+  });
+  mock.rows.studio_threads = [];
+  await app.request("/studio/threads?brand=" + brand.id);
+  expect(mock.reads.at(-1)?.filters).toEqual([["creator_id",actor],["workspace_id",workspace],["brand_id",brand.id]]);
+});
+it("refuses malformed preferences before invoking storage and surfaces a conflicting save", async () => {
+  for (const body of ["{}", "null", "bad json", JSON.stringify({ ...defaultBrand, profile: { ...defaultBrand.profile, memories: [null] } })]) {
+    expect((await app.request("/studio/brands", { method:"PUT", body })).status).toBe(400);
+  }
+  expect(mock.rpc).not.toHaveBeenCalled();
+  mock.rpc.mockResolvedValue({ error: { message: "STALE_BRAND" } });
+  expect((await app.request("/studio/brands", { method:"PUT", body:JSON.stringify(defaultBrand) })).status).toBe(409);
 });
 it("binds commands to authenticated middleware identity, not payload claims",async()=>{
   mock.rpc.mockResolvedValue({data:{id:"thread"},error:null});const requestId=crypto.randomUUID();

@@ -1,0 +1,52 @@
+# Creator Studio conversation audit
+
+13 December 2026 · Adfocate · Traditional Chinese and English
+
+## What I saw
+
+I reviewed [the public site](https://adfocate-2.vercel.app/), the signed-in [Creator Studio](https://adfocate-2.vercel.app/creator), an existing Adfocate conversation, and a [reference chat](https://aigc-chat.vercel.app/). The code review covered the [Creator Studio implementation on main](https://github.com/YNWAforever/Remix-Adfocate/tree/0713a4eee4787eb7e30c369200f8f49979064a83/src/components/studio).
+
+The public site gives creators a clear way into the studio. Once inside, I counted 14 sidebar destinations. Before typing a word I could select a mission, choose a topic, pick from four growth skills, or browse ten prompt templates. Sending opened a second page with another composer. A previous request showed an unresolved reply and the text still in the composer. I could see the failure state but could not determine the provider failure from the screen.
+
+In the reference, choosing a starter populated a draft. The example conversation collected missing details, presented a proposal, and let the user revise or confirm it in place. Brand settings opened over the same chat. These are the interactions worth bringing across. Adfocate has its own authorization rules, mission reviews, source permissions and rewards.
+
+## Continuity and control
+
+| Severity | Location | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| High | `src/routes/_app.creator.index.tsx:25`, `src/routes/_app.creator.chats.tsx:33` | A second page and a send flag in the URL | One conversation at `/creator?c=<id>`. Old bookmarks open safely. | Opening a link should never send a prompt. |
+| High | `src/components/studio/StudioWorkspace.tsx:254` | A failed streamed request could lead to an invalid result check. | Distinct handling for requests that never started, unresolved results and explicit retries | Preserve the draft and avoid duplicate work. |
+| Medium | `src/components/studio/StudioWorkspace.tsx:400`, `src/lib/studio/conversation.ts:13` | The creator had to type a choice or move to a separate editor. | Select an option and edit the draft. Review and save the brief below the transcript. | Picking an option makes no external change. |
+
+## Discoverability and privacy
+
+| Severity | Location | Before | After | Why |
+| --- | --- | --- | --- | --- |
+| High | `src/components/studio/StudioHome.tsx:67`, `server/lib/assistant/chat.ts:70` | Topics and skills competed with the first question. | A single composer accepts a mixed goal. The assistant can combine available read-only tools. | Creators can describe an outcome in their own words. |
+| Medium | `src/components/studio/StudioFrame.tsx:21` | All destinations competed with chat history. | Recent chats lead. Progress, rewards and all other destinations are available from the menu. | Keep the current conversation easy to find. |
+| Medium | `src/components/studio/StudioBrandSettings.tsx:27`, `server/lib/studio/assistantContext.ts:17` | No reusable brand context in chat | Each brand has its own history, voice, audience, visual style and approved preferences. | Reduce repeated briefing and keep clients separate. |
+| Medium | `src/components/studio/conversation.css:143` and `:155` | On the first mobile pass, the save bar overlapped a field and menu actions wrapped side by side. | Scrollable form body and separate menu rows | Keep actions reachable on a phone. |
+
+## Try a complete conversation
+
+1. Open **設定 · 我的品牌** and name a café. Add a tone of voice, then save.
+2. Send **幫我寫新店開張的 IG 貼文。記住：我喜歡用親切的廣東話。**
+3. Choose **記住這個偏好** to review, edit and approve the wording. The preference is optional.
+4. Choose a suggested direction, add **改成 30 秒短片** and send. The conversation URL stays the same.
+5. Select **編輯成簡報**, make a change and save privately. Transferring sections to a mission has a separate preview and confirmation. Final submission stays in the existing mission workflow.
+6. Change brands, then return to the original one. Reopen the chat and review **設定 → 記憶**. Memory can be paused, edited or removed. The original messages remain.
+
+## What Buyer OS can reuse
+
+Reuse the composer, option parsing, review interaction and brand profile shape. Map each buyer thread to the authorized workspace, project and brand on the server. A useful first scenario is “Find Hong Kong coffee creators, compare their audiences, and draft an invitation.” Return a shortlist in the thread, let the buyer change the selection and wording, and show the exact recipients before any invitation goes out. Buyer OS needs its own permission checks and data tools. No Buyer OS files were changed.
+
+## Release and evidence
+
+- Apply `supabase/migrations/20261213001000_studio_brand_profiles.sql` before releasing the updated API. It adds private profiles and an optional brand reference. Existing conversations stay under My Brand. The migration was exercised in an isolated PostgreSQL fixture.
+- The existing `VITE_STUDIO_SHELL`, `VITE_STUDIO_THREADS` and `STUDIO_THREADS` flags still control access. External providers and signed proposals retain their own configuration. The UI never enables them.
+- Cross-chat memory uses approved preferences only. Suggestions recognize common Cantonese, Chinese and English preference phrases in the creator’s own message. The assistant can offer two or three lettered options. Other answers have follow-up prompts. This approach depends on the response format. The ordinary text composer remains available.
+- Desktop and phone walkthroughs of the new UI used sample conversations and local replies. The local demo resets on refresh. I inspected the live sites without posting messages or changing account settings.
+- The production build and targeted lint passed. Across the Studio and assistant suites, 435 tests passed and three Supabase integration tests skipped because the test environment was unavailable. A check of the production JavaScript found no local preview controls or sample reply markers.
+- Not verified — paid or connected tools, live provider reliability, production migration, physical phone keyboards, animation playback at reduced speed or production deployment. Before rollout, verify a real provider turn in staging and reopen it after a reload.
+
+Approve for local review.

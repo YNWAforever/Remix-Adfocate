@@ -69,6 +69,8 @@ const unlockedMission: MissionMatch = {
 };
 const lockedMission = { ...unlockedMission, id: "mission-locked", slug: "locked", title: "未解鎖任務", locked: true };
 
+// This suite exercises the pre-Studio dashboard independently of .env.local.
+vi.mock("@/lib/features", () => ({ STUDIO_SHELL: false, STUDIO_THREADS: false }));
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {

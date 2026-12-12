@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, FileText, Leaf, LockKeyhole, MessageCircle, Paperclip, Send, Sparkles } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
+import { ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Sparkles, X } from "lucide-react";
+import { apiFetch, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
 import { assistantChatWithFallback } from "@/lib/assistantStream";
 import type { ActiveMissionWorkspace } from "@/lib/activeMission";
@@ -18,22 +18,90 @@ import { StudioSkillSummary } from "./StudioSkillSummary";
 import { StudioStarter } from "./StudioHome";
 import { Sprout, StudioError, StudioLoginRequired, StudioProgress, useStudioText } from "./StudioPrimitives";
 
-export function StudioWorkspace({ threadId, skill, autoSend }: { threadId?: string; skill?: GrowthSkillId; autoSend?: boolean }) {
-  const tx = useStudioText(), [page, setPage] = useState(0), history = useStudioThreads(page), detail = useStudioThread(threadId ?? ""), me = useMe();
+import { StudioTranscript, ToolSummary } from "./StudioTranscript";
+import { StudioFrame } from "./StudioFrame";
+import { StudioBrandSettings } from "./StudioBrandSettings";
+import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
+import { useI18n } from "@/lib/i18n";
+import { inferTopic, memoryCandidate, nextSteps, splitChoices } from "@/lib/studio/conversation";
+
+export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
+  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
+}) {
+  const me = useMe();
+  return <OwnerStudio key={`${getWorkspaceSlug()}:${me.data?.id}`} me={me} threadId={threadId}
+    newBrandId={newBrandId} skill={skill} autoSend={autoSend}/>;
+}
+
+function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
+  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; me: ReturnType<typeof useMe>;
+}) {
+  const tx = useStudioText(), client = useQueryClient(), navigate = useNavigate();
+  const owner = me.data?.id;
+  const detail = useStudioThread(threadId ?? "", owner);
+  const brandId = (threadId ? detail.data?.thread.brand_id : newBrandId) ?? null;
+  const [cursor, setCursor] = useState({ brandId, page: 0 });
+  const page = cursor.brandId === brandId ? cursor.page : 0;
+  const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner);
+  const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
+  const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
+    queryFn: () => apiFetch<{ brands: StudioBrand[] }>("/studio/brands") });
+  const saved = profiles.data?.brands ?? [];
+  const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
+  const brand = !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
+  const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
   const [commandLoginRequired, setCommandLoginRequired] = useState(false);
-  const loginRequired = (history.isError && history.error instanceof ApiError && history.error.status === 401)
-    || (threadId && detail.isError && detail.error instanceof ApiError && detail.error.status === 401);
+  const loginRequired = [me, history, profiles, ...(threadId ? [detail] : [])].some(query =>
+    query.isError && query.error instanceof ApiError && query.error.status === 401);
   useEffect(() => { if (loginRequired) setCommandLoginRequired(true); }, [loginRequired]);
   if (loginRequired || commandLoginRequired) return <StudioLoginRequired/>;
+  const onLoginRequired = () => setCommandLoginRequired(true);
   const unavailable = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
   const readError = unavailable ? <StudioError>
     <p>{tx("目前無法開啟這段討論。你可以返回工作室，繼續自己的創作。", "This chat is unavailable. Return to your studio to continue creating.")}</p>
     <Link to="/creator" className="s-btn">{tx("返回我的工作室", "Return to my studio")}</Link>
   </StudioError> : <StudioError onRetry={() => void detail.refetch()}/>;
-  return <div className="s-stack"><div className="s-between"><Link to="/creator" className="s-btn"><ArrowLeft size={17}/>{tx("工作室", "Studio")}</Link><Link to="/creator/chats" className="s-btn">＋ {tx("新討論", "New chat")}</Link></div>
-    <nav className="s-history" aria-label={tx("歷史討論串", "Chat history")}>{history.data?.threads.map(t => <Link key={t.id} to="/creator/chats" search={{ thread:t.id }} aria-current={t.id === threadId ? "page" : undefined}>{t.title}</Link>)}{page > 0 && <button className="s-btn" onClick={() => setPage(p => p - 1)}>{tx("上一頁", "Previous")}</button>}{history.data?.nextPage !== null && history.data?.nextPage !== undefined && <button className="s-btn" onClick={() => setPage(p => p + 1)}>{tx("更早的討論", "Older chats")}</button>}</nav>
-    {threadId ? detail.isPending ? <p role="status">{tx("正在打開你的靈感…", "Opening your ideas…")}</p> : detail.isError ? readError : detail.data && <ThreadContent key={`${threadId}:${me.data?.id ?? "pending"}`} detail={detail.data} skill={skill} autoSend={autoSend} identityKey={me.data?.id ?? "pending"} onLoginRequired={() => setCommandLoginRequired(true)}/> : <><div className="s-between"><div><span className="s-eyebrow">{tx("你的靈感都在這裡", "Your ideas live here")}</span><h1>{tx("每個主題，一段自己的討論", "A home for every idea")}</h1><p>{tx("證據、簡報和任務成果，都有自己的位置。", "Keep each chat, its evidence and its brief together.")}</p></div><Sprout/></div><StudioStarter onLoginRequired={() => setCommandLoginRequired(true)}/></>}
-  </div>;
+  function selectBrand(id: string | null) {
+    setCursor({ brandId: id, page: 0 });
+    void navigate({ to: "/creator", search: id ? { brand: id } : {} });
+  }
+  function openSettings(adding: boolean, memory?: string) {
+    if (!brand) { void profiles.refetch(); return; }
+    setSettings({ adding, memory, brand: adding ? { ...defaultBrand, id: crypto.randomUUID() } : brand });
+  }
+  const rawName = me.data?.display_name?.trim();
+  const name = rawName && !rawName.includes("@") ? rawName : null;
+  const current = threadId && !detail.isError && detail.data?.thread.id === threadId ? detail.data : undefined;
+  return <StudioFrame brands={brands} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
+      onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
+      page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
+      onRetry={history.isError ? () => void history.refetch() : undefined}>
+    {profiles.isError && <StudioError onRetry={() => void profiles.refetch()}>{tx("未能載入品牌設定。", "Could not load brand settings.")}</StudioError>}
+    {me.isError ? <StudioError onRetry={() => void me.refetch()}/> :
+      me.isPending || (threadId && detail.isPending) ? <p role="status">{tx("正在打開對話…", "Opening chat…")}</p> :
+      threadId && detail.isError ? readError :
+      current ? <ThreadContent key={`${threadId}:${owner}`} detail={current} skill={skill}
+        autoSend={autoSend || (created?.id === current.thread.id && created.owner === owner)}
+        onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
+        brand={brand} remember={value => openSettings(false, value)}/> :
+      brandId && !brand && !profiles.isPending ? <StudioError><Link to="/creator">{tx("返回我的工作室", "Return to my studio")}</Link></StudioError> :
+      <section className="cs-welcome">
+        <Sprout/>
+        <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
+        <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
+          onCreate={thread => {
+            setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });
+            void navigate({ to: "/creator", search: { c: thread.id } });
+          }}/>
+      </section>}
+    {settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
+      onSaved={result => {
+        client.setQueryData(brandKey, { brands: [...saved.filter(b => b.id !== result.id), result] });
+        setSettings(null);
+        if (settings.adding) selectBrand(result.id);
+      }}/>}
+  </StudioFrame>;
 }
 
 function progressLabel(step: string, tx: (zh: string, en: string) => string) {
@@ -51,7 +119,17 @@ function progressLabel(step: string, tx: (zh: string, en: string) => string) {
   return tx("正在處理…", "Working…");
 }
 
-function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }: { detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; identityKey: string; onLoginRequired: () => void }) {
+function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember }: {
+  detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
+  identityKey: string; onLoginRequired: () => void; brand?: StudioBrand; remember: (value: string) => void;
+}) {
+  const { lang } = useI18n();
+  const scrollArea = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const [dismissed, setDismissed] = useState("");
+  const [choice, setChoice] = useState("");
   const tx = useStudioText(), client = useQueryClient();
   const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat"), [input, setInput] = useState(detail.messages.length ? "" : detail.thread.initial_prompt ?? "");
   const [growthDirty, setGrowthDirty] = useState(false);
@@ -61,7 +139,7 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
   const [selected, setSelected] = useState<string[]>([]), [confirmed, setConfirmed] = useState(false), [feedback, setFeedback] = useState("");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
-  const [pendingChat, setPendingChat] = useState<{ id: string; message: string } | null>(null);
+  const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -78,7 +156,7 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
     if (!chat.isPending && !streaming) { setElapsed(0); return; }
     const timer = setInterval(() => setElapsed(value => value + 1), 1000);
     return () => clearInterval(timer);
-  }, [chat.isPending]);
+  }, [chat.isPending, streaming]);
   const progress = useQuery({
     queryKey: ["assistant", "progress", pendingChat?.id ?? "none"],
     queryFn: () => fetchAssistantProgress(pendingChat!.id),
@@ -104,7 +182,8 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
   const activeSources = detail.sources.filter(s => !s.revoked_at);
   const sectionFingerprint = JSON.stringify(sections);
   const dirty = sectionFingerprint !== (savedCopy && detail.thread.revision <= savedCopy.revision ? savedCopy.fingerprint : JSON.stringify(latest?.sections ?? []));
-  useBlocker({ enableBeforeUnload: Boolean(dirty || growthDirty || input || pendingChat), shouldBlockFn: () => (dirty || growthDirty) && !window.confirm(tx("還有未保存的修改。離開並放棄這些本機內容？", "You have unsaved changes. Leave and discard this local work?")) });
+  const leaveRisk = Boolean(dirty || growthDirty || input || pendingChat || commandOutstanding || proposalSaving !== null);
+  useBlocker({ enableBeforeUnload: leaveRisk, shouldBlockFn: () => leaveRisk && !window.confirm(tx("還有未保存的修改或進行中的要求。確定離開？", "Leave this conversation with unsaved changes or a pending request?")) });
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || growthDirty || input || pendingChat) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); }, [dirty,growthDirty,input,pendingChat]);
   const localRevision = useRef(detail.thread.revision);
   // A loaded confirmation stays bound to the version displayed when it was prepared.
@@ -161,35 +240,27 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
       setCommandOutstanding(pendingCommand.current !== null);
     }
   }
-  const toolLabels: Record<string, [string, string]> = {
-    get_my_points: ["積分", "Points"],
-    get_my_missions: ["我的任務", "My missions"],
-    get_my_mission_requirements: ["任務要求", "Mission requirements"],
-    get_my_earnings: ["收益", "Earnings"],
-    get_open_missions: ["公開任務", "Open missions"],
-    get_my_redemptions: ["兌換記錄", "Redemptions"],
-    get_my_notifications: ["通知", "Notifications"],
-    get_my_points_history: ["積分紀錄", "Point history"],
-    get_my_earnings_history: ["收益紀錄", "Earnings history"],
-    get_my_recent_threads: ["近期討論", "Recent discussions"],
-    get_my_saved_briefs: ["已存簡報", "Saved briefs"],
-    get_my_review_history: ["審核記錄", "Review history"],
-    get_my_wallet_ledger: ["積分與收益", "Points & earnings"],
-  };
-  function toolLabel(name: string): [string, string] {
-    if (name.startsWith("mcp__")) {
-      const parts = name.split("__");
-      const skill = parts[parts.length - 1];
-      return [`技能 · ${skill}`, `Skill · ${skill}`];
-    }
-    return toolLabels[name] ?? [name, name];
-  }
   async function receive(reply: AssistantReply, sentMessage?: string) {
     setPendingProposals(reply.proposals ?? []);
     setUsedTools(reply.tools_used ?? []);
     setUsedToolDetails(reply.tool_details ?? []);
     setPartialContinuation(reply.persistence === "saved" && reply.limitations?.includes("soft_deadline") ? sentMessage ?? null : null);
-    if (reply.persistence === "saved") { setInput(""); setPendingChat(null); setRequestCheck(null); setEphemeral([]); setFeedback(tx("已保存討論。回覆是建議，任務操作仍需你確認。", "Chat saved. Replies are proposals; you confirm every mission action.")); await client.invalidateQueries({ queryKey:studioKeys.detail(detail.thread.id) }); }
+    if (reply.persistence === "saved") {
+      setInput(""); setPendingChat(null); setRequestCheck(null); setFeedback("");
+      await client.invalidateQueries({ queryKey:studioKeys.detail(detail.thread.id) });
+      setEphemeral([]);
+    }
+    else if (reply.code === "provider_outcome_unknown" || reply.state === "unknown") {
+      setPendingChat(null); setRequestCheck(null); setRetryMessage(sentMessage ?? null);
+      setFeedback(tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Retry starts a new request."));
+    }
+    else if (!reply.request_id && !reply.persistence) {
+      // A pre-reservation error can arrive in the final SSE event with HTTP 200.
+      setPendingChat(null); setRequestCheck(null); setEphemeral([]);
+      setFeedback(["RATE_LIMITED", "REQUEST_INFLIGHT"].includes(reply.code ?? "")
+        ? tx("請稍候再送出。文字已保留。", "Wait a moment before sending again. Your draft is safe.")
+        : tx("未能開始回覆。文字已保留，請再試一次。", "Could not start a reply. Your draft is safe. Please try again."));
+    }
     else if(reply.persistence==="failed" && reply.code==="studio_context_changed") {setPendingChat(null);setFeedback(tx("來源或任務要求已更新，上次尚未開始的要求已取消。文字仍保留；核對後再按送出，會建立新的要求。", "Sources or mission rules changed. The unstarted request was cancelled. Your text is retained; review it and press Send to create a new request."));}
     else if(reply.answer) {
       setRequestCheck(sentMessage ? { id: reply.request_id, message: sentMessage } : null);
@@ -201,7 +272,7 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
     else {
       setRequestCheck(sentMessage ? { id: reply.request_id, message: sentMessage } : null);
       // Show what was sent so it does not look lost; the text stays in the composer but is never replayed silently.
-      if (sentMessage) setEphemeral(current => current.some(message => message.id === `user-${reply.request_id}`) ? current : [...current, { id:`user-${reply.request_id}`, role:"user" as const, content:sentMessage, pending:true }]);
+      if (sentMessage) setEphemeral([{ id:`user-${reply.request_id}`, role:"user", content:sentMessage, pending:true }]);
       setFeedback(tx("已送出，但暫時未收到回覆。按「查看結果」確認；我們不會自動重送。", "Sent, but no reply yet. Press “Check result” to confirm; we never resend automatically."));
     }
   }
@@ -211,7 +282,7 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
     try {
       const status = await apiFetch<AssistantReply>("/assistant/requests/" + requestCheck.id);
       if (status.persistence === "saved" && status.answer) {
-        setPendingChat(null); setRequestCheck(null); setEphemeral(current => current.filter(message => !message.pending));
+        setPendingChat(null); setRequestCheck(null); setInput(""); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
       } else if (status.state === "unknown" || status.persistence === "unknown") {
@@ -220,18 +291,20 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
       } else {
         setFeedback(tx("要求仍在處理，請稍後再查看。", "The request is still processing; check again shortly."));
       }
-    } catch { setFeedback(tx("暫時未能查看要求狀態。", "Request status is unavailable right now.")); }
+    } catch (error) { if (rejectUnauthorized(error)) return; setFeedback(tx("暫時未能查看要求狀態。", "Request status is unavailable right now.")); }
     finally { setCheckingRequest(false); }
   }
   async function send(text = input) {
     const message = text.trim();
-    if (!message || chat.isPending || streaming) return;
+    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
-    const request = pendingChat ?? { id:crypto.randomUUID(),message }; setPendingChat(request);
+    const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
+    follow.current = true;
+    setPendingChat(request); setChoice(""); setFeedback(""); setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
     setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
     try {
-      const reply = await assistantChatWithFallback({ message:request.message, conversation_id:detail.thread.conversation_id, client_request_id:request.id }, {
+      const reply = await assistantChatWithFallback({ message:request.message, conversation_id:detail.thread.conversation_id, client_request_id:request.id, locale:request.locale }, {
         onDelta: chunk => setStreamPreview(current => current + chunk),
         onProgress: step => { if (step.startsWith("tool:")) setStreamPreview(""); },
       });
@@ -242,7 +315,7 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
         // The server recorded a terminal unknown outcome; replaying the same request id can
         // never succeed, so a retry needs a fresh request.
         setPendingChat(null); setRetryMessage(message);
-        setFeedback(tx("今次未能完成（provider_outcome_unknown）。文字已保留；按「重試」會建立新要求。", "This turn could not finish (provider_outcome_unknown). Your text is kept; press Retry to create a new request."));
+        setFeedback(tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Retry starts a new request."));
         return;
       }
       const code = error instanceof ApiError && error.code ? error.code : "";
@@ -251,14 +324,18 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
         : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
     finally { setStreaming(false); setStreamPreview(""); }
   }
+  const sendCreatedPrompt = useEffectEvent((prompt: string) => {
+    onStart();
+    void send(prompt);
+  });
   useEffect(() => {
     if (!autoSend || sentInitial.current || chat.isPending || streaming) return;
     if (detail.messages.length > 0) return;
     const initial = detail.thread.initial_prompt?.trim();
     if (!initial) return;
     sentInitial.current = true;
-    void send(initial);
-  }, [autoSend, chat.isPending, streaming, detail.messages.length, detail.thread.initial_prompt, send]);
+    sendCreatedPrompt(initial);
+  }, [autoSend, chat.isPending, streaming, detail.messages.length, detail.thread.initial_prompt]);
 
   function generate() {
     setCopiedFromVersion(null);
@@ -275,8 +352,12 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
     setProposalError("");
     setFeedback("");
     try {
-      await apiFetch("/studio/proposals/execute", { method: "POST", body: JSON.stringify({ token: proposal.token, sections: proposal.sections }) });
+      const saved = await apiFetch<{result?: StudioBrief}>("/studio/proposals/execute", { method: "POST", body: JSON.stringify({ token: proposal.token, sections: proposal.sections }) });
       setPendingProposals([]);
+      if (saved.result?.sections && !dirty) {
+        setSections(saved.result.sections); setSelected([]); setConfirmed(false); setReceipt(null);
+        localRevision.current = detail.thread.revision + 1;
+      }
       setFeedback(tx("已保存私人簡報。", "Private brief saved."));
       await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
     } catch (error) {
@@ -289,11 +370,16 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
   }
 
   function applyProposal(proposal: { kind: "brief"; sections: string[] }) {
-    setSections(proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds: [] })));
+    if (dirty && !window.confirm(tx("用這個建議取代未保存的簡報？", "Replace the unsaved brief with this suggestion?"))) return;
+    if (pendingCommand.current) return;
+    const sourceIds = activeSources.slice(0, 12).map(source => source.id);
+    setSections(proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds })));
+    setCopiedFromVersion(null); setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
     setConfirmed(false);
     setPendingProposals([]);
     setTab("brief");
-    setFeedback(tx("已套用建議到簡報編輯器，請檢視後再保存。", "Proposal applied to the brief editor; review it before saving."));
+    focusCopied.current = true;
+    setFeedback("");
   }
   async function save() {
     if (command.isPending) return;
@@ -307,14 +393,72 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
-  return <><div className="s-thread-head"><div><h1>{detail.thread.title}</h1><div className="s-row" style={{marginTop:10}}><span className="s-tag"><LockKeyhole size={13}/>{tx("私人討論", "Private chat")}</span>{activeSources.some(source=>source.integration)&&<span className="s-tag ghost">{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</span>}</div></div><Sprout small/></div>
-    <div className="s-thread-layout"><div className="s-thread-main s-stack"><div className="s-tabs" role="tablist" aria-label={tx("創作步驟", "Creation steps")}>{([["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles]] as const).map(([id,zh,en,Icon]) => <button key={id} role="tab" tabIndex={tab===id?0:-1} onKeyDown={event=>{const ids=["chat","evidence","brief","skill"] as const;const index=ids.indexOf(id);const next=event.key==="ArrowRight"?ids[(index+1)%4]:event.key==="ArrowLeft"?ids[(index+3)%4]:event.key==="Home"?ids[0]:event.key==="End"?ids[3]:null;if(next){event.preventDefault();setTab(next);document.getElementById(`studio-tab-${next}`)?.focus();}}} aria-selected={tab===id} aria-controls={`studio-panel-${id}`} id={`studio-tab-${id}`} onClick={() => setTab(id)}><Icon size={14} style={{display:"inline",marginRight:5}}/>{tx(zh,en)}</button>)}</div>
+  const busy = chat.isPending || streaming;
+  const lastAnswer = detail.messages.at(-1);
+  const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
+  const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
+  const decision = ready && tab === "chat" ? splitChoices(lastAnswer.content) : null;
+  const choices = decision?.options ?? [];
+  const candidate = lastUser && memoryCandidate(lastUser.content);
+  const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES;
+  const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
+  function suggest(text: string) {
+    setChoice(text);
+    setInput(current => current && current !== choice ? [current, text].join("\n").slice(0,4000) : text);
+    composer.current?.focus();
+  }
+  useEffect(() => {
+    const el = scrollArea.current;
+    if (!el || !follow.current || tab !== "chat") return;
+    el.scrollTop = el.scrollHeight;
+  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral]);
+  useEffect(() => {
+    if (tab !== "chat") panel.current?.scrollIntoView?.({ block: "start" });
+    else follow.current = true;
+  }, [tab]);
+
+  return <div className="cs-thread">
+    <div className="cs-scroll" ref={scrollArea} onScroll={event => {
+      const el = event.currentTarget;
+      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+    }}>
+      <div className="cs-column">
+        <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
+          onDraft={ready && canDraft && !choices.length && tab === "chat" ? text => {
+            const parts = text.match(/[\s\S]{1,2800}/gu) ?? [];
+            applyProposal({ kind: "brief", sections: parts });
+          } : undefined}>
+          {busy && <div className="cs-pending" role="status" aria-live="polite">
+            <span className="s-typing" aria-hidden="true"><i/><i/><i/></span>
+            {streamPreview || (latestStep ? progressLabel(latestStep, tx) : tx("AI 正在查閱資料與技能…", "Working with your data and skills…"))}
+            {!streamPreview && elapsed > 0 && <small>{elapsed}s</small>}
+          </div>}
+          {usedTools.length > 0 && !lastAnswer?.tools?.length && <ToolSummary tools={usedTools} details={usedToolDetails}/>}
+          {pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("確認後才會保存，你也可以先修改。", "Review or edit before saving.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}
+          {ready && tab === "chat" && <div className="cs-guidance">
+            <div className="cs-ideas">
+              {(choices.length ? choices : nextSteps(inferTopic(lastUser?.content ?? detail.thread.title), tx)).map((text,i) =>
+                <button className="cs-chip" key={text} aria-pressed={choice === text} onClick={() => suggest(text)}>
+                  {choices.length > 0 && <b>{"ABC"[i]}</b>}{text}
+                </button>)}
+            </div>
+            {mayRemember && candidate && lastUser?.id !== dismissed && !brand.profile.memories.includes(candidate) &&
+              <div className="cs-suggestion"><Brain/><span>{candidate}</span>
+                <button className="cs-action" onClick={() => remember(candidate)}>{tx("記住這個偏好", "Remember this")}</button>
+                <button className="cs-icon" aria-label={tx("略過", "Skip")} onClick={() => setDismissed(lastUser?.id ?? "")}><X/></button>
+              </div>}
+          </div>}
+        </StudioTranscript>
+        <div ref={panel} className="cs-panel">
       {pendingCopyId && <div className="s-note s-stack" role="group" aria-label={tx("保留或替換草稿", "Keep or replace draft")}><p>{tx("還有未保存的修改，要保留嗎？", "You have unsaved changes. Keep them?")}</p><button className="s-btn" onClick={()=>{setPendingCopyId(null);copyTrigger.current?.focus();}}>{tx("保留目前草稿", "Keep current draft")}</button><button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>applyCopy(pendingCopyId)}>{tx("以此版本建立草稿", "Use this version as a draft")}</button></div>}
       {feedback && <div role="status" className="s-note">{feedback}</div>}
       {partialContinuation && <div className="s-note s-row" role="status"><span>{tx("已先整理到一部分；可以繼續查詢相同主題。", "Partial answer kept; continue the same topic.")}</span><button className="s-btn" onClick={() => void send(partialContinuation)}>{tx("繼續查詢", "Continue")}</button></div>}
       {retryMessage && <div className="s-row"><button className="s-btn" onClick={() => void send(retryMessage)}>{tx("重試", "Retry")}</button></div>}
       {requestCheck && <div className="s-row"><button className="s-btn s-primary" onClick={() => void checkRequest()} disabled={checkingRequest}>{checkingRequest ? tx("查看中…", "Checking…") : tx("查看結果", "Check result")}</button></div>}
-      {tab==="chat" && <section id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" className="s-stack"><div className="s-chat" aria-busy={chat.isPending || streaming}>{detail.messages.length===0 && ephemeral.length===0 && <div className="s-chat-empty"><strong><Leaf size={16} aria-hidden/> {tx("一起把想法變清楚", "Let's make your idea clear")}</strong><span>{tx("先選任務或補上來源；我來整理拍攝方向。", "Pick a mission or add sources; I'll shape the direction.")}</span></div>}{detail.messages.map(m => <div className={`s-bubble ${m.role==="user"?"user":""}`} key={m.id}>{m.content}{m.role==="assistant" && (m.tools?.length ?? 0) > 0 && <><div className="s-row" style={{marginTop:8}} aria-label={tx("已查閱的資料", "Data checked")}>{m.tools!.map(name => { const label = toolLabel(name); return <span className="s-tag ghost" key={name}>{tx(label[0], label[1])}</span>; })}</div><details className="s-why"><summary>{tx("為什麼這個答案？", "Why this answer?")}</summary>{m.tool_details?.length ? <ul className="s-muted" style={{ margin: 0, paddingLeft: 18 }}>{m.tool_details.map(detail => { const label = toolLabel(detail.tool); return <li key={detail.tool}>{detail.server ? `${detail.server} · ` : ""}{tx(label[0], label[1])} · {detail.outcome ?? tx("未記錄", "not recorded")}</li>; })}</ul> : <p className="s-muted">{tx("已查閱：", "Checked: ")}{m.tools!.map(name => { const label = toolLabel(name); return tx(label[0], label[1]); }).join(" · ")}</p>}<small>{tx("只顯示工具名稱、伺服器與結果，不含帳戶資料內容。", "Tool names, server and outcome only; no account data is included.")}</small></details></>}</div>)}{ephemeral.map(m => <div className={`s-bubble ${m.role==="user"?"user":""}`} key={m.id}>{m.content}{m.role==="assistant" && <small style={{display:"block",marginTop:8}}>{tx("未保存 · 建議內容", "Not saved · proposal")}</small>}{m.pending && <small style={{display:"block",marginTop:8}}>{tx("已送出 · 等待結果", "Sent · waiting for result")}</small>}</div>)}{(chat.isPending || streaming) && <div className="s-bubble s-pending" role="status" aria-live="polite"><span className="s-typing" aria-hidden="true"><i/><i/><i/></span><small>{streamPreview || (latestStep ? progressLabel(latestStep, tx) : tx("AI 正在查閱資料與技能…", "Working with your data and skills…"))}{elapsed > 0 ? " · " + elapsed + "s" : ""}</small></div>}</div>{usedTools.length>0 && <><div className="s-row" aria-label={tx("已查閱的資料", "Data checked")}>{usedTools.map(name => { const label = toolLabel(name); return <span className="s-tag ghost" key={name}>{tx(label[0], label[1])}</span>; })}</div><details className="s-why"><summary>{tx("為什麼這個答案？", "Why this answer?")}</summary>{usedToolDetails.length ? <ul className="s-muted" style={{ margin: 0, paddingLeft: 18 }}>{usedToolDetails.map(detail => { const label = toolLabel(detail.tool); return <li key={detail.tool}>{detail.server ? `${detail.server} · ` : ""}{tx(label[0], label[1])} · {detail.outcome ?? tx("未記錄", "not recorded")}</li>; })}</ul> : <p className="s-muted">{tx("已查閱：", "Checked: ")}{usedTools.map(name => { const label = toolLabel(name); return tx(label[0], label[1]); }).join(" · ")}</p>}<small>{tx("只顯示工具名稱，不含帳戶資料內容。", "Tool names only; no account data is included.")}</small></details></>}{pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("不會自動保存；你仍可在簡報分頁檢查及保存。", "Nothing is saved automatically; review and save from the Brief tab.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}<form className="s-ask" onSubmit={e => {e.preventDefault();void send();}}><label htmlFor="thread-question">{tx("繼續討論", "Continue the conversation")}</label><textarea id="thread-question" value={input} maxLength={4000} onChange={e=>setInput(e.target.value)} placeholder={tx("我想拍一段…", "I would like to create…")}/><div className="s-ask-footer"><button type="button" className="s-btn" onClick={()=>setTab("evidence")}><Paperclip size={15}/>{tx("選擇來源", "Sources")}</button><button className="s-btn s-primary" disabled={!input.trim() || chat.isPending || streaming || (requestCheck !== null && input.trim() === requestCheck.message.trim())}><Send size={16}/>{(chat.isPending || streaming) ? tx("等待回覆…", "Waiting…") : tx("送出", "Send")}</button></div></form><p className="s-ask-note">{tx("回覆是建議，不會執行任務操作。", "Replies are proposals; no mission action is taken.")}</p>{pendingChat && !requestCheck && <button className="s-btn" onClick={async()=>{try{await receive(await apiFetch<AssistantReply>(`/assistant/requests/${pendingChat.id}`), pendingChat.message);}catch(error){if(rejectUnauthorized(error))return;setFeedback(tx("尚未取得結果，請稍後再試。", "No result yet. Try again later."));}}}>{tx("查看上次要求結果", "Check last request")}</button>}</section>}
+        {pendingChat && !requestCheck && !busy && <button className="s-btn" onClick={async()=>{try{await receive(await apiFetch<AssistantReply>(`/assistant/requests/${pendingChat.id}`), pendingChat.message);}catch(error){if(rejectUnauthorized(error))return;setFeedback(tx("尚未取得結果，請稍後再試。", "No result yet. Try again later."));}}}>{tx("查看上次要求結果", "Check last request")}</button>}
+        <div id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" hidden={tab !== "chat"}>
+          {activeSources.some(s => s.integration) && <small>{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</small>}
+        </div>
       {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);localRevision.current=detail.thread.revision+1;}}/>}
         <IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/>
         {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}<button className="s-btn s-primary" onClick={generate}>{tx("從這些來源整理簡報", "Build a brief from these sources")}</button></section>}
@@ -327,7 +471,48 @@ function ThreadContent({ detail, skill, autoSend, identityKey, onLoginRequired }
         {receipt && <div role="status" className="s-achievement"><strong><Check size={15} aria-hidden/> {tx("已保存到原任務", "Saved to the original mission")}</strong><p>{tx("現在可以核對要求、上載作品並提交。尚未發放獎勵。", "Now review requirements, upload your work and submit. No reward has been issued yet.")}</p><Link className="s-btn s-primary" to="/creator/my-work/$submissionId" params={{submissionId:receipt.submission_id}}>{tx("前往任務核對並提交", "Review & submit in mission")}</Link><small>{tx("回執", "Receipt")}: {receipt.id} · {tx("草稿版本", "Draft revision")} {receipt.draft_revision}</small></div>}
       </section>}
       <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}/></div>
-    </div><aside className="s-thread-aside"><div className="s-card mint s-stack"><h3 className="s-icon-title"><Leaf size={17} aria-hidden/>{tx("先做好一份作品", "One good creation at a time")}</h3><p className="s-aside-flow">{tx("對話 → 證據 → 簡報 → 確認分享 → 原任務提交", "Chat → Evidence → Brief → Confirm → Original submission")}</p></div>{workspace.data && <StudioProgress state={workspace.data.workflow.state} reward={workspace.data.pendingReward?.status}/>}<div className="s-card s-stack"><h3>{tx("來源與帳號", "Sources & accounts")}</h3><p className="s-muted">{activeSources.length} {tx("項來源 · 未驗證", "sources · unverified")}</p><Link className="s-btn" to="/creator/connections">{tx("查看資料技能", "View data skills")}</Link></div><SavedOutputCards threadId={detail.thread.id} briefs={detail.briefs} sources={detail.sources} disabledReason={copyDisabled} onCopy={requestCopy}/></aside></div></>;
+
+        {tab !== "chat" && <button className="cs-action cs-return" onClick={() => { setTab("chat"); composer.current?.focus(); }}>
+          <MessageCircle/>{tx("返回對話", "Back to chat")}</button>}
+        {workspace.data && submissionId && <StudioProgress state={workspace.data.workflow.state} reward={workspace.data.pendingReward?.status}/>}
+        {!!detail.briefs.length && <details className="cs-versions" open={tab === "brief"}>
+          <summary>{tx("已保存成果", "Saved outputs")} · {detail.briefs.length}</summary>
+          <SavedOutputCards threadId={detail.thread.id} briefs={detail.briefs} sources={detail.sources} disabledReason={copyDisabled} onCopy={requestCopy}/>
+        </details>}
+        </div>
+      </div>
+    </div>
+    <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+      <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
+        rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
+        onChange={e => { setInput(e.target.value); setChoice(""); setRetryMessage(null); }}
+        onKeyDown={event => {
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault();
+            if (!requestCheck) void send();
+          }
+        }}
+        placeholder={tx("繼續討論，或告訴我想改哪裡…", "Ask a follow-up or tell me what to change…")}/>
+      <div className="cs-controls">
+        <div className="cs-tabs" role="tablist" aria-label={tx("創作步驟", "Creation steps")}>
+          {([["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles]] as const)
+            .map(([id,zh,en,Icon]) => <button type="button" key={id} role="tab" tabIndex={tab===id?0:-1}
+              onKeyDown={event => {
+                const ids=["chat","evidence","brief","skill"] as const, index=ids.indexOf(id);
+                const next = event.key==="ArrowRight"?ids[(index+1)%4]:event.key==="ArrowLeft"?ids[(index+3)%4]:event.key==="Home"?ids[0]:event.key==="End"?ids[3]:null;
+                if(next){event.preventDefault();setTab(next);document.getElementById(`studio-tab-${next}`)?.focus();}
+              }} aria-selected={tab===id} aria-controls={`studio-panel-${id}`} id={`studio-tab-${id}`}
+              aria-label={tx(zh,en)} title={tx(zh,en)} onClick={() => setTab(id)}>
+              <Icon/><span>{id === "skill" ? tx("圖片", "Images") : id === "evidence" ? tx("來源", "Sources") : id === "brief" ? tx("簡報", "Brief") : tx(zh,en)}</span>
+            </button>)}
+        </div>
+        {input.length > 3600 && <small>{input.length}/4000</small>}
+        <button className="cs-send" aria-label={busy ? tx("等待回覆…", "Waiting…") : tx("送出", "Send")}
+          disabled={!input.trim() || busy || !!requestCheck || proposalSaving !== null}>
+          <ArrowUp/></button>
+      </div>
+    </form>
+  </div>;
 }
 
 function SourceForm({ threadId,revision,onSaved,onLoginRequired }: {threadId:string;revision:number;onSaved:()=>void;onLoginRequired:()=>void}) {

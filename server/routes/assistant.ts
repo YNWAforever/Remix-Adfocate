@@ -242,7 +242,7 @@ export function assistantRoutes(testProvider?: AssistantProvider) {
         const mcp = studio ? await studioMcpRuntime({ store, creatorId: c.get("userId"), workspaceId, requestId: input.requestId, signal }) : null;
         const proposalDefs = studio && process.env.STUDIO_ASSISTANT_PROPOSALS === "true" ? PROPOSAL_TOOL_DEFS : [];
         return runAssistant(client,
-          { query: input.message, locale: input.locale, workspace: workspaceId, history, studioContext:studio?.context, historyChanged: studio?.contextChanged, unconnectedSkills },
+          { query: input.message, locale: input.locale, workspace: workspaceId, history, studioContext:studio?.context, studioBrandId:studio?.brandId, historyChanged: studio?.contextChanged, unconnectedSkills },
           {
             ...(testProvider ? { provider: testProvider } : {}),
             signal,

@@ -17,7 +17,7 @@ const h=vi.hoisted(()=>({displayName:"阿明" as string,meError:null as Error|nu
   myMissions:[] as Array<Record<string,unknown>>,
   badges:[] as Array<Record<string,unknown>>,
 }));
-vi.mock("@tanstack/react-router",()=>({useNavigate:()=>h.navigate,Link:({children,to,onClick}:{children:React.ReactNode;to:string;onClick?:()=>void})=><a href={to} onClick={event=>{event.preventDefault();onClick?.();}}>{children}</a>}));
+vi.mock("@tanstack/react-router",()=>({useBlocker:vi.fn(),useNavigate:()=>h.navigate,Link:({children,to,onClick}:{children:React.ReactNode;to:string;onClick?:()=>void})=><a href={to} onClick={event=>{event.preventDefault();onClick?.();}}>{children}</a>}));
 vi.mock("@/lib/activationAnalytics",()=>({trackActivationEvent:(name:string,properties:unknown)=>{h.track.push([name,properties]);return true;}}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:h.lang,t:(key:string)=>LEVEL_LABELS[key]??key})}));
 vi.mock("@/lib/features",()=>({get STUDIO_THREADS(){return h.enabled;}}));
@@ -83,11 +83,30 @@ it("retains transient creation input and reuses its id only on explicit retry",a
   await waitFor(()=>expect(h.mutate).toHaveBeenCalledTimes(2));
   expect(h.mutate.mock.calls[1][0].requestId).toBe(h.mutate.mock.calls[0][0].requestId);
 });
+it("sends one mixed-intent draft to its selected brand, keeping the profile out of the message",async()=>{
+  const onCreate=vi.fn();
+  h.mutate.mockResolvedValue({result:{id:"new-chat"}});
+  render(<StudioStarter onCreate={onCreate} brandId="brand-a"/>);
+  const box=screen.getByRole("textbox",{name:"想問甚麼？"});
+  fireEvent.change(box,{target:{value:"先檢討成效，再寫下一篇文案。記住：我喜歡短句。"}});
+  fireEvent.keyDown(box,{key:"Enter",isComposing:true});
+  fireEvent.keyDown(box,{key:"Enter",shiftKey:true});
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.keyDown(box,{key:"Enter"});
+  fireEvent.keyDown(box,{key:"Enter"});
+  await waitFor(()=>expect(onCreate).toHaveBeenCalledWith({id:"new-chat"}));
+  expect(h.mutate).toHaveBeenCalledOnce();
+  expect(h.mutate.mock.calls[0][0].payload).toEqual({
+    title:"先檢討成效，再寫下一篇文案", initialPrompt:"先檢討成效，再寫下一篇文案。記住：我喜歡短句。",
+    topic:"performance",brandId:"brand-a",missionId:null,
+  });
+});
 it("keeps the starter idea list short until the creator asks for more",()=>{
   render(<StudioStarter/>);
-  expect(screen.getAllByRole("button",{name:/積分按任務/})).toHaveLength(4);
-  fireEvent.click(screen.getByRole("button",{name:"顯示其餘 6 個靈感"}));
-  expect(screen.getAllByRole("button",{name:/積分按任務/})).toHaveLength(10);
+  expect(document.querySelectorAll(".cs-chip")).toHaveLength(4);
+  expect(screen.queryByRole("combobox",{name:"主題"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"更多"}));
+  expect(document.querySelectorAll(".cs-chip")).toHaveLength(10);
   expect(screen.getByRole("button",{name:"收起靈感"})).toBeVisible();
 });
 it("keeps threads disabled and ignores their stale error when the rollout flag is off",()=>{
@@ -141,6 +160,7 @@ it("surfaces one unfinished mission above the composer",()=>{
 it("renders English skill titles when the interface is English",()=>{
   h.lang="en";
   render(<StudioStarter/>);
+  fireEvent.click(screen.getByRole("button",{name:"More"}));
   expect(screen.getByText("Read the image")).toBeInTheDocument();
   expect(screen.queryByText("看懂圖片問題")).not.toBeInTheDocument();
 });

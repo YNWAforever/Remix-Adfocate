@@ -1,0 +1,87 @@
+import { useState, type ReactNode } from "react";
+import { Check, Copy, FilePenLine } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeSanitize from "rehype-sanitize";
+import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
+import { Sprout, useStudioText } from "./StudioPrimitives";
+
+const toolLabels: Record<string, [string, string]> = {
+  get_my_points: ["積分", "Points"],
+  get_my_missions: ["我的任務", "My missions"],
+  get_my_mission_requirements: ["任務要求", "Mission requirements"],
+  get_my_earnings: ["收益", "Earnings"],
+  get_open_missions: ["公開任務", "Open missions"],
+  get_my_redemptions: ["兌換記錄", "Redemptions"],
+  get_my_notifications: ["通知", "Notifications"],
+  get_my_points_history: ["積分紀錄", "Point history"],
+  get_my_earnings_history: ["收益紀錄", "Earnings history"],
+  get_my_recent_threads: ["近期討論", "Recent discussions"],
+  get_my_saved_briefs: ["已存簡報", "Saved briefs"],
+  get_my_review_history: ["審核記錄", "Review history"],
+  get_my_wallet_ledger: ["積分與收益", "Points & earnings"],
+  propose_brief: ["草擬簡報", "Draft brief"],
+};
+
+export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; details?: StudioToolDetail[] }) {
+  const tx = useStudioText();
+  if (!tools.length) return null;
+  function label(name: string) {
+    if (name.startsWith("mcp__")) return name.split("__").at(-1);
+    return toolLabels[name] ? tx(...toolLabels[name]) : name;
+  }
+  return <div className="cs-tools">
+    <div className="s-row" aria-label={tx("已查閱的資料", "Data checked")}>
+      {tools.map(name => <span className="s-tag ghost" key={name}>{label(name)}</span>)}
+    </div>
+    <details className="s-why"><summary>{tx("為什麼這個答案？", "Why this answer?")}</summary>
+      {details.length ? <ul>{details.map((detail, i) => <li key={i}>
+        {detail.server && detail.server + " · "}{label(detail.tool)} · {detail.outcome ?? tx("未記錄", "not recorded")}
+      </li>)}</ul> : <p>{tools.map(label).join(" · ")}</p>}
+    </details>
+  </div>;
+}
+
+function Answer({ message, decision, onDraft }: { message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+  const tx = useStudioText();
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  return <article className="cs-answer">
+    <div className="cs-byline"><Sprout small/>KOCmax</div>
+    <div className="cs-markdown">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]}
+        skipHtml disallowedElements={["img"]} components={{
+          a: ({ href, children }) => href?.startsWith("https://")
+            ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
+        }}>{decision ?? message.content}</ReactMarkdown>
+    </div>
+    <ToolSummary tools={message.tools} details={message.tool_details}/>
+    {decision === undefined && <div className="cs-row">
+      <button className="cs-quiet" onClick={async () => {
+        try { await navigator.clipboard.writeText(message.content); setCopied("done"); }
+        catch { setCopied("failed"); }
+      }}>{copied === "done" ? <Check/> : <Copy/>}{copied === "done" ? tx("已複製", "Copied")
+        : copied === "failed" ? tx("請手動複製", "Copy manually") : tx("複製", "Copy")}</button>
+      {onDraft && <button className="cs-quiet" onClick={() => onDraft(message.content)}>
+        <FilePenLine/>{tx("編輯成簡報", "Edit as brief")}</button>}
+    </div>}
+  </article>;
+}
+
+export function StudioTranscript({ messages, unsaved, busy, onDraft, decision, children }: {
+  messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
+  unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
+}) {
+  const tx = useStudioText();
+  return <section className="s-chat cs-log" aria-label={tx("對話紀錄", "Messages")} aria-busy={busy}>
+    {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
+    {messages.map((m, i) => m.role === "assistant"
+      ? <Answer key={m.id} message={m} decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
+      : <div className="cs-user" key={m.id}>{m.content}</div>)}
+    {unsaved.map(m => <div className={m.role === "user" ? "cs-user" : "cs-answer"} key={m.id}>
+      {m.content}
+      {m.role === "assistant" && <small>{tx("未保存 · 建議內容", "Not saved · proposal")}</small>}
+      {m.pending && <small>{tx("已送出 · 等待結果", "Sent · waiting for result")}</small>}
+    </div>)}
+    {children}
+  </section>;
+}

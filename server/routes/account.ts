@@ -51,7 +51,7 @@ accountRoutes.get("/export", async (c) => {
   }));
   // Additive schema may not yet be installed while the old surface is active.
   // Missing studio tables are tolerated only when the feature is disabled.
-  for (const table of ["studio_threads", "studio_sources", "studio_briefs", "studio_shares", "studio_commands", "studio_badges"]) {
+  for (const table of ["studio_threads", "studio_sources", "studio_briefs", "studio_shares", "studio_commands", "studio_badges", "studio_brand_profiles"]) {
     const result = await fetchAllPages((from, to) => svc.from(table).select("*").eq("creator_id", userId)
       .order(table === "studio_commands" ? "request_id" : "id").range(from, to));
     if (result.error) {

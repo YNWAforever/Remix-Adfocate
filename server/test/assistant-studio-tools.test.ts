@@ -11,6 +11,7 @@ function fakeClient(rows: Record<string, unknown>) {
     const query = {
       select(fields: string) { call.select = fields; return query; },
       eq(key: string, value: unknown) { call.filters[key] = value; return query; },
+      is(key: string, value: null) { call.filters[key] = value; return query; },
       order() { return query; },
       limit(value: number) { call.limit = value; return query; },
       then(resolve: (value: { data: unknown; error: null }) => unknown) {

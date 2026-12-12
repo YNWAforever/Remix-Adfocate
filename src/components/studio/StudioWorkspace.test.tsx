@@ -7,7 +7,7 @@ vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn()}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to}:{children:React.ReactNode;to:string})=><a href={to}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
-vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh"})}));
+vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
 vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate}),useQuery:()=>({data:{workflow:{state:"drafting"},pendingReward:null,workItems:[{id:"item",title:"Reel",state:"drafting",draft:{revision:2}}]}})}));
@@ -133,6 +133,25 @@ it("retries a terminal unknown turn with a fresh request id",async()=>{
   expect(h.chat.mock.calls[1][0]).toMatchObject({message:"幫我查 slow skill"});
   expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
 });
+it("recovers a streamed error before reservation without checking an undefined identifier",async()=>{
+  h.chat.mockResolvedValueOnce({code:"RATE_LIMITED",error:"wait"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"Give me options"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  expect(await screen.findByText("請稍候再送出。文字已保留。")).toBeVisible();
+  expect(input).toHaveValue("Give me options");
+  expect(screen.queryByRole("button",{name:"查看結果"})).not.toBeInTheDocument();
+});
+it("offers a single explicit retry for a terminal stream outcome",async()=>{
+  h.chat.mockResolvedValueOnce({code:"provider_outcome_unknown",persistence:"unknown",request_id:"req-ended"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"Give me options"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  expect(await screen.findByRole("button",{name:"重試"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"查看結果"})).not.toBeInTheDocument();
+  expect(h.chat).toHaveBeenCalledOnce();
+});
 it("checks an unresolved request and refreshes when it was saved",async()=>{
   vi.spyOn(api,"apiFetch").mockResolvedValue({persistence:"saved",answer:"已保存答案",request_id:"req-check"} as never);
   h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
@@ -158,7 +177,7 @@ it("shows an unconfirmed send as sent and blocks a duplicate send of the same te
   expect(screen.getByRole("button",{name:"查看結果"})).toBeVisible();
   expect(screen.queryByRole("button",{name:"查看上次要求結果"})).not.toBeInTheDocument();
   fireEvent.change(input,{target:{value:"換個問題"}});
-  expect(screen.getByRole("button",{name:"送出"})).toBeEnabled();
+  expect(screen.getByRole("button",{name:"送出"})).toBeDisabled();
   expect(h.chat).toHaveBeenCalledTimes(1);
 });
 it("shows an assistant working indicator while the reply is pending",()=>{
@@ -375,6 +394,8 @@ it("invalidates sharing when the saved brief is edited",()=>{
 it("keeps the composer before the four growth cards on the empty Studio entry",()=>{
   render(<StudioWorkspace/>);
   const composer=screen.getByRole("textbox",{name:"想問甚麼？"});
+  expect(screen.queryByRole("heading",{name:"挑一個成長技能"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"更多"}));
   const growthHeading=screen.getByRole("heading",{name:"挑一個成長技能"});
   expect(composer.compareDocumentPosition(growthHeading)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(document.querySelectorAll("[data-skill]")).toHaveLength(4);
@@ -386,7 +407,7 @@ it("asks for confirmation before applying a proposed brief",async()=>{
   fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我擬一個簡報"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
   expect(await screen.findByText("建議的私人簡報")).toBeVisible();
-  expect(screen.getByText("不會自動保存；你仍可在簡報分頁檢查及保存。")).toBeVisible();
+  expect(screen.getByText("確認後才會保存，你也可以先修改。")).toBeVisible();
   fireEvent.click(screen.getByRole("button",{name:"套用到簡報編輯器"}));
   expect(await screen.findByDisplayValue("第一段：真實體驗")).toBeVisible();
 });
@@ -412,6 +433,44 @@ it("shows tools saved with an earlier reply after reload",()=>{
   expect(screen.getByLabelText("已查閱的資料")).toBeVisible();
   expect(screen.getByText("為什麼這個答案？")).toBeVisible();
 });
+it("retains the transcript and source restrictions when turning a reply into a private draft",async()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"先給我一個例子",created_at:"2026-11-09"},
+    {id:"m2",role:"assistant",content:"先拍手沖，再影店主。",created_at:"2026-11-09"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("button",{name:"編輯成簡報"}));
+  expect(screen.getByText("先給我一個例子")).toBeVisible();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("先拍手沖，再影店主。");
+  expect(screen.getByRole("textbox",{name:"繼續討論"})).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"改為慢鏡"}});
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
+  await waitFor(()=>expect(h.mutate).toHaveBeenCalledOnce());
+  expect(h.mutate.mock.calls[0][0]).toMatchObject({action:"save_brief",payload:{threadId:"thread",sections:[{text:"改為慢鏡",sourceIds:["private"]}]}});
+});
+
+it("turns assistant options into editable replies and confirms only on the original conversation",async()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"想介紹新店",created_at:"2026-11-09"},
+    {id:"m2",role:"assistant",content:"想從哪個角度開始？\nA. 手沖特寫\nB. 店主故事",created_at:"2026-11-09"},
+  ]};
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"req-3",answer:"好的"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("button",{name:/手沖特寫/}));
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(input).toHaveValue("手沖特寫");
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.change(input,{target:{value:"手沖特寫，改為 30 秒短片"}});
+  fireEvent.keyDown(input,{key:"Enter",isComposing:true});
+  fireEvent.keyDown(input,{key:"Enter",shiftKey:true});
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:"Enter"});
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  expect(h.chat.mock.calls[0][0]).toMatchObject({message:"手沖特寫，改為 30 秒短片",conversation_id:"conversation",locale:"zh-HK"});
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
 it("keeps the growth workspace on its own tab",()=>{
   render(<StudioWorkspace threadId="thread" skill="next_caption"/>);
   expect(screen.getByRole("tab",{name:"技能"})).toHaveAttribute("aria-selected","true");

@@ -6,6 +6,7 @@ import { dbError } from "../lib/httpErrors.js";
 import { authorizeStudioCommand, redactRevokedIntegrationOutputs } from "../lib/integrations/evidence.js";
 import { answerFingerprint, readToolTraces } from "../lib/studio/toolTraces.js";
 import { IntegrationError } from "../lib/integrations/policy.js";
+import { parseBrandProfile } from "../../src/lib/studio/brand.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const studioRoutes = new Hono<Env>();
@@ -14,10 +15,42 @@ studioRoutes.use("*", async (c, next) => {
   if (process.env.STUDIO_THREADS !== "true") return c.json({ code: "studio_disabled", error: "工作室尚未開放" }, 404);
   await next();
 });
+studioRoutes.get("/brands", async c => {
+  const creator = c.get("userId");
+  const result = await serviceClient().from("studio_brand_profiles").select("id,profile,revision")
+    .eq("creator_id", creator).eq("workspace_id", c.get("workspaceId")).order("id");
+  if (result.error) return dbError(c, result.error, "brands_unavailable", 503);
+  return c.json({ brands: result.data.map(brand => ({ ...brand, id: brand.id === creator ? null : brand.id })) });
+});
+studioRoutes.put("/brands", async c => {
+  const creator = c.get("userId");
+  const raw = await c.req.text();
+  if (raw.length > 48_000) return c.json({ code: "INVALID_INPUT" }, 400);
+  let body: { id: unknown; revision: number; profile: unknown };
+  try { body = JSON.parse(raw); }
+  catch { return c.json({ code: "INVALID_INPUT" }, 400); }
+  const profile = parseBrandProfile(body?.profile);
+  if (!profile || !Number.isInteger(body.revision) || body.revision < 0 || body.revision > 2147483646 ||
+    (body.id !== null && (typeof body.id !== "string" || !uuid.test(body.id) || !profile.name || body.id.toLowerCase() === creator))) {
+    return c.json({ code: "INVALID_INPUT" }, 400);
+  }
+  const result = await serviceClient().rpc("save_studio_brand", {
+    p_workspace: c.get("workspaceId"), p_creator: creator, p_brand: body.id ?? creator, p_revision: body.revision, p_profile: profile,
+  });
+  if (result.error) {
+    if (["STALE_BRAND", "BRAND_LIMIT"].includes(result.error.message)) return c.json({ code: result.error.message }, 409);
+    return dbError(c, result.error, "brands_unavailable", 503);
+  }
+  return c.json(result.data);
+});
 studioRoutes.get("/threads", async c => {
   const page = Math.floor(Math.max(0, Math.min(1000, Number(c.req.query("page")) || 0)));
-  const result = await serviceClient().from("studio_threads").select("id,title,topic,mission_id,conversation_id,revision,created_at")
-    .eq("creator_id", c.get("userId")).eq("workspace_id", c.get("workspaceId")).order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
+  const brand = c.req.query("brand");
+  if (brand && !uuid.test(brand)) return c.json({ code: "INVALID_INPUT" }, 400);
+  const query = serviceClient().from("studio_threads").select("id,title,topic,mission_id,conversation_id,revision,created_at,brand_id")
+    .eq("creator_id", c.get("userId")).eq("workspace_id", c.get("workspaceId"));
+  const result = await (brand ? query.eq("brand_id", brand) : query.is("brand_id", null))
+    .order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
   if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
   return c.json({ threads: result.data, nextPage: result.data.length === 30 ? page + 1 : null });
 });
@@ -25,7 +58,7 @@ studioRoutes.get("/threads/:id", async c => {
   const id = c.req.param("id");
   if (!uuid.test(id)) return c.json({ code: "not_found" }, 404);
   const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
-  const thread = await client.from("studio_threads").select("id,title,initial_prompt,topic,mission_id,conversation_id,revision,created_at")
+  const thread = await client.from("studio_threads").select("id,title,initial_prompt,topic,mission_id,conversation_id,revision,created_at,brand_id")
     .eq("id", id).eq("creator_id", creator).eq("workspace_id", workspace).maybeSingle();
   if (thread.error) return dbError(c, thread.error, "studio_unavailable", 503);
   if (!thread.data) return c.json({ code: "not_found" }, 404);
@@ -63,7 +96,12 @@ studioRoutes.post("/commands", async c => {
   } catch { return c.json({ code: "INVALID_INPUT", error: "請檢查內容與來源權限" }, 400); }
   try { await authorizeStudioCommand(serviceClient(), {creatorId:c.get("userId"),workspaceId:c.get("workspaceId")}, input.action, input.payload); }
   catch(error) { const known=error instanceof IntegrationError?error:new IntegrationError("SOURCE_UNAVAILABLE",503);return c.json({code:known.code,error:"來源權限尚未確認，請保留草稿並重新檢查。"},known.status as 400|403|404|409|503); }
-  const result = await serviceClient().rpc("studio_command", { p_workspace: c.get("workspaceId"), p_creator: c.get("userId"), p_request: input.requestId, p_action: input.action, p_payload: input.payload });
+  const args = { p_workspace: c.get("workspaceId"), p_creator: c.get("userId"), p_request: input.requestId, p_payload: input.payload };
+  const namedBrand = input.action === "create_thread" && input.payload.brandId != null;
+  if (namedBrand && (typeof input.payload.brandId !== "string" || !uuid.test(input.payload.brandId))) return c.json({ code: "INVALID_INPUT" }, 400);
+  const result = namedBrand
+    ? await serviceClient().rpc("create_studio_brand_thread", args)
+    : await serviceClient().rpc("studio_command", { ...args, p_action: input.action });
   if (result.error) {
     const code = result.error.message;
     if (["WORKFLOW_STALE", "STALE_BRIEF", "IDEMPOTENCY_CONFLICT", "WRONG_STATE"].includes(code)) return c.json({ code, error: "版本已變更，請保留草稿並重新確認" }, 409);
