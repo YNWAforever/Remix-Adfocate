@@ -42,6 +42,7 @@ Reuse the composer, option parsing, review interaction and brand profile shape. 
 
 ## Release and evidence
 
+- **Hold for the Phase 3 release.** Its approved scope contains 67 migrations. This change adds another migration for the next review. Keep the existing release checks and approval boundaries in place. Reconcile the manifest with any other pending schema changes before merging.
 - Apply `supabase/migrations/20261213001000_studio_brand_profiles.sql` before releasing the updated API. It adds private profiles and an optional brand reference. Existing conversations stay under My Brand. The migration was exercised in an isolated PostgreSQL fixture.
 - The existing `VITE_STUDIO_SHELL`, `VITE_STUDIO_THREADS` and `STUDIO_THREADS` flags still control access. External providers and signed proposals retain their own configuration. The UI never enables them.
 - Cross-chat memory uses approved preferences only. Suggestions recognize common Cantonese, Chinese and English preference phrases in the creator’s own message. The assistant can offer two or three lettered options. Other answers have follow-up prompts. This approach depends on the response format. The ordinary text composer remains available.

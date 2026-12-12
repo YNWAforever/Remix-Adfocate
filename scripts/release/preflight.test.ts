@@ -178,10 +178,30 @@ describe("release preflight", () => {
   it("has a validator for every capability declared by the committed release manifest", () => {
     const manifest = JSON.parse(
       readFileSync("supabase/release-manifest.json", "utf8"),
-    ) as { migrations: Array<{ capabilities: string[] }> };
-    const capabilities = [
-      ...new Set(manifest.migrations.flatMap((migration) => migration.capabilities)),
+    ) as { migrations: Array<{ version: string; capabilities: string[] }> };
+    const brandVersion = "20261213001000";
+    const brand = manifest.migrations.find(migration => migration.version === brandVersion)!;
+    const expectedBrand = [
+      "table:public.studio_brand_profiles", "rls:public.studio_brand_profiles",
+      "index:public.studio_brand_profiles.studio_brand_owner", "index:public.studio_threads.studio_brand_threads",
+      "column:public.studio_threads.brand_id", "constraint:public.studio_threads.studio_thread_brand",
+      "function:private.studio_brand_cleanup", "trigger:public.creators.studio_z_brand_cleanup",
+      "function:public.save_studio_brand", "function:public.create_studio_brand_thread",
+      ...["select", "insert", "update", "delete"].flatMap(operation => [
+        `grant:service_role.public.studio_brand_profiles(${operation})`,
+        `grant-removed:anon.public.studio_brand_profiles(${operation})`,
+        `grant-removed:authenticated.public.studio_brand_profiles(${operation})`,
+      ]),
+      ...["save_studio_brand(uuid,uuid,uuid,integer,jsonb)", "create_studio_brand_thread(uuid,uuid,uuid,jsonb)"].flatMap(rpc => [
+        `grant:service_role.public.${rpc}`,
+        ...["public","anon","authenticated"].map(role => `grant-removed:${role}.public.${rpc}`),
+      ]),
     ];
+    expect([...brand.capabilities].sort()).toEqual(expectedBrand.sort());
+    expect(brand.capabilities.filter(capability => !hasCapabilityValidator(capability))).toEqual([]);
+    const capabilities = [...new Set(manifest.migrations
+      .filter(migration => migration.version !== brandVersion)
+      .flatMap(migration => migration.capabilities))];
 
     // Preserve the prior baseline independently of the explicit review, Studio and
     // integration additions; a missing old contract must still fail these counts.
