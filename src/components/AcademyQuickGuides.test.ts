@@ -6,7 +6,8 @@ import { dict } from "@/lib/i18n.dict";
 
 // docs/content/academy-quick-guides.md holds the Quick Guide bodies staff paste into the admin
 // Academy editor. These checks keep that copy in step with the app.
-const doc = readFileSync(resolve("docs/content/academy-quick-guides.md"), "utf8");
+// Windows checkouts may convert the file to CRLF line endings; the section parsing expects LF.
+const doc = readFileSync(resolve("docs/content/academy-quick-guides.md"), "utf8").replace(/\r\n/g, "\n");
 const SLUGS = ["account", "leveling", "missions", "submission", "points", "redemption", "wallet", "profile"];
 
 function bodies(slug: string) {
