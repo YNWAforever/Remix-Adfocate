@@ -6,6 +6,7 @@ import { filterCandidates, scoreMissions, rankMissions, type MatchMission, type 
 import { enhanceRationales } from "../lib/llm.js";
 import { MISSION_LIST_SELECT, serializeMission } from "../lib/missionDecision.js";
 import { dbError } from "../lib/httpErrors.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const matchRoutes = new Hono<Env>();
 
@@ -56,10 +57,12 @@ matchRoutes.get("/", async (c) => {
     content: contentFor(ratings),
   };
 
+  const english = requestLang(c) === "en" ? await englishCopy(supabase, "missions", "id", (missions ?? []).map((m) => m.id)) : new Map();
+  const named = (missions ?? []).map((m) => withEnglish(m, "missions", english.get(m.id)));
   const engaged = new Set((subs ?? []).map((s) => s.mission_id as string));
   const today = now.toISOString().slice(0, 10);
-  const candidates = filterCandidates((missions ?? []) as MatchMission[], engaged, today);
-  const lang = c.req.query("lang") === "en" ? "en" : "zh";
+  const candidates = filterCandidates(named as MatchMission[], engaged, today);
+  const lang = requestLang(c);
   const ranked = rankMissions(scoreMissions(creatorInput, candidates, now, lang));
 
   // Best-effort LLM polish of the top rationales (cap at 8 to bound latency/cost; positions 9+

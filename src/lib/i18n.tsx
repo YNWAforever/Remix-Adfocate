@@ -6,11 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { dict, type Locale } from "./i18n.dict";
 
 const STORAGE_KEY = "lang";
 
-function detectInitial(): Locale {
+/** The reader's language, as the provider resolves it. The API client sends it with each call. */
+export function currentLocale(): Locale {
   if (typeof window === "undefined") return "zh";
   const saved = window.localStorage.getItem(STORAGE_KEY);
   if (saved === "en" || saved === "zh") return saved;
@@ -44,10 +46,12 @@ const I18nCtx = createContext<Ctx>({
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Locale>("zh");
   const [localeReady, setLocaleReady] = useState(false);
+  // Optional: the provider also renders in tests and previews without a query client.
+  const queryClient = useContext(QueryClientContext);
 
   // Resolve the real initial locale after mount (avoids SSR/prerender mismatch).
   useEffect(() => {
-    setLangState(detectInitial());
+    setLangState(currentLocale());
     setLocaleReady(true);
   }, []);
 
@@ -64,10 +68,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLang: (l) => {
         setLangState(l);
         if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, l);
+        // Mission and reward names come from the server in the reader's language, so refetch.
+        if (l !== lang) void queryClient?.invalidateQueries();
       },
       t: (key, params) => interpolate(dict[lang][key] ?? dict.en[key] ?? key, params),
     }),
-    [lang, localeReady],
+    [lang, localeReady, queryClient],
   );
 
   return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>;

@@ -4,6 +4,7 @@ import type { Env } from "../app.js";
 import { makeUserClient, serviceClient } from "../lib/supabase.js";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { dbError } from "../lib/httpErrors.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const redemptionRoutes = new Hono<Env>();
 
@@ -43,8 +44,12 @@ redemptionRoutes.get("/gifts", async (c) => {
     .eq("status", "available")));
   const failed = counts.find((r) => r.error);
   if (failed?.error) return dbError(c, failed.error, "db_error", 500);
+  const english = requestLang(c) === "en" ? await englishCopy(supabase, "redemption_gifts", "id", gifts.map((g) => g.id)) : new Map();
   return c.json({
-    gifts: gifts.map((g, i) => ({ ...g, stock_remaining: Math.min(g.stock_remaining, counts[i].count ?? 0) })),
+    gifts: gifts.map((g, i) => ({
+      ...withEnglish(g, "redemption_gifts", english.get(g.id)),
+      stock_remaining: Math.min(g.stock_remaining, counts[i].count ?? 0),
+    })),
   });
 });
 
@@ -69,9 +74,16 @@ redemptionRoutes.get("/history", async (c) => {
   const supabase = makeUserClient(c.get("jwt"));
   const { data, error } = await supabase
     .from("redemptions")
-    .select("id, code, points_spent, status, created_at, redemption_gifts(name)")
+    .select("id, gift_id, code, points_spent, status, created_at, redemption_gifts(name)")
     .eq("creator_id", c.get("userId"))
     .order("created_at", { ascending: false });
   if (error) return dbError(c, error, "db_error", 500);
-  return c.json({ redemptions: data ?? [] });
+  const rows = data ?? [];
+  const english = requestLang(c) === "en" ? await englishCopy(supabase, "redemption_gifts", "id", rows.map((r) => r.gift_id)) : new Map();
+  return c.json({
+    redemptions: rows.map(({ gift_id, redemption_gifts: gift, ...redemption }) => ({
+      ...redemption,
+      redemption_gifts: gift && !Array.isArray(gift) ? withEnglish(gift, "redemption_gifts", english.get(gift_id)) : gift,
+    })),
+  });
 });

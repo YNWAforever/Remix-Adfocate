@@ -3,6 +3,7 @@ import type { Env } from "../app.js";
 import { getPublicPassportByToken } from "../lib/publicPassport.js";
 import { serviceClient } from "../lib/supabase.js";
 import { publicMission } from "../../src/lib/studio/policy.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const publicRoutes = new Hono<Env>();
 
@@ -18,7 +19,8 @@ publicRoutes.get("/missions", async c => {
   const result = await client.from("missions").select("slug,title,status,points_reward,required_level,deadline")
     .eq("workspace_id", workspace.data.id).eq("status", "active").eq("public_preview_enabled", true).order("created_at", { ascending: false }).limit(12);
   if (result.error) return c.json({ code: "preview_unavailable" }, 503);
-  return c.json({ missions: result.data.map(row => publicMission(row)).filter(Boolean) });
+  const english = requestLang(c) === "en" ? await englishCopy(client, "missions", "slug", result.data.map(row => row.slug), workspace.data.id) : new Map();
+  return c.json({ missions: result.data.map(row => publicMission(withEnglish(row, "missions", english.get(row.slug)))).filter(Boolean) });
 });
 
 publicRoutes.get("/passports/:token", async (c) => {

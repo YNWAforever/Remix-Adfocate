@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "../app.js";
 import { serviceClient } from "../lib/supabase.js";
 import { shapeLeaderboard, myStanding } from "../lib/campaignLeaderboard.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const campaignRoutes = new Hono<Env>();
 
@@ -29,9 +30,14 @@ campaignRoutes.get("/:slug", async (c) => {
   const campaign = rawCampaign as { id: string; status: string; [key: string]: unknown } | null;
   if (!campaign || campaign.status === "draft") return c.json({ error: "not_found", code: "not_found" }, 404);
 
-  const { data: missions } = await svc.from("campaign_missions")
+  const { data: rawMissions } = await svc.from("campaign_missions")
     .select("mission_id, missions(title, slug, status, points_reward, cash_reward)")
     .eq("campaign_id", campaign.id).is("removed_at", null);
+  const english = requestLang(c) === "en" ? await englishCopy(svc, "missions", "id", (rawMissions ?? []).map((m) => m.mission_id)) : new Map();
+  const missions = (rawMissions ?? []).map((m) => ({
+    ...m,
+    missions: m.missions && !Array.isArray(m.missions) ? withEnglish(m.missions, "missions", english.get(m.mission_id)) : m.missions,
+  }));
 
   const { data: me } = await svc.from("campaign_participants")
     .select("approved_count, goal_reached_at, bonus_granted_at, prize_rank")

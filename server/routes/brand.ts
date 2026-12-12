@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { serviceClient, makeUserClient } from "../lib/supabase.js";
 import { requireBrand, requireBrandMissionWrite, acceptBrandInvite, type BrandEnv } from "../lib/brandAuth.js";
-import { type MissionInput, type MissionRecord, validateMission, validateEdit } from "../lib/missionAuthoring.js";
+import { type MissionInput, type MissionRecord, validateMission, validateEdit, englishFieldsForWrite } from "../lib/missionAuthoring.js";
 import { MISSION_COLS, EDITABLE_COLS, hkToday, countEngaged, normalizeBriefForWrite } from "./adminMissions.js";
 import { brandResourcesRoutes } from "./brandResources.js";
 import { dbError } from "../lib/httpErrors.js";
@@ -94,6 +94,7 @@ guarded.post("/missions", async (c) => {
     deliverables: input.deliverables ?? [], requirements: input.requirements ?? [], platforms: input.platforms ?? [],
     effort: input.effort ?? null, status: "draft",
     ...normalizeBriefForWrite(input),
+    ...englishFieldsForWrite(input),
   };
   // Browser JWTs have no INSERT on missions (F-003); the API writes after validating and
   // forcing workspace_id from the brand identity.
@@ -129,6 +130,7 @@ guarded.put("/missions/:id", async (c) => {
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const k of EDITABLE_COLS) if (Object.prototype.hasOwnProperty.call(patch, k)) updates[k] = patch[k];
+  Object.assign(updates, englishFieldsForWrite(patch));
   const briefDefaults = normalizeBriefForWrite(patch);
   for (const k of ["target_audience", "dos", "donts", "key_messages", "reference_links"] as const) {
     if (Object.prototype.hasOwnProperty.call(patch, k)) updates[k] = briefDefaults[k];
