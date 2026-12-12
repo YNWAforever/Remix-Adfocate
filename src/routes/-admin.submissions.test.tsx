@@ -50,8 +50,23 @@ describe("admin submissions tab", () => {
     r();
     await screen.findByText("Amy");
     expect(screen.getByText("已逾期")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /逾期/ }));
+    fireEvent.click(screen.getByRole("button", { name: "只看逾期 · 1" }));
     await waitFor(() => expect(h.fetchSubmissions).toHaveBeenCalledWith("submitted", "", "", true));
+  });
+
+  it("shows no overdue badge on a submission still inside its review window", async () => {
+    h.fetchSubmissions.mockResolvedValue({
+      submissions: [{
+        id: "s1", creator_id: "c1", status: "submitted", content_urls: ["https://ig.com/p/x"], submitted_at: new Date().toISOString(),
+        overdue: false, review_deadline: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+        creators: { display_name: "Amy" }, missions: { slug: "m1", title: "夏日面膜", points_reward: 100 },
+      }],
+      overdue_count: 0,
+    });
+    r();
+    await screen.findByText("Amy");
+    expect(screen.queryByText("已逾期")).toBeNull();
+    expect(screen.getByRole("button", { name: "只看逾期" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("requires a reason and a confirmation before declining", async () => {
