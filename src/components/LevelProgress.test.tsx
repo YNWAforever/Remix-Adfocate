@@ -8,7 +8,7 @@ describe("LevelProgress", () => {
     expect(screen.getByText("KOC 新手")).toBeInTheDocument();
     expect(screen.getByText(/600 經驗值/)).toBeInTheDocument();
     expect(screen.getByText("還需 1400 經驗值升至 信譽 KOC")).toBeInTheDocument();
-    expect(screen.getByText("解鎖：UGC 有薪工作、CPM 軌道、工作室")).toBeInTheDocument();
+    expect(screen.getByText("解鎖：L2 任務及課程（需要已驗證的社交帳號）")).toBeInTheDocument();
   });
 
   it("shows the max-level state at L6", () => {

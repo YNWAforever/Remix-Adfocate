@@ -283,7 +283,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.wallet.historyError": "Failed to load history",
     "app.wallet.historyEmpty": "No history yet",
     "app.wallet.earningsTitle": "Earnings Wallet",
-    "app.wallet.earningsAvailable": "Cash credits (paid by Fimmick finance)",
+    "app.wallet.earningsAvailable": "Cash credits",
     "app.wallet.earningsPending": "Pending reward (not a payment)",
     "app.wallet.earningsError": "Failed to load earnings",
     "app.wallet.earningsHistoryError": "Failed to load cash credit history",
@@ -391,12 +391,12 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.badge.spotlessDesc": "3+ reviewed missions, brand safety score 100",
 
     // ── app: level unlock perks ────────────────────────────────
-    "app.levelUnlock.l1": "Affiliate links, review missions, point redemption",
-    "app.levelUnlock.l2": "Paid UGC work, CPM track, Studio",
-    "app.levelUnlock.l3": "Event fees, full Copilot tools",
-    "app.levelUnlock.l4": "Live commerce, priority mission matching",
-    "app.levelUnlock.l5": "Brand ambassador, Finance Readiness",
-    "app.levelUnlock.l6": "Custom brand partnerships, Creator Capital",
+    "app.levelUnlock.l1": "L1 missions and courses",
+    "app.levelUnlock.l2": "L2 missions and courses, with a verified social account",
+    "app.levelUnlock.l3": "L3 missions and courses",
+    "app.levelUnlock.l4": "L4 missions and courses",
+    "app.levelUnlock.l5": "L5 missions and courses",
+    "app.levelUnlock.l6": "L6 missions and courses",
 
     // ── app: match ────────────────────────────────────────────
     "app.match.pageTitle": "What to do today?",
@@ -1554,7 +1554,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.activation.state.blocked": "Blocked",
     "app.activation.state.notApplicable": "Not available",
     "app.activation.earnings.heading": "Earnings",
-    "app.activation.earnings.available": "Cash credits (paid by Fimmick finance)",
+    "app.activation.earnings.available": "Cash credits",
     "app.activation.earnings.pending": "Pending reward (not a payment)",
     "app.activation.earnings.loading": "Loading wallet balances…",
     "app.activation.earnings.error": "We could not load your wallet balances. No amount has been substituted.",
@@ -1880,7 +1880,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.wallet.historyError": "記錄載入失敗",
     "app.wallet.historyEmpty": "暫無記錄",
     "app.wallet.earningsTitle": "收益錢包",
-    "app.wallet.earningsAvailable": "現金獎賞（由 Fimmick 財務部發放）",
+    "app.wallet.earningsAvailable": "現金獎賞",
     "app.wallet.earningsPending": "處理中的獎賞（不是付款）",
     "app.wallet.earningsError": "收益載入失敗",
     "app.wallet.earningsHistoryError": "收益記錄載入失敗",
@@ -1988,12 +1988,12 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.badge.spotlessDesc": "3+ 個已審任務，品牌安全分 100",
 
     // ── app: level unlock perks ────────────────────────────────
-    "app.levelUnlock.l1": "聯盟連結、評測任務、積分兌換",
-    "app.levelUnlock.l2": "UGC 有薪工作、CPM 軌道、工作室",
-    "app.levelUnlock.l3": "活動費用、完整 Copilot 工具",
-    "app.levelUnlock.l4": "直播帶貨、優先任務配對",
-    "app.levelUnlock.l5": "品牌大使、Finance Readiness",
-    "app.levelUnlock.l6": "客製品牌合作、創作者資本",
+    "app.levelUnlock.l1": "L1 任務及課程",
+    "app.levelUnlock.l2": "L2 任務及課程（需要已驗證的社交帳號）",
+    "app.levelUnlock.l3": "L3 任務及課程",
+    "app.levelUnlock.l4": "L4 任務及課程",
+    "app.levelUnlock.l5": "L5 任務及課程",
+    "app.levelUnlock.l6": "L6 任務及課程",
 
     // ── app: match ────────────────────────────────────────────
     "app.match.pageTitle": "今天想創作甚麼？",
@@ -3151,7 +3151,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.activation.state.blocked": "受阻",
     "app.activation.state.notApplicable": "未提供",
     "app.activation.earnings.heading": "收入",
-    "app.activation.earnings.available": "現金獎賞（由 Fimmick 財務部發放）",
+    "app.activation.earnings.available": "現金獎賞",
     "app.activation.earnings.pending": "處理中的獎賞（不是付款）",
     "app.activation.earnings.loading": "正在載入錢包餘額……",
     "app.activation.earnings.error": "無法載入你的錢包餘額。我們沒有以任何金額代替。",
