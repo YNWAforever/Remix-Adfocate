@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../app.js";
-import { makeUserClient } from "../lib/supabase.js";
+import { makeUserClient, serviceClient } from "../lib/supabase.js";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { dbError } from "../lib/httpErrors.js";
 
@@ -29,7 +29,23 @@ redemptionRoutes.get("/gifts", async (c) => {
   if (category && category !== "全部") q = q.eq("category", category);
   const { data, error } = await q;
   if (error) return dbError(c, error, "db_error", 500);
-  return c.json({ gifts: data });
+  const gifts = data ?? [];
+  if (gifts.length === 0) return c.json({ gifts });
+  // Redeeming claims a code from the gift's pool, so a gift without available codes cannot be
+  // redeemed whatever its stock counter says. The pool has no authenticated grant (codes stay
+  // secret until issued); count it per gift with the service client. A count query returns no
+  // rows, so it is exact however large the pool and is not cut off by the API's row limit.
+  const svc = serviceClient();
+  const counts = await Promise.all(gifts.map((g) => svc
+    .from("redemption_codes")
+    .select("id", { count: "exact", head: true })
+    .eq("gift_id", g.id)
+    .eq("status", "available")));
+  const failed = counts.find((r) => r.error);
+  if (failed?.error) return dbError(c, failed.error, "db_error", 500);
+  return c.json({
+    gifts: gifts.map((g, i) => ({ ...g, stock_remaining: Math.min(g.stock_remaining, counts[i].count ?? 0) })),
+  });
 });
 
 /** Redeem a gift → atomic point deduction + code claim. Returns the redemption (incl. code). */
