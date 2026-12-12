@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { providerDisplayName } from "./providerDisplayName";
+import { PROFILE_LIMITS, profileInputError } from "./profileInput";
 
 describe("providerDisplayName", () => {
   it("uses the provider's full name, then its name", () => {
@@ -11,7 +12,12 @@ describe("providerDisplayName", () => {
     for (const m of [undefined, null, {}, { full_name: "   " }, { name: 42 }]) expect(providerDisplayName(m)).toBe("");
   });
 
-  it("caps very long names", () => {
-    expect(providerDisplayName({ full_name: "x".repeat(200) })).toHaveLength(80);
+  it("caps names at the profile limit so later profile saves still validate", () => {
+    const capped = providerDisplayName({ full_name: "x".repeat(200) });
+    expect(capped).toHaveLength(PROFILE_LIMITS.displayName);
+    expect(profileInputError({ display_name: capped })).toBeNull();
+    const chinese = providerDisplayName({ full_name: "陳".repeat(100) });
+    expect([...chinese]).toHaveLength(PROFILE_LIMITS.displayName);
+    expect(profileInputError({ display_name: chinese })).toBeNull();
   });
 });
