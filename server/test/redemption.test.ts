@@ -112,6 +112,14 @@ suite("redemption", () => {
     expect(gifts.find((x: { id: string }) => x.id === g.id).stock_remaining).toBe(2);
   });
 
+  it("counts a code pool larger than the API's 1,000-row limit in full", async () => {
+    const g = await makeGift({ name: fixtureName("test-gift-big-pool"), points_cost: 100 });
+    await addCodes(g.id, Array.from({ length: 1005 }, (_, i) => `BIG-${i}`));
+    await serviceForTests().from("redemption_gifts").update({ stock_remaining: 1005 }).eq("id", g.id);
+    const { gifts } = await (await req("/redemption/gifts", koc.jwt)).json();
+    expect(gifts.find((x: { id: string }) => x.id === g.id).stock_remaining).toBe(1005);
+  });
+
   it("404s an unknown gift id", async () => {
     const res = await req("/redemption/redeem", koc.jwt, {
       method: "POST",

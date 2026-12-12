@@ -33,17 +33,18 @@ redemptionRoutes.get("/gifts", async (c) => {
   if (gifts.length === 0) return c.json({ gifts });
   // Redeeming claims a code from the gift's pool, so a gift without available codes cannot be
   // redeemed whatever its stock counter says. The pool has no authenticated grant (codes stay
-  // secret until issued); read only gift ids with the service client to count it.
-  const { data: pool, error: poolError } = await serviceClient()
+  // secret until issued); count it per gift with the service client. A count query returns no
+  // rows, so it is exact however large the pool and is not cut off by the API's row limit.
+  const svc = serviceClient();
+  const counts = await Promise.all(gifts.map((g) => svc
     .from("redemption_codes")
-    .select("gift_id")
-    .eq("status", "available")
-    .in("gift_id", gifts.map((g) => g.id));
-  if (poolError) return dbError(c, poolError, "db_error", 500);
-  const available = new Map<string, number>();
-  for (const row of pool ?? []) available.set(row.gift_id, (available.get(row.gift_id) ?? 0) + 1);
+    .select("id", { count: "exact", head: true })
+    .eq("gift_id", g.id)
+    .eq("status", "available")));
+  const failed = counts.find((r) => r.error);
+  if (failed?.error) return dbError(c, failed.error, "db_error", 500);
   return c.json({
-    gifts: gifts.map((g) => ({ ...g, stock_remaining: Math.min(g.stock_remaining, available.get(g.id) ?? 0) })),
+    gifts: gifts.map((g, i) => ({ ...g, stock_remaining: Math.min(g.stock_remaining, counts[i].count ?? 0) })),
   });
 });
 
