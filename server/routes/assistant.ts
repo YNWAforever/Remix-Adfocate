@@ -252,7 +252,9 @@ export function assistantRoutes(testProvider?: AssistantProvider) {
             ...(mcp || proposalDefs.length ? { studioToolDefs: [...(mcp?.defs ?? []), ...proposalDefs], ...(mcp ? { runStudioTool: (name: string, args: string, abort?: AbortSignal) => mcp.run(name, args, abort) } : {}) } : {}),
           });
       });
-    } catch {
+    } catch (error) {
+      // Only the error's own message, never the conversation, so the failure can be traced.
+      console.warn(`[assistant] generation failed (request ${input.requestId}): ${String(error instanceof Error ? error.message : error).slice(0, 300)}`);
       await markUnknown();
       return done({ error: "Generation outcome is unknown. Check this request before starting another", code: "provider_outcome_unknown", request_id: input.requestId, persistence: "unknown" }, 503);
     }
