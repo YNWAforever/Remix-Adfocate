@@ -6,10 +6,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const h = vi.hoisted(() => ({
   fetchGifts: vi.fn(), createGift: vi.fn(), updateGift: vi.fn(), addGiftCodes: vi.fn(),
   can: vi.fn(() => true),
+  workspace: "ws1",
 }));
 vi.mock("@tanstack/react-router", async (i) => ({ ...(await i<object>()), createFileRoute: () => (o: unknown) => o }));
 vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, staff: { userId: "u1", email: "a@x" }, reportAuthError: vi.fn() }) }));
-vi.mock("@/components/admin/AdminWorkspaceContext", () => ({ useAdminWorkspace: () => ({ workspace: "ws1", setWorkspace: vi.fn() }) }));
+vi.mock("@/components/admin/AdminWorkspaceContext", () => ({ useAdminWorkspace: () => ({ workspace: h.workspace, setWorkspace: vi.fn() }) }));
 vi.mock("@/components/admin/StaffAccessContext", () => ({ useStaffAccess: () => ({ can: h.can }) }));
 vi.mock("@/lib/admin", () => {
   class AdminRequestError extends Error {
@@ -31,15 +32,18 @@ const gift = {
   created_at: "2026-12-01T00:00:00Z", codes_available: 3,
 };
 
+const C = (Route as unknown as { component: React.ComponentType }).component;
 function r() {
-  const C = (Route as unknown as { component: React.ComponentType }).component;
-  return render(<QueryClientProvider client={new QueryClient()}><C /></QueryClientProvider>);
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><C /></QueryClientProvider>);
+  return { ...view, rerender: () => view.rerender(<QueryClientProvider client={client}><C /></QueryClientProvider>) };
 }
 
 describe("admin rewards", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.can.mockReturnValue(true);
+    h.workspace = "ws1";
     h.fetchGifts.mockResolvedValue({ gifts: [gift] });
   });
 
@@ -89,5 +93,16 @@ describe("admin rewards", () => {
     fireEvent.change(within(form).getByLabelText("兌換碼"), { target: { value: "AAA-1\nBBB-2, AAA-1\n" } });
     fireEvent.click(within(form).getByRole("button", { name: "加入 2 個" }));
     await waitFor(() => expect(h.addGiftCodes).toHaveBeenCalledWith("ws1", "g1", ["AAA-1", "BBB-2"]));
+  });
+
+  it("drops an open draft when staff switch to another brand", async () => {
+    const view = r();
+    fireEvent.click(await screen.findByRole("button", { name: "+ 新獎賞" }));
+    fireEvent.change(within(screen.getByRole("form", { name: "新獎賞" })).getByLabelText("名稱"), { target: { value: "A 的草稿" } });
+    h.workspace = "ws2";
+    view.rerender();
+    await waitFor(() => expect(h.fetchGifts).toHaveBeenCalledWith("ws2"));
+    expect(screen.queryByRole("form", { name: "新獎賞" })).not.toBeInTheDocument();
+    expect(h.createGift).not.toHaveBeenCalled();
   });
 });

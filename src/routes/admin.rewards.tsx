@@ -32,8 +32,13 @@ const bodyFrom = (form: Form): AdminGiftInput => ({
 });
 
 function RewardsAdmin() {
-  const { authed, reportAuthError } = useAdminAuth();
   const { workspace } = useAdminWorkspace();
+  // Keyed by workspace: switching brands drops open drafts, so nothing saves into the wrong brand.
+  return <RewardsForWorkspace key={workspace} workspace={workspace} />;
+}
+
+function RewardsForWorkspace({ workspace }: { workspace: string }) {
+  const { authed, reportAuthError } = useAdminAuth();
   const access = useStaffAccess();
   // Without access context (previews) the API still enforces reward.settings.
   const canEdit = access ? access.can("reward.settings") : true;
