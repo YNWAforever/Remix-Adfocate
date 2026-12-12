@@ -19,10 +19,11 @@ export function AcademyLearning({ creatorId, slug }: { creatorId: string; slug: 
     <button className="underline" onClick={refresh}>{en ? "Retry lessons" : "重試載入單元"}</button>
   </div>;
   const learning = query.data;
+  // A course with no published lessons and no history shows only its written content.
+  if (learning.progress.total === 0 && learning.history.length === 0) return null;
   return <section aria-label={en ? "Course lessons" : "課程單元"} className="space-y-4">
     <h2 className="font-heading text-lg font-bold">{en ? "Course lessons" : "課程單元"}</h2>
     <p role="status">{learning.progress.completed} / {learning.progress.total} {en ? "completed" : "已完成"}</p>
-    {learning.progress.total === 0 && <p>{en ? "No published lessons yet. Content is being prepared." : "尚未有已發布單元，內容準備中。"}</p>}
     {(query.isError || complete.error) && <div role="alert" className="space-y-2 border-2 border-[var(--color-ink)] p-3">
       <p>{complete.error instanceof ApiError && complete.error.status === 409
         ? en ? "This lesson version changed. Your earlier completion is preserved; reload before retrying." : "單元版本已更新，舊完成紀錄仍保留；請重新載入後再試。"
