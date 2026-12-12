@@ -1460,6 +1460,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     // ── app: campaigns ────────────────────────────────────────
     "app.nav.campaigns": "Challenges",
     "app.admin.tabCampaigns": "Challenges",
+    "app.admin.tabRewards": "Rewards",
     "app.campaigns.title": "Challenges",
     "app.campaigns.active": "Active",
     "app.campaigns.upcoming": "Upcoming",
@@ -3057,6 +3058,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     // ── app: campaigns ────────────────────────────────────────
     "app.nav.campaigns": "挑戰",
     "app.admin.tabCampaigns": "挑戰",
+    "app.admin.tabRewards": "獎賞",
     "app.campaigns.title": "挑戰",
     "app.campaigns.active": "進行中",
     "app.campaigns.upcoming": "即將開始",

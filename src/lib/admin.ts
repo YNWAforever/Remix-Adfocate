@@ -783,6 +783,7 @@ export const adminKeys = {
   campaigns: (workspace: string, status: string) => ["admin-campaigns", workspace, status] as const,
   campaignDetail: (id: string) => ["admin-campaign", id] as const,
   campaignLeaderboard: (id: string) => ["admin-campaign-board", id] as const,
+  gifts: (workspace: string) => ["admin-gifts", workspace] as const,
 };
 
 function wsq(workspace?: string) {
@@ -1161,6 +1162,40 @@ export function fetchCampaigns(workspace: string, status: string) {
 export function fetchCampaign(id: string) {
   return adminFetch<{ campaign: AdminCampaign; missions: AdminCampaignMission[]; participants: number }>(`/admin/campaigns/${id}`);
 }
+// ---- Rewards (redemption gifts) ------------------------------------------
+
+export type AdminGiftType = "voucher" | "physical" | "digital" | "experience";
+export type AdminGift = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  points_cost: number;
+  stock_remaining: number;
+  gift_type: AdminGiftType;
+  image_url: string | null;
+  status: "available" | "closed";
+  valid_from: string | null;
+  valid_to: string | null;
+  created_at: string;
+  codes_available: number;
+};
+export type AdminGiftInput = Partial<Pick<AdminGift, "name" | "description" | "category" | "points_cost" | "gift_type" | "image_url" | "status" | "valid_from" | "valid_to">>;
+
+export function fetchGifts(workspace: string) {
+  return adminFetch<{ gifts: AdminGift[] }>(`/admin/gifts?${wsq(workspace)}`);
+}
+export function createGift(workspace: string, body: AdminGiftInput) {
+  return adminFetch<{ gift: AdminGift }>(`/admin/gifts?${wsq(workspace)}`, { method: "POST", body: JSON.stringify(body) });
+}
+export function updateGift(workspace: string, id: string, patch: AdminGiftInput) {
+  return adminFetch<{ gift: AdminGift }>(`/admin/gifts/${encodeURIComponent(id)}?${wsq(workspace)}`, { method: "PATCH", body: JSON.stringify(patch) });
+}
+export function addGiftCodes(workspace: string, id: string, codes: string[]) {
+  return adminFetch<{ added: number }>(`/admin/gifts/${encodeURIComponent(id)}/codes?${wsq(workspace)}`, { method: "POST", body: JSON.stringify({ codes }) });
+}
+
 export function createCampaign(body: Partial<CampaignDraftInput>) {
   return adminFetch<{ campaign: AdminCampaign }>("/admin/campaigns", { method: "POST", body: JSON.stringify(body) });
 }
