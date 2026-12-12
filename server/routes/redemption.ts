@@ -25,6 +25,7 @@ redemptionRoutes.get("/gifts", async (c) => {
     .from("redemption_gifts")
     .select("id, name, description, category, points_cost, stock_remaining, gift_type, image_url, status")
     .eq("workspace_id", c.get("workspaceId"))
+    .eq("status", "available")          // staff can switch a gift off; it leaves the shop
     .order("points_cost", { ascending: true });
   if (category && category !== "全部") q = q.eq("category", category);
   const { data, error } = await q;
