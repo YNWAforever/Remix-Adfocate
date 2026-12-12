@@ -50,7 +50,10 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const saved = profiles.data?.brands ?? [];
   const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
   const brand = brandsAvailable && !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
-  const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string } | null>(null);
+  const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string; messageId?: string } | null>(null);
+  // Track the originating turn, since an approved preference can be reworded.
+  // This set lives only for the current owner and never stores message text.
+  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
   const [commandLoginRequired, setCommandLoginRequired] = useState(false);
   const loginRequired = [me, history, profiles, ...(threadId ? [detail] : [])].some(query =>
@@ -67,9 +70,12 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
     setCursor({ brandId: id, page: 0 });
     void navigate({ to: "/creator", search: id ? { brand: id } : {} });
   }
-  function openSettings(adding: boolean, memory?: string) {
+  function finishSuggestion(messageId: string) {
+    setReviewed(previous => new Set(previous).add(messageId));
+  }
+  function openSettings(adding: boolean, memory?: string, messageId?: string) {
     if (!brand) { void profiles.refetch(); return; }
-    setSettings({ adding, memory, brand: adding ? { ...defaultBrand, id: crypto.randomUUID() } : brand });
+    setSettings({ adding, memory, messageId, brand: adding ? { ...defaultBrand, id: crypto.randomUUID() } : brand });
   }
   const rawName = me.data?.display_name?.trim();
   const name = rawName && !rawName.includes("@") ? rawName : null;
@@ -85,7 +91,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
       current ? <ThreadContent key={`${threadId}:${owner}`} detail={current} skill={skill}
         autoSend={autoSend || (created?.id === current.thread.id && created.owner === owner)}
         onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
-        brand={brand} remember={value => openSettings(false, value)}/> :
+        brand={brand} reviewed={reviewed} skipSuggestion={finishSuggestion}
+        remember={(value, messageId) => openSettings(false, value, messageId)}/> :
       brandId && !brand && !profiles.isPending ? <StudioError><Link to="/creator">{tx("返回我的工作室", "Return to my studio")}</Link></StudioError> :
       <section className="cs-welcome">
         <Sprout/>
@@ -99,6 +106,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
     {brandsAvailable && settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
       onSaved={result => {
         client.setQueryData(brandKey, { brands: [...saved.filter(b => b.id !== result.id), result] });
+        if (settings.messageId) finishSuggestion(settings.messageId);
         setSettings(null);
         if (settings.adding) selectBrand(result.id);
       }}/>}
@@ -120,16 +128,17 @@ function progressLabel(step: string, tx: (zh: string, en: string) => string) {
   return tx("正在處理…", "Working…");
 }
 
-function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember }: {
+function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
-  identityKey: string; onLoginRequired: () => void; brand?: StudioBrand; remember: (value: string) => void;
+  identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
+  reviewed: ReadonlySet<string>; skipSuggestion: (messageId: string) => void;
+  remember: (value: string, messageId: string) => void;
 }) {
   const { lang } = useI18n();
   const scrollArea = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
-  const [dismissed, setDismissed] = useState("");
   const [choice, setChoice] = useState("");
   const tx = useStudioText(), client = useQueryClient();
   const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat"), [input, setInput] = useState(detail.messages.length ? "" : detail.thread.initial_prompt ?? "");
@@ -443,10 +452,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
                   {choices.length > 0 && <b>{"ABC"[i]}</b>}{text}
                 </button>)}
             </div>
-            {mayRemember && candidate && lastUser?.id !== dismissed && !brand.profile.memories.includes(candidate) &&
+            {mayRemember && candidate && lastUser && !reviewed.has(lastUser.id) && !brand.profile.memories.includes(candidate) &&
               <div className="cs-suggestion"><Brain/><span>{candidate}</span>
-                <button className="cs-action" onClick={() => remember(candidate)}>{tx("記住這個偏好", "Remember this")}</button>
-                <button className="cs-icon" aria-label={tx("略過", "Skip")} onClick={() => setDismissed(lastUser?.id ?? "")}><X/></button>
+                <button className="cs-action" onClick={() => remember(candidate, lastUser.id)}>{tx("記住這個偏好", "Remember this")}</button>
+                <button className="cs-icon" aria-label={tx("略過", "Skip")} onClick={() => skipSuggestion(lastUser.id)}><X/></button>
               </div>}
           </div>}
         </StudioTranscript>

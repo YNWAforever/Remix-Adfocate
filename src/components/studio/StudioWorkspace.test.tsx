@@ -11,7 +11,7 @@ vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
 vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
 const brandSupport=vi.hoisted(()=>({ available: true }));
-vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate}),useQuery:({queryKey}:{queryKey:string[]})=>
+vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:[]}} :
   {data:{workflow:{state:"drafting"},pendingReward:null,workItems:[{id:"item",title:"Reel",state:"drafting",draft:{revision:2}}]}}}));
 import { StudioWorkspace } from "./StudioWorkspace";
@@ -96,6 +96,45 @@ beforeEach(()=>{
   h.historyError=null;h.history=[];
   h.chat.mockReset();
   h.pending=false;h.mutate.mockReset();h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
+});
+it("keeps a preference suggestion through a failed save and clears it after accepting edited wording",async()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"記住：我喜歡廣東話。",created_at:"2026-11-09"},
+    {id:"m2",role:"assistant",content:"這是文案草稿。",created_at:"2026-11-09"},
+  ]};
+  const apiFetch=vi.spyOn(api,"apiFetch").mockRejectedValueOnce(new ApiError(503,"busy","retry"))
+    .mockResolvedValueOnce({id:null,revision:1,profile:{memories:["用簡短廣東話"]}});
+  const prototype=HTMLDialogElement.prototype;
+  const show=Object.getOwnPropertyDescriptor(prototype,"showModal");
+  const close=Object.getOwnPropertyDescriptor(prototype,"close");
+  Object.defineProperties(prototype,{
+    showModal:{configurable:true,value(this:HTMLDialogElement){this.open=true;}},
+    close:{configurable:true,value(this:HTMLDialogElement){this.open=false;}},
+  });
+  try {
+    const view=render(<StudioWorkspace threadId="thread"/>);
+    const suggestion=() => screen.queryByRole("button",{name:"記住這個偏好"});
+    fireEvent.click(suggestion()!);
+    const field=screen.getByRole("textbox",{name:"偏好 1"});
+    expect(field).toHaveValue("我喜歡廣東話");
+    fireEvent.change(field,{target:{value:"用簡短廣東話"}});
+    expect(apiFetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"儲存"}));
+    await screen.findByText("未能儲存，請再試一次。");
+    expect(field).toHaveValue("用簡短廣東話");
+    expect(suggestion()).not.toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"儲存"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+    expect(JSON.parse(String(apiFetch.mock.calls[1][1]?.body)).profile.memories).toEqual(["用簡短廣東話"]);
+    expect(suggestion()).toBeNull();
+    view.rerender(<StudioWorkspace/>);
+    view.rerender(<StudioWorkspace threadId="thread"/>);
+    expect(suggestion()).toBeNull();
+    expect(screen.getByText("記住：我喜歡廣東話。")).toBeVisible();
+  } finally {
+    if(show) Object.defineProperty(prototype,"showModal",show); else Reflect.deleteProperty(prototype,"showModal");
+    if(close) Object.defineProperty(prototype,"close",close); else Reflect.deleteProperty(prototype,"close");
+  }
 });
 it("keeps the current chat usable without offering unavailable brand writes",()=>{
   brandSupport.available=false;
