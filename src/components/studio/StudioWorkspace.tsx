@@ -45,10 +45,11 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner);
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
   const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
-    queryFn: () => apiFetch<{ brands: StudioBrand[] }>("/studio/brands") });
+    queryFn: () => apiFetch<{ available?: boolean; brands: StudioBrand[] }>("/studio/brands") });
+  const brandsAvailable = profiles.data?.available !== false;
   const saved = profiles.data?.brands ?? [];
   const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
-  const brand = !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
+  const brand = brandsAvailable && !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
   const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string } | null>(null);
   const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
   const [commandLoginRequired, setCommandLoginRequired] = useState(false);
@@ -73,7 +74,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const rawName = me.data?.display_name?.trim();
   const name = rawName && !rawName.includes("@") ? rawName : null;
   const current = threadId && !detail.isError && detail.data?.thread.id === threadId ? detail.data : undefined;
-  return <StudioFrame brands={brands} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
+  return <StudioFrame brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
       onRetry={history.isError ? () => void history.refetch() : undefined}>
@@ -95,7 +96,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
             void navigate({ to: "/creator", search: { c: thread.id } });
           }}/>
       </section>}
-    {settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
+    {brandsAvailable && settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
       onSaved={result => {
         client.setQueryData(brandKey, { brands: [...saved.filter(b => b.id !== result.id), result] });
         setSettings(null);

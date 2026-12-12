@@ -89,7 +89,6 @@ const REVIEWED_FILES = [
   "20261104134202_kocmax_publish_intents.sql",
   "20261113090000_creator_resubmission.sql",
   "20261113090001_active_assignment_xp_neutrality.sql",
-  "20261213001000_studio_brand_profiles.sql",
 ] as const;
 
 // Pinned by checksum in manifest.ts, so the fixture copies the repository's real bytes instead of
@@ -177,25 +176,9 @@ async function fixture(
 }
 
 describe("release migration manifest", () => {
-  it("classifies brand memory and denies direct browser access to profiles and writes", async () => {
-    const manifest = await buildManifest(resolve("."));
-    const brand = manifest.migrations.at(-1)!;
-    expect(brand.version).toBe("20261213001000");
-    expect(brand.dependsOn).toEqual(["20261030195424", "20261031121000"]);
-    expect(brand.capabilities).toEqual(expect.arrayContaining([
-      "rls:public.studio_brand_profiles",
-      "constraint:public.studio_threads.studio_thread_brand",
-      "trigger:public.creators.studio_z_brand_cleanup",
-      "grant-removed:authenticated.public.studio_brand_profiles(select)",
-      "grant-removed:anon.public.studio_brand_profiles(insert)",
-      "grant-removed:authenticated.public.save_studio_brand(uuid,uuid,uuid,integer,jsonb)",
-      "grant-removed:public.public.create_studio_brand_thread(uuid,uuid,uuid,jsonb)",
-    ]));
-  });
-
   it("classifies neutral assignment primitives after the recorded release head without widening ACLs", async () => {
     const manifest = await buildManifest(resolve("."));
-    const neutral = manifest.migrations.find(item => item.version === "20261113090001")!;
+    const neutral = manifest.migrations.at(-1)!;
     expect(neutral.version).toBe("20261113090001");
     expect(neutral.name).toBe("active_assignment_xp_neutrality");
     expect(neutral.dependsOn).toEqual(["20260805120000", "20261029120000", "20261113090000"]);
@@ -234,7 +217,7 @@ describe("release migration manifest", () => {
     expect(await validateManifest(manifest, resolve("."))).toEqual([]);
   });
 
-  it.each(["20261103215321", "20261104134202", "20261213001000"])("rejects omitted dependencies, denied grants and SQL drift for %s", async version => {
+  it.each(["20261103215321", "20261104134202"])("rejects omitted dependencies, denied grants and SQL drift for %s", async version => {
     const root = await fixture();
     const manifest = await buildManifest(root);
     const omittedDependency = structuredClone(manifest) as MutableManifest;

@@ -110,6 +110,22 @@ describe("Studio conversation classification before assistant egress", () => {
     expect(chat).toHaveBeenCalledOnce(); expect(reads).toEqual([]);
   });
 
+  it("does not read the optional profile table on a pre-brand Studio thread", async () => {
+    vi.stubEnv("STUDIO_THREADS", "true");
+    const { send, chat, reads } = setup({ studio: true });
+    expect((await send()).status).toBe(200);
+    expect(chat).toHaveBeenCalledOnce();
+    expect(reads.some(read => read.table === "studio_brand_profiles")).toBe(false);
+  });
+
+  it("does not treat an inaccessible named brand as personal or legacy", async () => {
+    vi.stubEnv("STUDIO_THREADS", "true");
+    const { send, chat, rpc } = setup({ studio: true, brandId: "not-owned" });
+    expect((await send()).status).toBe(503);
+    expect(chat).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("only sends the thread's brand and enabled preferences to the model (memory=%s)", async memoryEnabled => {
     vi.stubEnv("STUDIO_THREADS", "true");
     const profile = { ...defaultBrand.profile, name: "Island Coffee", memories: ["Short Cantonese captions"], memoryEnabled };

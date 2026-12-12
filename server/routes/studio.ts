@@ -7,6 +7,7 @@ import { authorizeStudioCommand, redactRevokedIntegrationOutputs } from "../lib/
 import { answerFingerprint, readToolTraces } from "../lib/studio/toolTraces.js";
 import { IntegrationError } from "../lib/integrations/policy.js";
 import { parseBrandProfile } from "../../src/lib/studio/brand.js";
+import { missingBrandColumn, missingBrandTable, readOwnedThread } from "../lib/studio/brandSchema.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const studioRoutes = new Hono<Env>();
@@ -19,6 +20,7 @@ studioRoutes.get("/brands", async c => {
   const creator = c.get("userId");
   const result = await serviceClient().from("studio_brand_profiles").select("id,profile,revision")
     .eq("creator_id", creator).eq("workspace_id", c.get("workspaceId")).order("id");
+  if (result.error && missingBrandTable(result.error)) return c.json({ available: false, brands: [] });
   if (result.error) return dbError(c, result.error, "brands_unavailable", 503);
   return c.json({ brands: result.data.map(brand => ({ ...brand, id: brand.id === creator ? null : brand.id })) });
 });
@@ -47,10 +49,24 @@ studioRoutes.get("/threads", async c => {
   const page = Math.floor(Math.max(0, Math.min(1000, Number(c.req.query("page")) || 0)));
   const brand = c.req.query("brand");
   if (brand && !uuid.test(brand)) return c.json({ code: "INVALID_INPUT" }, 400);
-  const query = serviceClient().from("studio_threads").select("id,title,topic,mission_id,conversation_id,revision,created_at,brand_id")
-    .eq("creator_id", c.get("userId")).eq("workspace_id", c.get("workspaceId"));
+  const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
+  const query = client.from("studio_threads").select("id,title,topic,mission_id,conversation_id,revision,created_at,brand_id")
+    .eq("creator_id", creator).eq("workspace_id", workspace);
   const result = await (brand ? query.eq("brand_id", brand) : query.is("brand_id", null))
     .order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
+  if (result.error && missingBrandColumn(result.error)) {
+    if (brand) return c.json({ code: "not_found" }, 404);
+    // A migration can finish between the two reads. Reject a mixed result
+    // instead of returning any named-brand titles to the personal history.
+    const legacy = await client.from("studio_threads").select("*")
+      .eq("creator_id", creator).eq("workspace_id", workspace)
+      .order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
+    if (legacy.error) return dbError(c, legacy.error, "studio_unavailable", 503);
+    if (legacy.data.some(t => t.brand_id !== undefined)) return c.json({code: "studio_context_changed"}, 409);
+    const threads = legacy.data.map(({id,title,topic,mission_id,conversation_id,revision,created_at}) =>
+      ({id,title,topic,mission_id,conversation_id,revision,created_at}));
+    return c.json({ threads, nextPage: threads.length === 30 ? page + 1 : null });
+  }
   if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
   return c.json({ threads: result.data, nextPage: result.data.length === 30 ? page + 1 : null });
 });
@@ -58,8 +74,7 @@ studioRoutes.get("/threads/:id", async c => {
   const id = c.req.param("id");
   if (!uuid.test(id)) return c.json({ code: "not_found" }, 404);
   const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
-  const thread = await client.from("studio_threads").select("id,title,initial_prompt,topic,mission_id,conversation_id,revision,created_at,brand_id")
-    .eq("id", id).eq("creator_id", creator).eq("workspace_id", workspace).maybeSingle();
+  const thread = await readOwnedThread(client, creator, workspace, "id", id);
   if (thread.error) return dbError(c, thread.error, "studio_unavailable", 503);
   if (!thread.data) return c.json({ code: "not_found" }, 404);
   const [sources, briefs, shares, messages] = await Promise.all([

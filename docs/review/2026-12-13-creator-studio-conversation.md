@@ -29,6 +29,8 @@ In the reference, choosing a starter populated a draft. The example conversation
 
 ## Try a complete conversation
 
+Use the local Studio fixture to try the whole flow. On a database with the original Studio schema, start at step 2 and skip steps 3 and 6. The composer, editable suggestions, history and briefs work independently of brand storage.
+
 1. Open **設定 · 我的品牌** and name a café. Add a tone of voice, then save.
 2. Send **幫我寫新店開張的 IG 貼文。記住：我喜歡用親切的廣東話。**
 3. Choose **記住這個偏好** to review, edit and approve the wording. The preference is optional.
@@ -42,12 +44,13 @@ Reuse the composer, option parsing, review interaction and brand profile shape. 
 
 ## Release and evidence
 
-- **Hold for the Phase 3 release.** Its approved scope contains 67 migrations. This change adds another migration for the next review. Keep the existing release checks and approval boundaries in place. Reconcile the manifest with any other pending schema changes before merging.
-- Apply `supabase/migrations/20261213001000_studio_brand_profiles.sql` before releasing the updated API. It adds private profiles and an optional brand reference. Existing conversations stay under My Brand. The migration was exercised in an isolated PostgreSQL fixture.
+- **The Phase 3 release still contains 67 migrations.** The chat works on that schema. Brand controls appear only when profile storage is available. A permissions error stays an error, and a request for a named brand never falls back to personal history.
+- [Brand storage proposal](../../supabase/proposals/studio-brand-profiles/manifest.json) and [its SQL](../../supabase/proposals/studio-brand-profiles/20261213001000_studio_brand_profiles.sql) are outside the active migration directory. The PostgreSQL fixture exercises both the existing chats and the proposed upgrade. The proposal has no production approval.
+- For a later database release, reconcile the proposal with any other pending changes, register it in the release manifest, and follow the approved migration workflow. Existing chats stay under My Brand. Verify a profile save, a cross-brand switch, and a new assistant turn in staging before activating it in production.
 - The existing `VITE_STUDIO_SHELL`, `VITE_STUDIO_THREADS` and `STUDIO_THREADS` flags still control access. External providers and signed proposals retain their own configuration. The UI never enables them.
 - Cross-chat memory uses approved preferences only. Suggestions recognize common Cantonese, Chinese and English preference phrases in the creator’s own message. The assistant can offer two or three lettered options. Other answers have follow-up prompts. This approach depends on the response format. The ordinary text composer remains available.
 - Desktop and phone walkthroughs of the new UI used sample conversations and local replies. The local demo resets on refresh. I inspected the live sites without posting messages or changing account settings.
-- The production build and targeted lint passed. Across the Studio and assistant suites, 435 tests passed and three Supabase integration tests skipped because the test environment was unavailable. A check of the production JavaScript found no local preview controls or sample reply markers.
+- The local Studio and assistant tests use fixtures for the database and model. The GitHub integration job also exercises the current schema on a disposable Supabase stack. Production JavaScript excludes the local preview controls and sample responses.
 - Not verified — paid or connected tools, live provider reliability, production migration, physical phone keyboards, animation playback at reduced speed or production deployment. Before rollout, verify a real provider turn in staging and reopen it after a reload.
 
 Approve for local review.

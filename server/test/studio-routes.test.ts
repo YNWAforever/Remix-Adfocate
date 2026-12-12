@@ -2,20 +2,61 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../app";
 import { defaultBrand } from "../../src/lib/studio/brand";
-const mock=vi.hoisted(()=>({rpc:vi.fn(),reads:[] as Array<{table:string;filters:Array<[string,unknown]>;selection:string}>,rows:{} as Record<string,unknown>}));
+const mock=vi.hoisted(()=>({rpc:vi.fn(),reads:[] as Array<{table:string;filters:Array<[string,unknown]>;selection:string}>,rows:{} as Record<string,unknown>,errors:[] as {code:string;message:string}[]}));
 vi.mock("../lib/supabase",()=>({serviceClient:()=>({rpc:mock.rpc,from:(table:string)=>{
   const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
-  const q={select:(fields:string)=>{read.selection=fields;return q;},eq:(key:string,value:unknown)=>{read.filters.push([key,value]);return q;},order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
-    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:mock.rows[table]??null,error:null}).then(resolve)};return q;
+  const filter = (key:string,value:unknown)=>{read.filters.push([key,value]);return q;};
+  const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
+    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:mock.rows[table]??null,error:mock.errors.shift()??null}).then(resolve)};return q;
 }})}));
 import { studioRoutes } from "../routes/studio";
 import { publicRoutes } from "../routes/public";
 const actor="00000000-0000-4000-8000-000000000011",workspace="00000000-0000-4000-8000-000000000001";
 const app=new Hono<Env>().use("*",async(c,next)=>{c.set("userId",actor);c.set("workspaceId",workspace);await next();}).route("/studio",studioRoutes).route("/public",publicRoutes);
-beforeEach(()=>{vi.stubEnv("STUDIO_THREADS","true");vi.stubEnv("PUBLIC_MISSION_PREVIEW","true");mock.rpc.mockReset();mock.reads=[];mock.rows={};});
+beforeEach(()=>{vi.stubEnv("STUDIO_THREADS","true");vi.stubEnv("PUBLIC_MISSION_PREVIEW","true");mock.rpc.mockReset();mock.reads=[];mock.rows={};mock.errors=[];});
 afterEach(()=>vi.unstubAllEnvs());
 it("disabled rollout never reads private studio storage",async()=>{
   vi.stubEnv("STUDIO_THREADS","false");expect((await app.request("/studio/threads")).status).toBe(404);expect(mock.reads).toEqual([]);
+});
+const missingBrandColumn = { code: "42703", message: "column studio_threads.brand_id does not exist" };
+it.each(["42P01", "PGRST205"])("reports missing profiles without disabling chat (%s)",async code=>{
+  mock.errors.push({ code, message: "Could not find the table 'public.studio_brand_profiles'" });
+  const response=await app.request("/studio/brands");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({available:false,brands:[]});
+});
+it("uses the owner-scoped personal history on the old schema and projects only summary fields",async()=>{
+  mock.errors.push(missingBrandColumn);
+  mock.rows.studio_threads=[{id:"example",title:"Tea",creator_id:actor,initial_prompt:"Private prompt",other:"internal"}];
+  const response=await app.request("/studio/threads");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({threads:[{id:"example",title:"Tea"}],nextPage:null});
+  expect(mock.reads[0].filters).toContainEqual(["brand_id",null]);
+  expect(mock.reads[1].filters).toEqual([["creator_id",actor],["workspace_id",workspace]]);
+});
+it("returns only the thread fields needed by its owner on the old schema",async()=>{
+  const id=crypto.randomUUID();
+  mock.rows.studio_threads={id,title:"Tea",initial_prompt:"My opening",creator_id:actor,other:"internal"};
+  const response=await app.request("/studio/threads/"+id);
+  expect(response.status).toBe(200);
+  expect((await response.json()).thread).toEqual({id,title:"Tea",initial_prompt:"My opening"});
+});
+it("never falls through to another brand during a schema transition",async()=>{
+  mock.errors.push(missingBrandColumn);
+  mock.rows.studio_threads=[{brand_id:crypto.randomUUID(),title:"Other brand"}];
+  const named=await app.request("/studio/threads?brand="+crypto.randomUUID());
+  expect(named.status).toBe(404);
+  expect(mock.reads).toHaveLength(1);
+  mock.errors.push(missingBrandColumn);
+  const crossed=await app.request("/studio/threads");
+  expect(crossed.status).toBe(409);
+  expect(await crossed.text()).not.toContain("Other brand");
+});
+it.each(["/studio/threads","/studio/brands"])("does not retry permission errors as legacy reads on %s",async path=>{
+  mock.errors.push({code:"42501",message:"permission denied for studio_brand_profiles or brand_id"});
+  const response=await app.request(path);
+  expect(response.status).toBe(503);
+  expect(mock.reads).toHaveLength(1);
 });
 it("keeps brand reads, writes and named chat creation scoped to the signed-in owner", async () => {
   const brand = { ...defaultBrand, id: crypto.randomUUID(), profile: { ...defaultBrand.profile, name: "Tea" } };

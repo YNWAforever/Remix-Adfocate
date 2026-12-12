@@ -1357,27 +1357,6 @@ const REVIEWED_MIGRATIONS = [
     ],
     transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
   },
-  {
-    version: "20261213001000", name: "studio_brand_profiles", phase: "assistant_requests",
-    dependsOn: ["20261030195424", "20261031121000"],
-    capabilities: [
-      "table:public.studio_brand_profiles", "rls:public.studio_brand_profiles",
-      "index:public.studio_brand_profiles.studio_brand_owner",
-      "column:public.studio_threads.brand_id", "constraint:public.studio_threads.studio_thread_brand",
-      "index:public.studio_threads.studio_brand_threads",
-      "function:private.studio_brand_cleanup", "trigger:public.creators.studio_z_brand_cleanup",
-      ...["select", "insert", "update", "delete"].flatMap(operation => [
-        `grant:service_role.public.studio_brand_profiles(${operation})`,
-        ...["anon", "authenticated"].map(role => `grant-removed:${role}.public.studio_brand_profiles(${operation})`),
-      ]),
-      "function:public.save_studio_brand", "function:public.create_studio_brand_thread",
-      ...["save_studio_brand(uuid,uuid,uuid,integer,jsonb)", "create_studio_brand_thread(uuid,uuid,uuid,jsonb)"].flatMap(signature => [
-        `grant:service_role.public.${signature}`,
-        ...["public", "anon", "authenticated"].map(role => `grant-removed:${role}.public.${signature}`),
-      ]),
-    ],
-    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
-  },
 ] as const satisfies readonly ReviewedMigration[];
 
 const NON_RELEASE_TIMESTAMP_MIGRATIONS = new Set([

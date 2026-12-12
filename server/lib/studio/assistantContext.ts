@@ -5,6 +5,7 @@ import type { ChatMessage } from "../llm.js";
 import type { StudioSource } from "../../../src/lib/studio/types.js";
 import { authorizeIntegrationSources, integrationReadable } from "../integrations/evidence.js";
 import { brandContext, parseBrandProfile } from "../../../src/lib/studio/brand.js";
+import { readOwnedThread } from "./brandSchema.js";
 
 /** How many saved turns of one conversation stay in the model prompt. */
 export const STUDIO_HISTORY_REQUESTS = 12;
@@ -15,15 +16,15 @@ export const STUDIO_HISTORY_REQUESTS = 12;
  * current). The creator's own earlier messages are still carried so the thread stays a
  * conversation. */
 export async function loadStudioContext(store: Pick<SupabaseClient,"from">, user: Pick<SupabaseClient,"from">, creator: string, workspace: string, conversation: string) {
-  const thread = await store.from("studio_threads").select("id,title,topic,mission_id,brand_id")
-    .eq("conversation_id",conversation).eq("creator_id",creator).eq("workspace_id",workspace).maybeSingle();
+  const thread = await readOwnedThread(store, creator, workspace, "conversation_id", conversation);
   if(thread.error) throw new Error("studio_unavailable");
   if(!thread.data) return undefined;
-  const brandId: string | null = thread.data.brand_id ?? null;
-  const brand = await store.from("studio_brand_profiles").select("profile,revision")
-    .eq("creator_id",creator).eq("workspace_id",workspace).eq("id",brandId ?? creator).maybeSingle();
+  const brandId = thread.data.brand_id;
+  const brand = brandId === undefined ? { data: null, error: null }
+    : await store.from("studio_brand_profiles").select("profile,revision")
+      .eq("creator_id",creator).eq("workspace_id",workspace).eq("id",brandId ?? creator).maybeSingle();
   const profile = parseBrandProfile(brand.data?.profile);
-  if (brand.error || (brandId && !profile)) throw new Error("brand_unavailable");
+  if (brand.error || ((brandId || brand.data) && !profile)) throw new Error("brand_unavailable");
   const preferences = profile && brandContext(profile);
   const sources=await store.from("studio_sources").select("*")
     .eq("thread_id",thread.data.id).eq("creator_id",creator).eq("workspace_id",workspace).order("created_at",{ascending:false}).limit(100);

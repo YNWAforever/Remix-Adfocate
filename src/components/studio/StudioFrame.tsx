@@ -21,6 +21,7 @@ type Props = {
 export function StudioFrame({ children, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry }: Props) {
   const tx = useStudioText();
   const [collapsed, setCollapsed] = useState(false);
+  const hasBrands = brands.length > 0;
   const [panel, setPanel] = useState<"menu" | "progress" | "history" | null>(null);
   const brandName = (b: StudioBrand) => b.profile.name || tx("我的品牌", "My brand");
   const search = brandId ? { brand: brandId } : {};
@@ -44,8 +45,8 @@ export function StudioFrame({ children, brands, activeBrand, brandId, brandError
     <footer>
       <button onClick={() => setPanel("progress")}><Trophy/>{tx("我的進度與獎賞", "Progress & rewards")}</button>
       <button onClick={() => setPanel("menu")}><LayoutGrid/>{tx("所有功能", "All features")}</button>
-      <button onClick={() => { setPanel(null); onSettings(false); }} disabled={!activeBrand && !brandError}>
-        <Settings2/>{tx("設定 · 我的品牌", "Settings · My brand")}</button>
+      {hasBrands && <button onClick={() => { setPanel(null); onSettings(false); }} disabled={!activeBrand && !brandError}>
+        <Settings2/>{tx("設定 · 我的品牌", "Settings · My brand")}</button>}
     </footer>
   </>;
   return <div className="cs-frame" data-collapsed={collapsed}>
@@ -58,7 +59,7 @@ export function StudioFrame({ children, brands, activeBrand, brandId, brandError
       <header className="cs-header">
         <button className="cs-icon cs-mobile" aria-label={tx("開啟選單", "Open menu")} onClick={() => setPanel("history")}><Menu/></button>
         {collapsed && <button className="cs-icon cs-desktop" aria-label={tx("展開側欄", "Open sidebar")} onClick={() => setCollapsed(false)}><PanelLeft/></button>}
-        <label className="cs-brand">
+        {hasBrands ? <label className="cs-brand">
           <Store/><span>{activeBrand ? brandName(activeBrand) : tx("品牌", "Brand")}</span><ChevronDown/>
           <select aria-label={tx("目前品牌", "Current brand")} value={brandId ?? ""} disabled={!activeBrand}
             onChange={event => {
@@ -69,12 +70,12 @@ export function StudioFrame({ children, brands, activeBrand, brandId, brandError
             {brands.map(b => <option key={b.id ?? "default"} value={b.id ?? ""}>{brandName(b)}</option>)}
             <option value="create">{tx("＋ 新增品牌…", "+ Add brand…")}</option>
           </select>
-        </label>
+        </label> : <span className="cs-brand">{tx("工作室", "Studio")}</span>}
         <span className="cs-separator">/</span>
         <div className="cs-title">{thread ? <h1 title={thread.title}>{thread.title}</h1> : tx("新對話", "New chat")}</div>
         <div className="cs-account">
           <Link className={`cs-icon ${collapsed ? "" : "cs-mobile"}`} to="/creator" search={search} aria-label={tx("新對話", "New chat")}><SquarePen/></Link>
-          <button className="cs-icon" aria-label={tx("設定", "Settings")} onClick={() => onSettings(false)}><Settings2/></button>
+          {hasBrands && <button className="cs-icon" aria-label={tx("設定", "Settings")} disabled={!activeBrand && !brandError} onClick={() => onSettings(false)}><Settings2/></button>}
           <LangToggle className="cs-lang"/>
           <Link className="cs-icon cs-desktop" to="/creator/notifications" aria-label={tx("通知", "Notifications")}><Bell/></Link>
           <Link className="cs-icon cs-profile cs-desktop" to="/creator/profile" aria-label={tx("個人帳號", "Profile")}><UserRound/></Link>

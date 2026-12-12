@@ -10,7 +10,10 @@ vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
 vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
-vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate}),useQuery:()=>({data:{workflow:{state:"drafting"},pendingReward:null,workItems:[{id:"item",title:"Reel",state:"drafting",draft:{revision:2}}]}})}));
+const brandSupport=vi.hoisted(()=>({ available: true }));
+vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate}),useQuery:({queryKey}:{queryKey:string[]})=>
+  queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:[]}} :
+  {data:{workflow:{state:"drafting"},pendingReward:null,workItems:[{id:"item",title:"Reel",state:"drafting",draft:{revision:2}}]}}}));
 import { StudioWorkspace } from "./StudioWorkspace";
 it("copies saved private content without writes, clears targets and focuses the editor",()=>{
   prepare();
@@ -87,11 +90,27 @@ it("failed copied save retains origin and sections; 401 removes the replacement 
 });
 beforeEach(()=>{
   vi.restoreAllMocks();
+  brandSupport.available=true;
   h.blocker=null;
   h.error=null;h.refetch.mockReset();
   h.historyError=null;h.history=[];
   h.chat.mockReset();
   h.pending=false;h.mutate.mockReset();h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
+});
+it("keeps the current chat usable without offering unavailable brand writes",()=>{
+  brandSupport.available=false;
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"我喜歡用廣東話。",created_at:"2026-11-09"},
+    {id:"m2",role:"assistant",content:"想從哪個角度開始？\nA. 日常\nB. 故事",created_at:"2026-11-09"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("combobox",{name:"目前品牌"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"記住這個偏好"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"設定 · 我的品牌"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:/B 故事/}));
+  expect(screen.getByRole("textbox",{name:"繼續討論"})).toHaveValue("故事");
+  expect(screen.getByRole("button",{name:"送出"})).toBeEnabled();
+  expect(h.chat).not.toHaveBeenCalled();
 });
 it("auto-sends the home prompt once when opening a new thread",async()=>{
   h.detail={...h.detail!,thread:{...h.detail!.thread,initial_prompt:"幫我看這個任務"},messages:[]} as StudioDetail;

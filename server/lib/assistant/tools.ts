@@ -126,6 +126,8 @@ export const STUDIO_TOOL_DEFS: ToolDef[] = [
   },
 ];
 
+// Only the owner-scoped thread read sets brandId. Undefined is a legacy thread,
+// null is the personal brand on a database with brand profiles installed.
 export type ToolScope = Readonly<{ workspaceId?: string | null; brandId?: string | null }>;
 
 type Client = Pick<SupabaseClient, "from">;
@@ -224,9 +226,12 @@ export async function runTool(name: string, argsJson: string, client: Client, sc
   }
 
   if (name === "get_my_saved_briefs") {
-    const query = client.from("studio_briefs")
-      .select("thread_id,version,sections,created_at,studio_threads!inner(brand_id)");
-    const briefs = await (scope?.brandId ? query.eq("studio_threads.brand_id", scope.brandId) : query.is("studio_threads.brand_id", null))
+    const query = scope?.brandId === undefined
+      ? client.from("studio_briefs").select("thread_id,version,sections,created_at")
+      : client.from("studio_briefs").select("thread_id,version,sections,created_at,studio_threads!inner(brand_id)");
+    const scoped = scope?.brandId === undefined ? query
+      : scope.brandId === null ? query.is("studio_threads.brand_id", null) : query.eq("studio_threads.brand_id", scope.brandId);
+    const briefs = await scoped
       .order("created_at", { ascending: false }).limit(20);
     if (briefs.error) return `error: ${briefs.error.message}`;
     const rows = (briefs.data ?? []) as Array<{ thread_id?: unknown; version?: unknown; sections?: unknown; created_at?: unknown }>;
@@ -286,7 +291,9 @@ export async function runTool(name: string, argsJson: string, client: Client, sc
 
   if (name === "get_my_recent_threads") {
     const query = client.from("studio_threads").select("title,topic,created_at");
-    const { data, error } = await (scope?.brandId ? query.eq("brand_id", scope.brandId) : query.is("brand_id", null))
+    const scoped = scope?.brandId === undefined ? query
+      : scope.brandId === null ? query.is("brand_id", null) : query.eq("brand_id", scope.brandId);
+    const { data, error } = await scoped
       .order("created_at", { ascending: false }).limit(10);
     if (error) return `error: ${error.message}`;
     return compact(JSON.stringify({ threads: data ?? [] }));
