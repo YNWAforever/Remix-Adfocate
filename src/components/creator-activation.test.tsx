@@ -203,7 +203,7 @@ describe("EarningsSummaryCard", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Earnings" })).toBeInTheDocument();
-    expect(screen.getByText("Cash credits (paid by Fimmick finance)")).toBeInTheDocument();
+    expect(screen.getByText("Cash credits")).toBeInTheDocument();
     expect(screen.getByText("Pending reward (not a payment)")).toBeInTheDocument();
     expect(screen.getByText("HK$1,234.50")).toBeInTheDocument();
     expect(screen.getByText("HK$250.00")).toBeInTheDocument();
@@ -227,7 +227,7 @@ describe("EarningsSummaryCard", () => {
     );
 
     expect(screen.getByRole("heading", { name: "收入" })).toBeInTheDocument();
-    expect(screen.getByText("現金獎賞（由 Fimmick 財務部發放）")).toBeInTheDocument();
+    expect(screen.getByText("現金獎賞")).toBeInTheDocument();
     expect(screen.getByText("處理中的獎賞（不是付款）")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "查看錢包詳情" })).toBeInTheDocument();
   });
