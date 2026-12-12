@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Env } from "../app.js";
 import { serviceClient, makeUserClient } from "../lib/supabase.js";
 import { persistScores } from "../lib/persistScores.js";
+import { providerDisplayName } from "../lib/providerDisplayName.js";
 import { buildPassport } from "../lib/passport.js";
 import { listSocialAccounts } from "../lib/social/repo.js";
 import { selectSocialAvatar } from "../lib/social/service.js";
@@ -71,10 +72,11 @@ meBootstrap.post("/bootstrap", async (c) => {
   const { data: ws } = await svc.from("workspaces").select("id").eq("slug", slug).single();
   if (!ws) return unknownWorkspace();
 
-  // Identity may be phone-primary or email — derive a non-empty display name.
-  // Phone-OTP users carry email === "" (empty string, not null), so use || not ??.
+  // Start from the name the sign-in provider gives (Google sends full_name / name). Otherwise
+  // the identity may be phone-primary or email; staff search matches the display name, so keep
+  // that identifier rather than a generic label. Phone-OTP users carry email === "", so use ||.
   const e164 = toE164(u.user.phone);
-  const displayName = u.user.email || e164 || "KOC";
+  const displayName = providerDisplayName(u.user.user_metadata) || u.user.email || e164 || "KOC";
 
   // Profile creation and balance recovery share the account-deletion row lock.
   // Missing migration is a recoverable failure, never a non-atomic fallback.

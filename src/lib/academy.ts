@@ -21,10 +21,12 @@ export type AcademyTrack = {
 export type AcademyPlaybook = {
   id: string; kind: AcademyKind; slug: string; title: string; emoji: string | null; color: string | null; sort: number;
   meta: { levels?: string[]; creatorAngle?: string; ideas?: string[]; measurementFocus?: string };
+  contentStatus?: "available" | "preparing";
 };
 export type AcademyResource = {
   id: string; kind: AcademyKind; slug: string; title: string; emoji: string | null; sort: number;
   meta: { type?: string; fileUrl?: string | null };
+  contentStatus?: "available" | "preparing";
 };
 export type AcademyBundle = {
   docs: AcademyDoc[]; tracks: AcademyTrack[]; playbooks: AcademyPlaybook[]; resources: AcademyResource[];
