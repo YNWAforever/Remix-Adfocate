@@ -54,6 +54,17 @@ suite("GET /api/academy (creator reads)", () => {
     expect(item.requiredLevel).toBe("L0");
   });
 
+  it("marks playbooks and templates without a body as preparing", async () => {
+    const body = await (await koreq("/academy?lang=en", jwt)).json();
+    for (const item of [...body.playbooks, ...body.resources]) expect(item.contentStatus).toMatch(/^(available|preparing)$/);
+    expect(body.docs[0].contentStatus).toBeUndefined();
+  });
+
+  it("opens a playbook via /doc/:slug but never a track", async () => {
+    expect((await koreq("/academy/doc/pb-beauty?lang=en", jwt)).status).toBe(200);
+    expect((await koreq("/academy/doc/a1?lang=en", jwt)).status).toBe(404);
+  });
+
   it("404s an unknown slug", async () => {
     const res = await koreq("/academy/doc/nope", jwt);
     expect(res.status).toBe(404);

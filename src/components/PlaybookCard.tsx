@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import type { AcademyPlaybook, AcademyResource } from "@/lib/academy";
 import { AcademyIcon } from "@/components/AcademyIcon";
 
@@ -12,7 +13,7 @@ export function PlaybookCard({ item }: Props) {
   if (isPlaybook(item)) {
     const levels = item.meta.levels ?? [];
     return (
-      <div className="pastel-card flex min-w-0 flex-col gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere]">
+      <Link to="/creator/academy/doc/$slug" params={{ slug: item.slug }} className="pastel-card flex min-w-0 flex-col gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere] hover:bg-[var(--color-cream)]">
         <div className="flex items-center gap-2">
           <AcademyIcon emoji={item.emoji} size={26} />
           <h3 className="min-w-0 font-heading font-semibold">{item.title}</h3>
@@ -27,16 +28,16 @@ export function PlaybookCard({ item }: Props) {
             </span>
           ))}
         </div>
-      </div>
+      </Link>
     );
   }
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere]">
+    <Link to="/creator/academy/doc/$slug" params={{ slug: item.slug }} className="flex min-w-0 items-center gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 [overflow-wrap:anywhere] hover:bg-[var(--color-cream)]">
       <AcademyIcon emoji={item.emoji} size={26} />
       <div className="min-w-0 flex-1">
         <h3 className="font-heading font-semibold leading-snug">{item.title}</h3>
         <p className="text-xs text-[var(--color-soft-ink)]">{item.meta.type}</p>
       </div>
-    </div>
+    </Link>
   );
 }

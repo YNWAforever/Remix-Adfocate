@@ -24,6 +24,8 @@ function GuideHub() {
   const readIds = creatorId ? getRead(creatorId) : new Set<string>();
   const docs = bundle?.docs ?? [];
   const readCount = docs.filter((d) => readIds.has(d.slug)).length;
+  // Playbooks and templates appear once staff give them content; until then there is nothing to open.
+  const library = bundle ? [...bundle.playbooks, ...bundle.resources].filter((item) => item.contentStatus === "available") : [];
 
   return (
     <div className="mx-auto max-w-lg p-4 lg:max-w-5xl space-y-6">
@@ -40,13 +42,14 @@ function GuideHub() {
             <GuideDocList docs={docs} readIds={readIds} />
           </section>
 
-          <section className="space-y-2">
-            <h2 className="font-heading font-bold">{t("app.guide.sectionPlaybooks")}</h2>
-            <div className="grid grid-cols-2 gap-3">
-              {bundle.playbooks.map((p) => <PlaybookCard key={p.slug} item={p} />)}
-              {bundle.resources.map((r) => <PlaybookCard key={r.slug} item={r} />)}
-            </div>
-          </section>
+          {library.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="font-heading font-bold">{t("app.guide.sectionPlaybooks")}</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {library.map((item) => <PlaybookCard key={item.slug} item={item} />)}
+              </div>
+            </section>
+          )}
 
           <section className="space-y-2">
             <div className="flex items-center justify-between">

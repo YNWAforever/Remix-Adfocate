@@ -48,7 +48,8 @@ function shape(r: Row, lang: string, withBody: boolean) {
     title: pick(r.title_en, r.title_zh, lang),
     excerpt: pick(r.excerpt_en, r.excerpt_zh, lang) || null,
     ...(withBody ? { body: pick(r.body_en, r.body_zh, lang) } : {}),
-    ...(r.kind === "track" ? { contentStatus: pick(r.body_en, r.body_zh, lang).trim() ? "available" : "preparing", ...(withBody ? { learningEnabled: true } : {}) } : {}),
+    ...(r.kind !== "guide_doc" ? { contentStatus: pick(r.body_en, r.body_zh, lang).trim() ? "available" : "preparing" } : {}),
+    ...(r.kind === "track" && withBody ? { learningEnabled: true } : {}),
     category: r.category, requiredLevel: r.required_level,
     emoji: r.emoji, color: r.color, sort: r.sort,
     meta: localizeMeta(r.metadata, lang),
@@ -72,12 +73,12 @@ academyRoutes.get("/", async (c) => {
   });
 });
 
-// ---- guide_doc detail (with body) ----
+// ---- guide_doc, playbook and resource detail (with body) ----
 academyRoutes.get("/doc/:slug", async (c) => {
   const supabase = makeUserClient(c.get("jwt"));
   const lang = c.req.query("lang") === "en" ? "en" : "zh-HK";
   const { data, error } = await supabase.from("academy_content").select(FULL_COLS)
-    .eq("status", "published").eq("kind", "guide_doc").eq("slug", c.req.param("slug")).maybeSingle();
+    .eq("status", "published").in("kind", ["guide_doc", "playbook", "resource"]).eq("slug", c.req.param("slug")).maybeSingle();
   if (error || !data) return c.json({ error: "not found", code: "not_found" }, 404);
   return c.json({ item: shape(data as unknown as Row, lang, true) });
 });

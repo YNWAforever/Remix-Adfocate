@@ -62,10 +62,10 @@ const bundle: AcademyBundle = {
     },
   ],
   playbooks: [
-    { id: "p1", kind: "playbook", slug: "pb1", title: "開箱攻略", emoji: "📦", color: "yellow", sort: 0, meta: { levels: ["L0"], creatorAngle: "示範真實使用情境" } },
+    { id: "p1", kind: "playbook", slug: "pb1", title: "開箱攻略", emoji: "📦", color: "yellow", sort: 0, meta: { levels: ["L0"], creatorAngle: "示範真實使用情境" }, contentStatus: "available" },
   ],
   resources: [
-    { id: "r1", kind: "resource", slug: "res1", title: "品牌指南範本", emoji: "📄", sort: 0, meta: { type: "pdf", fileUrl: null } },
+    { id: "r1", kind: "resource", slug: "res1", title: "品牌指南範本", emoji: "📄", sort: 0, meta: { type: "pdf", fileUrl: null }, contentStatus: "available" },
   ],
 };
 
@@ -102,10 +102,24 @@ describe("GuideHub page", () => {
     await waitFor(() => expect(screen.getByText("KOC新手訓練營")).toBeInTheDocument());
   });
 
-  it("renders a playbook and a resource from the fetched bundle", async () => {
+  it("renders a playbook and a resource from the fetched bundle, each opening its page", async () => {
     renderHub();
     await waitFor(() => expect(screen.getByText("開箱攻略")).toBeInTheDocument());
     expect(screen.getByText("品牌指南範本")).toBeInTheDocument();
+    expect(screen.getByText("開箱攻略").closest("a")).toHaveAttribute("href", "/creator/academy/doc/pb1");
+    expect(screen.getByText("品牌指南範本").closest("a")).toHaveAttribute("href", "/creator/academy/doc/res1");
+  });
+
+  it("leaves out playbooks and templates that have no content yet", async () => {
+    hoisted.fetchAcademy.mockResolvedValue({
+      ...bundle,
+      playbooks: bundle.playbooks.map((p) => ({ ...p, contentStatus: "preparing" as const })),
+      resources: bundle.resources.map((r) => ({ ...r, contentStatus: "preparing" as const })),
+    });
+    renderHub();
+    await waitFor(() => expect(screen.getByText("KOC新手訓練營")).toBeInTheDocument());
+    expect(screen.queryByText("攻略庫")).toBeNull();
+    expect(screen.queryByText("開箱攻略")).toBeNull();
   });
 
   it("shows progress count when creatorId is present", async () => {
