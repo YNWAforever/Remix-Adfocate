@@ -154,11 +154,11 @@ export type OnboardingStatus = { onboarding_step: number; onboarding_completed: 
 export type RecommendedMission = Pick<Mission, "id" | "slug" | "title" | "points_reward"> & Partial<Mission>;
 export type CompleteResult = { referral_code: string; onboarding_completed: boolean; onboarding_step: number };
 
-export function useMissions(category?: string) {
+export function useMissions(category?: string, request = apiFetch) {
   const qs = category && category !== "全部" ? `?category=${encodeURIComponent(category)}` : "";
   return useQuery({
     queryKey: ["missions", category ?? "全部"],
-    queryFn: async () => (await apiFetch<{ missions: Mission[] }>(`/missions${qs}`)).missions,
+    queryFn: async () => (await request<{ missions: Mission[] }>(`/missions${qs}`)).missions,
   });
 }
 export function useMission(slug: string) {
@@ -204,8 +204,8 @@ export function usePointHistory() {
     queryFn: async () => (await apiFetch<{ transactions: Txn[] }>("/wallet/points/history")).transactions,
   });
 }
-export function useMe() {
-  return useQuery({ queryKey: ["me"], queryFn: () => apiFetch<Me>("/me") });
+export function useMe(request = apiFetch) {
+  return useQuery({ queryKey: ["me"], queryFn: () => request<Me>("/me") });
 }
 
 export function useUpdateProfile() {
@@ -433,11 +433,11 @@ export type MyMission = {
   missions: { slug: string; title: string; category?: string; points_reward: number; mission_type: string; revision_limit?: number; creator_workflow_mode?: "legacy" | "active_workspace" };
 };
 
-export function useMyMissions(status?: SubmissionStatus) {
+export function useMyMissions(status?: SubmissionStatus, request = apiFetch) {
   const qs = status ? `?status=${status}` : "";
   return useQuery({
     queryKey: ["my-missions", status ?? "all"],
-    queryFn: async () => (await apiFetch<{ submissions: MyMission[] }>(`/missions/my${qs}`)).submissions,
+    queryFn: async () => (await request<{ submissions: MyMission[] }>(`/missions/my${qs}`)).submissions,
   });
 }
 

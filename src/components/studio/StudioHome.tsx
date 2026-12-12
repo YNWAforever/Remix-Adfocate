@@ -11,6 +11,7 @@ import { trackActivationEvent } from "@/lib/activationAnalytics";
 import type { StudioThread } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { inferTopic } from "@/lib/studio/conversation";
+import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioRecentThreads } from "./StudioRecentThreads";
@@ -67,7 +68,8 @@ export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } 
 export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void;
 } = {}) {
-  const tx = useStudioText(), missions = useMissions();
+  const review = useStudioReview();
+  const tx = useStudioText(), missions = useMissions(undefined, review?.request);
   const { lang } = useI18n();
   const [prompt, setPrompt] = useState(""), [missionId, setMissionId] = useState("");
   const [showAllTemplates, setShowAllTemplates] = useState(false);
@@ -168,7 +170,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
         <button className="cs-chip" key={card.id} aria-pressed={appliedTemplate === card.id} disabled={command.isPending}
           aria-label={tx(...card.title)} onClick={() => {
             fill(tx(...card.prompt), card.id);
-            trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
+            if (!review) trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
           }}>
           <card.icon/>{[tx("找任務", "Find missions"), tx("寫短片腳本", "Script a reel"), tx("想貼文點子", "Brainstorm posts"), tx("分析成效", "Review results")][index] ?? tx(...card.title)}
         </button>

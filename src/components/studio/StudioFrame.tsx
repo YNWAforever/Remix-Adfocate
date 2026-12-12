@@ -8,6 +8,7 @@ import { StudioLogo, useStudioText } from "./StudioPrimitives";
 import { destinationGroups } from "./StudioShell";
 import { StudioDialog } from "./StudioBrandSettings";
 import { StudioHome } from "./StudioHome";
+import { useStudioReview } from "@/lib/studio/review";
 import "./conversation.css";
 
 type Props = {
@@ -20,6 +21,7 @@ type Props = {
 
 export function StudioFrame({ children, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry }: Props) {
   const tx = useStudioText();
+  const review = useStudioReview();
   const [collapsed, setCollapsed] = useState(false);
   const hasBrands = brands.length > 0;
   const [panel, setPanel] = useState<"menu" | "progress" | "history" | null>(null);
@@ -43,8 +45,10 @@ export function StudioFrame({ children, brands, activeBrand, brandId, brandError
       </div>}
     </nav>
     <footer>
-      <button onClick={() => setPanel("progress")}><Trophy/>{tx("我的進度與獎賞", "Progress & rewards")}</button>
-      <button onClick={() => setPanel("menu")}><LayoutGrid/>{tx("所有功能", "All features")}</button>
+      {!review && <>
+        <button onClick={() => setPanel("progress")}><Trophy/>{tx("我的進度與獎賞", "Progress & rewards")}</button>
+        <button onClick={() => setPanel("menu")}><LayoutGrid/>{tx("所有功能", "All features")}</button>
+      </>}
       {hasBrands && <button onClick={() => { setPanel(null); onSettings(false); }} disabled={!activeBrand && !brandError}>
         <Settings2/>{tx("設定 · 我的品牌", "Settings · My brand")}</button>}
     </footer>
@@ -77,12 +81,16 @@ export function StudioFrame({ children, brands, activeBrand, brandId, brandError
           <Link className={`cs-icon ${collapsed ? "" : "cs-mobile"}`} to="/creator" search={search} aria-label={tx("新對話", "New chat")}><SquarePen/></Link>
           {hasBrands && <button className="cs-icon" aria-label={tx("設定", "Settings")} disabled={!activeBrand && !brandError} onClick={() => onSettings(false)}><Settings2/></button>}
           <LangToggle className="cs-lang"/>
-          <Link className="cs-icon cs-desktop" to="/creator/notifications" aria-label={tx("通知", "Notifications")}><Bell/></Link>
-          <Link className="cs-icon cs-profile cs-desktop" to="/creator/profile" aria-label={tx("個人帳號", "Profile")}><UserRound/></Link>
+          {!review && <>
+            <Link className="cs-icon cs-desktop" to="/creator/notifications" aria-label={tx("通知", "Notifications")}><Bell/></Link>
+            <Link className="cs-icon cs-profile cs-desktop" to="/creator/profile" aria-label={tx("個人帳號", "Profile")}><UserRound/></Link>
+          </>}
         </div>
       </header>
       <main id="main" className="cs-main">{children}</main>
-      <div className="cs-private"><LockKeyhole/>{tx("私人對話，分享前會先請你確認", "Private chat. You decide what to share.")}</div>
+      <div className="cs-private">{review
+        ? tx("工作室預覽 · 示例回覆，重新整理後重設", "Studio preview · Sample replies, resets on refresh")
+        : <><LockKeyhole/>{tx("私人對話，分享前會先請你確認", "Private chat. You decide what to share.")}</>}</div>
     </div>
     {panel && <StudioDialog className={`cs-${panel}-dialog`} title={panel === "menu" ? tx("所有功能", "All features")
       : panel === "progress" ? tx("我的進度與獎賞", "Progress & rewards") : tx("工作室", "Studio")} onClose={() => setPanel(null)}>

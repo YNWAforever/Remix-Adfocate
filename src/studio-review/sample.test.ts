@@ -1,0 +1,46 @@
+import {afterEach,expect,it,vi} from "vitest";
+import {studioReviewEnabled} from "../../scripts/studio-review-mode";
+import {defaultBrand, type StudioBrand} from "@/lib/studio/brand";
+import type {StudioDetail, StudioThread} from "@/lib/studio/types";
+import {createReviewClient} from "./sample";
+
+const preview = { VERCEL_ENV:"preview", VITE_STUDIO_REVIEW:"true", VITE_STUDIO_SHELL:"true", VITE_STUDIO_THREADS:"true" };
+afterEach(()=>vi.restoreAllMocks());
+
+it("only selects the sample entry for opted-in previews without sign-in configuration",()=>{
+  expect(studioReviewEnabled(preview)).toBe(true);
+  for(const override of [
+    {VERCEL_ENV:"production"}, {VERCEL_ENV:"development"}, {VERCEL_ENV:undefined},
+    {VITE_STUDIO_REVIEW:undefined}, {VITE_STUDIO_THREADS:"false"}, {VITE_STUDIO_SHELL:"false"},
+    {VITE_SUPABASE_URL:"https://example.invalid"}, {VITE_SUPABASE_ANON_KEY:"configured"},
+  ]) expect(studioReviewEnabled({...preview,...override})).toBe(false);
+});
+
+it("runs the interactive walkthrough in memory, keeps brands separate and never forwards requests",async()=>{
+  const fetch=vi.spyOn(globalThis,"fetch").mockRejectedValue(new Error("Network forbidden"));
+  const {request,reply}=createReviewClient();
+  const brand=await request<StudioBrand>("/studio/brands",{method:"PUT",body:JSON.stringify({
+    ...defaultBrand,id:"cafe",profile:{...defaultBrand.profile,name:"Island",memories:["Short lines"]},
+  })});
+  const post=(action:string,payload:object)=>({method:"POST",body:JSON.stringify({action,payload})});
+  const {result:thread}=await request<{result:StudioThread}>("/studio/commands",post("create_thread",{
+    brandId:brand.id,topic:"creation",title:"Coffee launch",initialPrompt:"Coffee launch",
+  }));
+  const body={conversation_id:thread.conversation_id,locale:"en"};
+  const first=await reply({...body,message:"Coffee launch"});
+  expect(first.answer).toContain("Island");
+  expect(first.answer).toContain("Short lines");
+  expect(first.answer).toContain("B. Tell the founder");
+  await reply({...body,message:"Founder story, 30 seconds"});
+  await request("/studio/commands",post("save_brief",{threadId:thread.id,revision:0,sections:[{id:"a",text:"Edited",sourceIds:[]}]}));
+  const detail=await request<StudioDetail>("/studio/threads/"+thread.id);
+  expect(detail.messages).toHaveLength(4);
+  expect(detail.briefs[0].sections[0].text).toBe("Edited");
+  expect(await request("/studio/threads")).toMatchObject({threads:[]});
+  expect(await request("/studio/threads?brand=cafe")).toMatchObject({threads:[{id:thread.id}]});
+  await expect(request("/studio/commands",post("share_brief",{threadId:thread.id,revision:1}))).rejects.toThrow();
+  await expect(request("/admin")).rejects.toThrow();
+  await expect(request("https://example.com/me")).rejects.toThrow();
+  expect(await createReviewClient().request("/studio/brands")).toEqual({brands:[]});
+  expect(fetch).not.toHaveBeenCalled();
+});

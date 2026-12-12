@@ -4,6 +4,7 @@ import { Brain, Check, Plus, Store, Trash2, X } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { brandFields, MAX_MEMORIES, MEMORY_LENGTH, type BrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { useStudioText } from "./StudioPrimitives";
+import { useStudioReview } from "@/lib/studio/review";
 
 export function StudioDialog({ title, onClose, children, className = "" }: {
   title: string; onClose: () => void; children: ReactNode; className?: string;
@@ -32,6 +33,7 @@ export function StudioBrandSettings({ brand, adding, memory, onSaved, onClose, o
   const tx = useStudioText();
   const [tab, setTab] = useState<"brand" | "memory">(memory === undefined ? "brand" : "memory");
   const client = useQueryClient();
+  const request = useStudioReview()?.request ?? apiFetch;
   const [draft, setDraft] = useState(() => memory === undefined ? brand.profile :
     { ...brand.profile, memories: [memory, ...brand.profile.memories] });
   const [saving, setSaving] = useState(false);
@@ -54,7 +56,7 @@ export function StudioBrandSettings({ brand, adding, memory, onSaved, onClose, o
     if (saving) return;
     setError(""); setSaving(true);
     try {
-      const result = await apiFetch<StudioBrand>("/studio/brands", { method: "PUT", body: JSON.stringify({
+      const result = await request<StudioBrand>("/studio/brands", { method: "PUT", body: JSON.stringify({
         ...brand, profile: { ...draft, memories: draft.memories.filter(m => m.trim()) },
       }) });
       onSaved(result);
