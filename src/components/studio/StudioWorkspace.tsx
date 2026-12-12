@@ -55,8 +55,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
   const brand = brandsAvailable && !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
   const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string; messageId?: string } | null>(null);
-  // Track the originating turn, since an approved preference can be reworded.
-  // This set lives only for the current owner and never stores message text.
+  // Keep skips local. Approved suggestions also survive a fresh sign-in via the brand profile.
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
   const [commandLoginRequired, setCommandLoginRequired] = useState(false);
@@ -428,7 +427,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const decision = ready && tab === "chat" ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
   const candidate = lastUser && memoryCandidate(lastUser.content);
-  const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES;
+  const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
+    lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
+    candidate && !brand.profile.memories.includes(candidate);
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
   function suggest(text: string) {
     setChoice(text);
@@ -470,7 +471,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
                   {choices.length > 0 && <b>{"ABC"[i]}</b>}{text}
                 </button>)}
             </div>
-            {mayRemember && candidate && lastUser && !reviewed.has(lastUser.id) && !brand.profile.memories.includes(candidate) &&
+            {mayRemember &&
               <div className="cs-suggestion"><Brain/><span>{candidate}</span>
                 <button className="cs-action" onClick={() => remember(candidate, lastUser.id)}>{tx("記住這個偏好", "Remember this")}</button>
                 <button className="cs-icon" aria-label={tx("略過", "Skip")} onClick={() => skipSuggestion(lastUser.id)}><X/></button>

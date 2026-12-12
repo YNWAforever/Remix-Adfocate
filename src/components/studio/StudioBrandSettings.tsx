@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Brain, Check, Plus, Store, Trash2, X } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { brandFields, MAX_MEMORIES, MEMORY_LENGTH, type BrandProfile, type StudioBrand } from "@/lib/studio/brand";
+import { brandFields, MAX_MEMORIES, MEMORY_LENGTH, recordSuggestionReview, type BrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { useStudioText } from "./StudioPrimitives";
 import { useStudioReview } from "@/lib/studio/review";
 
@@ -27,8 +27,9 @@ export function StudioDialog({ title, onClose, onBack, children, className = "" 
   </dialog>;
 }
 
-export function StudioBrandSettings({ brand, adding, memory, onSaved, onClose, onLoginRequired }: {
+export function StudioBrandSettings({ brand, adding, memory, messageId, onSaved, onClose, onLoginRequired }: {
   memory?: string;
+  messageId?: string;
   brand: StudioBrand; adding: boolean; onSaved: (brand: StudioBrand) => void;
   onClose: () => void; onLoginRequired: () => void;
 }) {
@@ -58,8 +59,9 @@ export function StudioBrandSettings({ brand, adding, memory, onSaved, onClose, o
     if (saving) return;
     setError(""); setSaving(true);
     try {
+      const profile = { ...draft, memories: draft.memories.filter(m => m.trim()) };
       const result = await request<StudioBrand>("/studio/brands", { method: "PUT", body: JSON.stringify({
-        ...brand, profile: { ...draft, memories: draft.memories.filter(m => m.trim()) },
+        ...brand, profile: messageId ? recordSuggestionReview(profile, messageId) : profile,
       }) });
       onSaved(result);
     } catch (e) {
