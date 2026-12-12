@@ -21,6 +21,20 @@ describe("AI provider settings", () => {
     expect(embedEndpoint()).toEqual({ baseUrl: "https://llm.example.com/v1", key: "other-key", model: "e1" });
   });
 
+  it("sends the Vercel key only to Vercel, and the new key only to the chosen provider", () => {
+    set({ AI_BASE_URL: "https://opencode.example.com/v1", AI_GATEWAY_API_KEY: "vercel-key", AI_GATEWAY_MODEL: "deepseek/x" });
+    expect(chatEndpoint().key).toBeUndefined();
+    expect(chatEndpoint().model).not.toBe("deepseek/x");
+    expect(embedEndpoint().key).toBeUndefined();
+    delete process.env.AI_BASE_URL;
+    set({ AI_API_KEY: "opencode-key" });
+    expect(chatEndpoint()).toMatchObject({ baseUrl: "https://ai-gateway.vercel.sh/v1", key: "vercel-key" });
+    delete process.env.AI_GATEWAY_API_KEY;
+    expect(chatEndpoint().key).toBeUndefined();
+    set({ AI_BASE_URL: "https://ai-gateway.vercel.sh/v1", AI_GATEWAY_API_KEY: "vercel-key" });
+    expect(chatEndpoint().key).toBe("opencode-key");
+  });
+
   it("never sends the chat key to a separate embeddings host", () => {
     set({ AI_BASE_URL: "https://chat.example.com/v1", AI_API_KEY: "chat-key", AI_EMBED_BASE_URL: "https://embed.example.com/v1" });
     expect(embedEndpoint().key).toBeUndefined();
