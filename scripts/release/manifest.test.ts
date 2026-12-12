@@ -89,6 +89,7 @@ const REVIEWED_FILES = [
   "20261104134202_kocmax_publish_intents.sql",
   "20261113090000_creator_resubmission.sql",
   "20261113090001_active_assignment_xp_neutrality.sql",
+  "20261212090000_bilingual_names.sql",
 ] as const;
 
 // Pinned by checksum in manifest.ts, so the fixture copies the repository's real bytes instead of
@@ -178,7 +179,7 @@ async function fixture(
 describe("release migration manifest", () => {
   it("classifies neutral assignment primitives after the recorded release head without widening ACLs", async () => {
     const manifest = await buildManifest(resolve("."));
-    const neutral = manifest.migrations.at(-1)!;
+    const neutral = manifest.migrations.find((migration) => migration.version === "20261113090001")!;
     expect(neutral.version).toBe("20261113090001");
     expect(neutral.name).toBe("active_assignment_xp_neutrality");
     expect(neutral.dependsOn).toEqual(["20260805120000", "20261029120000", "20261113090000"]);

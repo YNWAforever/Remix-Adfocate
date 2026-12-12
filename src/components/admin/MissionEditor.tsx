@@ -82,8 +82,10 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
     workspace_id: initial?.workspace_id ?? workspaces[0]?.id ?? "",
     slug: initial?.slug ?? "",
     title: initial?.title ?? "",
+    title_en: initial?.title_en ?? "",
     mission_type: initial?.mission_type ?? "ugc",
     description: initial?.description ?? "",
+    description_en: initial?.description_en ?? "",
     category: initial?.category ?? "",
     access_type: initial?.access_type ?? "open",
     required_level: initial?.required_level ?? "L0",
@@ -151,6 +153,7 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
     const body: MissionDraftInput = {
       workspace_id: f.workspace_id, slug: f.slug, title: f.title, mission_type: f.mission_type,
       description: f.description || null, category: f.category || null,
+      title_en: f.title_en.trim() || null, description_en: f.description_en.trim() || null,
       access_type: f.access_type as "open" | "application", required_level: f.required_level,
       // Off-type reward fields are nulled on save so no stale values persist.
       points_reward: isCpm ? 0 : Number(f.points_reward || 0),
@@ -258,6 +261,9 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
         <label className="block text-sm">標題 (zh-HK)
           <input aria-label="標題" className={input} value={f.title} onChange={set("title")} /><Err k="title" />
         </label>
+        <label className="block text-sm">Title (English)
+          <input aria-label="Title (English)" className={input} value={f.title_en} onChange={set("title_en")} /><Err k="title_en" />
+        </label>
         <label className="block text-sm">任務網址代號（英數字及連字號）{published ? lockNote("已發佈：不可更改") : null}
           <input aria-label="任務網址代號" className={input} value={f.slug} disabled={published} onChange={set("slug")} /><Err k="slug" />
         </label>
@@ -322,6 +328,9 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
         <h2 className="font-heading font-bold">簡介</h2>
         <label className="block text-sm">任務簡介
           <textarea aria-label="任務簡介" rows={4} className={area} value={f.description} onChange={set("description")} /><Err k="description" />
+        </label>
+        <label className="block text-sm">Brief (English)
+          <textarea aria-label="Brief (English)" rows={4} className={area} value={f.description_en} onChange={set("description_en")} /><Err k="description_en" />
         </label>
         <label className="block text-sm">{t("app.admin.missionEditor.workflow")}
           <select aria-label={t("app.admin.missionEditor.workflow")} className={input} value={f.creator_workflow_mode} onChange={set("creator_workflow_mode")}>

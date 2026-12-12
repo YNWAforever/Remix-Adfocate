@@ -4,6 +4,7 @@ import { serviceClient } from "../lib/supabase.js";
 import {
   type MissionInput, type MissionRecord, validateMission, validateEdit,
   normalizeBrief, nextDuplicateSlug,
+  englishFieldsForWrite,
 } from "../lib/missionAuthoring.js";
 import { normalizePortfolioUrl } from "../lib/profileMedia/service.js";
 import { enrichAdminMissionRows } from "../lib/operatorCrm/repo.js";
@@ -60,6 +61,16 @@ export function staleEdit(c: Context) {
   return c.json({ error: "此項目已被其他人更新，請重新載入後再儲存。 / This was changed by someone else. Reload, then save again.", code: "STALE_EDIT" }, 409);
 }
 
+// author_mission_workflow writes a fixed column list that predates the English copy, so the
+// English title and description are saved right after it, on the row it returned.
+async function saveEnglishCopy(svc: ReturnType<typeof serviceClient>, authored: unknown, input: MissionInput) {
+  const english = englishFieldsForWrite(input);
+  const id = (authored as { id?: unknown } | null)?.id;
+  if (Object.keys(english).length === 0 || typeof id !== "string") return null;
+  const { error } = await svc.from("missions").update(english).eq("id", id);
+  return error;
+}
+
 export function persistMissionWorkflowAuthoring(
   svc: MissionWorkflowRpcClient,
   input: PersistMissionWorkflowAuthoringInput,
@@ -93,7 +104,7 @@ export function hydrateMissionWorkflowAuthoring(row: Record<string, unknown>) {
 const ENGAGED_STATUSES = ["applied", "joined", "submitted", "under_review", "approved"];
 
 const MISSION_COLS =
-  "id, workspace_id, slug, title, description, category, mission_type, access_type, required_level, " +
+  "id, workspace_id, slug, title, title_en, description, description_en, category, mission_type, access_type, required_level, " +
   "points_reward, cash_reward, cpm_rate, cpm_budget_pool, deadline, quota, filled, status, " +
   "deliverables, requirements, platforms, effort, " +
   "target_audience, dos, donts, key_messages, reference_links, " +
@@ -103,7 +114,7 @@ const MISSION_COLS =
   "created_at, updated_at, published_at, closed_at";
 
 const EDITABLE_COLS: (keyof MissionInput)[] = [
-  "slug", "title", "description", "category", "mission_type", "access_type", "required_level",
+  "slug", "title", "title_en", "description", "description_en", "category", "mission_type", "access_type", "required_level",
   "points_reward", "cash_reward", "cpm_rate", "cpm_budget_pool", "deadline", "quota",
   "deliverables", "requirements", "platforms", "effort",
   "target_audience", "dos", "donts", "key_messages", "reference_links",
@@ -193,19 +204,20 @@ adminMissionRoutes.post("/missions", async (c) => {
     effort: body.effort ?? null, status: "draft",
     ...normalizeBriefForWrite(body),
   };
-  const { data, error } = await persistMissionWorkflowAuthoring(serviceClient(), {
+  const { data, error: authorError } = await persistMissionWorkflowAuthoring(serviceClient(), {
     missionId: null,
     mission: insert,
     policy: workflow.policy,
     templates: workflow.templates,
   });
+  const error = authorError ?? await saveEnglishCopy(serviceClient(), data, body);
   if (error) {
     if (error.code === "23505") {
       return c.json({ error: "Slug 已被使用", code: "validation", fields: { slug: "此 workspace 已有相同 slug 的任務" } }, 422);
     }
     return dbError(c, error, "db_error", 500);
   }
-  return c.json({ mission: hydrateMissionWorkflowAuthoring(data as Record<string, unknown>) }, 201);
+  return c.json({ mission: hydrateMissionWorkflowAuthoring({ ...(data as Record<string, unknown>), ...englishFieldsForWrite(body) }) }, 201);
 });
 
 adminMissionRoutes.patch("/missions/:id", async (c) => {
@@ -247,12 +259,13 @@ adminMissionRoutes.patch("/missions/:id", async (c) => {
     if (Object.prototype.hasOwnProperty.call(patch, k)) updates[k] = briefDefaults[k];
   }
 
-  const { data, error } = await persistMissionWorkflowAuthoring(svc, {
+  const { data, error: authorError } = await persistMissionWorkflowAuthoring(svc, {
     missionId: id,
     mission: updates,
     policy: workflow.policy,
     templates: workflow.templates,
   });
+  const error = authorError ?? await saveEnglishCopy(svc, data, patch);
   if (error) {
     if (error.message.includes("mission_template_snapshotted")) {
       return c.json({ error: "A deliverable used by an existing workflow cannot be removed", code: "MISSION_TEMPLATE_SNAPSHOTTED" }, 409);
@@ -262,7 +275,7 @@ adminMissionRoutes.patch("/missions/:id", async (c) => {
     }
     return dbError(c, error, "db_error", 500);
   }
-  return c.json({ mission: hydrateMissionWorkflowAuthoring(data as Record<string, unknown>) });
+  return c.json({ mission: hydrateMissionWorkflowAuthoring({ ...(data as Record<string, unknown>), ...englishFieldsForWrite(patch) }) });
 });
 
 adminMissionRoutes.post("/missions/:id/publish", async (c) => {

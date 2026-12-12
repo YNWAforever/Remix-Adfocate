@@ -1,6 +1,6 @@
 // server/lib/missionAuthoring.test.ts
 import { describe, it, expect } from "vitest";
-import { isValidSlug, suggestSlug, MISSION_LEVELS, MISSION_TYPES, validateMission, validateEdit, normBriefArray, normAudience, normalizeBrief, nextDuplicateSlug, type MissionInput, type MissionRecord } from "./missionAuthoring.js";
+import { isValidSlug, suggestSlug, MISSION_LEVELS, MISSION_TYPES, validateMission, validateEdit, normBriefArray, normAudience, normalizeBrief, nextDuplicateSlug, englishFieldsForWrite, MAX_TITLE_EN_LEN, type MissionInput, type MissionRecord } from "./missionAuthoring.js";
 
 describe("isValidSlug", () => {
   it("accepts lowercase alnum + hyphens", () => {
@@ -223,5 +223,20 @@ describe("nextDuplicateSlug", () => {
   });
   it("treats the slug set as workspace-local (only what is passed in)", () => {
     expect(nextDuplicateSlug("ugc-1", [])).toBe("ugc-1-copy");
+  });
+});
+
+describe("English title and description", () => {
+  it("are optional and capped in length, when creating and when editing", () => {
+    expect(validateMission({ ...draftOk, title_en: "Pet life", description_en: null }, "draft").ok).toBe(true);
+    expect(validateMission({ ...draftOk, title_en: "x".repeat(MAX_TITLE_EN_LEN + 1) }, "draft").errors).toHaveProperty("title_en");
+    expect(validateEdit(activeRec, { title_en: "x".repeat(MAX_TITLE_EN_LEN + 1) }, true).errors).toHaveProperty("title_en");
+    expect(validateEdit(activeRec, { description_en: 5 as unknown as string }, true).errors).toHaveProperty("description_en");
+    expect(validateEdit(activeRec, { title_en: "Changed after creators joined" }, true).ok).toBe(true);
+  });
+
+  it("are written trimmed, blanks as null, and only when sent", () => {
+    expect(englishFieldsForWrite({ title_en: "  Pet life ", description_en: "  " })).toEqual({ title_en: "Pet life", description_en: null });
+    expect(englishFieldsForWrite({})).toEqual({});
   });
 });

@@ -2447,6 +2447,24 @@
       ],
       "transactionExpectation": "transactional",
       "replayExpectation": "migration_history_noop"
+    },
+    {
+      "version": "20261212090000",
+      "name": "bilingual_names",
+      "path": "supabase/migrations/20261212090000_bilingual_names.sql",
+      "sha256": "ec2c18b67a55f4fe21635f0709f47f742dd769b9ad698238d030411b4a96740d",
+      "phase": "legacy_evidence",
+      "dependsOn": [
+        "20260805120000"
+      ],
+      "capabilities": [
+        "column:public.missions.title_en",
+        "column:public.missions.description_en",
+        "column:public.redemption_gifts.name_en",
+        "column:public.redemption_gifts.description_en"
+      ],
+      "transactionExpectation": "transactional",
+      "replayExpectation": "migration_history_noop"
     }
   ]
 }

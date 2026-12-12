@@ -1357,6 +1357,17 @@ const REVIEWED_MIGRATIONS = [
     ],
     transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
   },
+  {
+    version: "20261212090000", name: "bilingual_names", phase: "legacy_evidence",
+    dependsOn: ["20260805120000"],
+    capabilities: [
+      "column:public.missions.title_en",
+      "column:public.missions.description_en",
+      "column:public.redemption_gifts.name_en",
+      "column:public.redemption_gifts.description_en",
+    ],
+    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
+  },
 ] as const satisfies readonly ReviewedMigration[];
 
 const NON_RELEASE_TIMESTAMP_MIGRATIONS = new Set([
