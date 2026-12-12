@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { acknowledgeRedemptionIntent, getRedemptionIntent, type RedemptionIntent } from "@/lib/redemptionIntent";
 import type { NotificationRow } from "@/lib/notifications";
 import type { SocialAccountPresentation } from "@/lib/socialAccountPresentation";
+import { useI18n } from "@/lib/i18n";
 
 export type SubmissionStatus = "applied" | "joined" | "submitted" | "under_review" | "approved" | "rejected" | "declined" | "expired";
 export type Mission = {
@@ -24,7 +25,15 @@ export type Gift = {
   stock_remaining: number; gift_type: string; image_url?: string; status: string;
 };
 export type Balance = { balance: number; available_to: string | null };
-export type Txn = { id: string; type: string; delta: number; balance_after: number; description?: string; created_at: string };
+export type Txn = { id: string; type: string; delta: number; balance_after: number; description?: string; source_ref?: string | null; created_at: string };
+
+/** A points entry's label. Entries the system writes itself carry a Chinese description, so
+ *  those are labelled from their source in the reader's language; others keep their text. */
+export function pointEntryLabel(tx: Txn, t: (key: string, params?: Record<string, string | number>) => string): string {
+  if (tx.source_ref === "welcome") return t("app.wallet.entry.welcome", { n: tx.delta });
+  if (tx.source_ref?.startsWith("campaign_bonus:")) return t("app.wallet.entry.campaignBonus");
+  return tx.description ?? tx.type;
+}
 export type SocialHandle = { platform: string; handle: string; followers?: number | null; verified?: boolean };
 export type Me = {
   id: string;
@@ -164,9 +173,10 @@ export type MissionMatch = Partial<Mission> & {
   fit_score: number; reasons: string[]; rationale: string; locked: boolean;
 };
 export function useMissionMatch() {
+  const { lang } = useI18n();
   return useQuery({
-    queryKey: ["mission-match"],
-    queryFn: async () => (await apiFetch<{ matches: MissionMatch[] }>("/match")).matches,
+    queryKey: ["mission-match", lang],
+    queryFn: async () => (await apiFetch<{ matches: MissionMatch[] }>(`/match?lang=${lang}`)).matches,
     staleTime: 60_000, // recommendations are stable within a session; avoid refetch-on-focus re-hitting the LLM
   });
 }

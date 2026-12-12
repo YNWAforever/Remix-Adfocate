@@ -19,18 +19,18 @@ const CARD_ICONS: Record<GrowthSkillId, LucideIcon> = {
   next_growth_step: Compass,
 };
 
-const SOURCE_SKILL_LABELS: Record<string, string> = {
-  "content-audit": "內容檢視",
-  "analytics-and-reporting": "成效分析",
-  "caption-writer": "文案撰寫",
-  "hook-writer": "開場寫作",
-  "instagram-growth": "Instagram 成長",
+const SOURCE_SKILL_LABELS: Record<string, [zh: string, en: string]> = {
+  "content-audit": ["內容檢視", "Content audit"],
+  "analytics-and-reporting": ["成效分析", "Analytics and reporting"],
+  "caption-writer": ["文案撰寫", "Caption writing"],
+  "hook-writer": ["開場寫作", "Hook writing"],
+  "instagram-growth": ["Instagram 成長", "Instagram growth"],
 };
 
-function provenanceLabel(card: GrowthSkillCard): string {
+function provenanceLabel(card: GrowthSkillCard, tx: ReturnType<typeof useStudioText>): string {
   return card.provenance.kind === "native"
-    ? "KOCmax 原創"
-    : "公開技能啟發 · MIT";
+    ? tx("KOCmax 原創", "KOCmax original")
+    : tx("公開技能啟發 · MIT", "Inspired by public skills · MIT");
 }
 
 function SkillSource({ card }: { card: GrowthSkillCard }) {
@@ -54,7 +54,7 @@ function SkillSource({ card }: { card: GrowthSkillCard }) {
             {tx("改編自公開技能", "Adapted from public skills")}
             {card.provenance.sourceSkills.map((sourceSkill) => (
               <span key={sourceSkill}>
-                {SOURCE_SKILL_LABELS[sourceSkill] ?? tx("公開技能", "Public skill")}
+                {SOURCE_SKILL_LABELS[sourceSkill] ? tx(...SOURCE_SKILL_LABELS[sourceSkill]) : tx("公開技能", "Public skill")}
                 <small>{sourceSkill}</small>
               </span>
             ))}
@@ -120,7 +120,7 @@ export function GrowthSkillCards({
                   <span
                     className={`s-source-badge ${card.provenance.kind === "native" ? "native" : "curated"}`}
                   >
-                    {provenanceLabel(card)}
+                    {provenanceLabel(card, tx)}
                   </span>
                 </span>
                 <span className="s-growth-card-action" aria-hidden>

@@ -59,11 +59,13 @@ matchRoutes.get("/", async (c) => {
   const engaged = new Set((subs ?? []).map((s) => s.mission_id as string));
   const today = now.toISOString().slice(0, 10);
   const candidates = filterCandidates((missions ?? []) as MatchMission[], engaged, today);
-  const ranked = rankMissions(scoreMissions(creatorInput, candidates, now));
+  const lang = c.req.query("lang") === "en" ? "en" : "zh";
+  const ranked = rankMissions(scoreMissions(creatorInput, candidates, now, lang));
 
   // Best-effort LLM polish of the top rationales (cap at 8 to bound latency/cost; positions 9+
-  // keep their template). Any failure → templates kept.
-  const enhanced = await enhanceRationales(
+  // keep their template). Any failure → templates kept. The polish writes Chinese, so English
+  // readers keep the English templates.
+  const enhanced = lang === "en" ? null : await enhanceRationales(
     ranked.slice(0, 8).map((m) => ({ id: m.id, title: m.title, category: m.category, rationale: m.rationale, locked: m.locked })),
   );
   const matches = ranked.map((m) => ({ ...serializeMission(m), rationale: enhanced?.[m.id] ?? m.rationale }));

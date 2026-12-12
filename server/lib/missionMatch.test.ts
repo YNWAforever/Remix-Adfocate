@@ -141,6 +141,17 @@ describe("rationaleFor", () => {
     const { rationale } = rationaleFor(mission({ category: null }), { category: 0, reward: 0.1, urgency: 0.2 }, false);
     expect(rationale).toBe("為你推薦");
   });
+  it("writes every reason in English for English readers, with the category name translated", () => {
+    const { reasons } = rationaleFor(mission({ required_level: "L2", category: "美容", cash_reward: 100 }),
+      { category: 1, reward: 0.9, urgency: 1 }, true, undefined, "en");
+    expect(reasons).toEqual(["🔒 Reach L2 to unlock", "Fits your Beauty niche", "High reward · cash included", "Closing soon"]);
+    for (const reason of reasons) expect(reason).not.toMatch(/[\u3400-\u9fff]/);
+    expect(rationaleFor(mission({ category: null }), { category: 0, reward: 0, urgency: 0 }, false, undefined, "en").rationale).toBe("Recommended for you");
+  });
+  it("labels the verification lock in English through scoreMissions", () => {
+    const [scored] = scoreMissions({ ...creator({ level: "L3" }), isTrusted: false }, [mission({ required_level: "L2" })], NOW, "en");
+    expect(scored.reasons[0]).toBe("🔒 Verify a social account to unlock L2 missions");
+  });
 });
 
 describe("creatorQualifiesForCampaign", () => {

@@ -4,6 +4,8 @@
 import { levelOrdinal } from "./passport.js";
 import { canonicalMissionCategory } from "../../src/lib/missionCategories.js";
 import { missionEligibility } from "../../src/lib/missionMeta.js";
+import { categoryLabelKey } from "../../src/lib/labels.js";
+import { dict, type Locale } from "../../src/lib/i18n.dict.js";
 
 export type MatchCreator = {
   level: string;              // "L0".."L6"
@@ -76,24 +78,54 @@ export function levelFitTerm(creator: MatchCreator, mission: MatchMission): numb
   return levelOrdinal(creator.level) >= levelOrdinal(mission.required_level) ? 1 : 0;
 }
 
+const REASONS = {
+  zh: {
+    locked: (level: string) => `🔒 升級至 ${level} 解鎖`,
+    verify: (level: string) => `🔒 驗證社交帳號以解鎖 ${level} 任務`,
+    unknown: "🔒 參加資格資料未齊",
+    category: (category: string) => `適合你的${category}範疇`,
+    cash: "高回報・有現金獎",
+    points: "高積分回報",
+    urgent: "即將截止",
+    general: "為你推薦",
+  },
+  en: {
+    locked: (level: string) => `🔒 Reach ${level} to unlock`,
+    verify: (level: string) => `🔒 Verify a social account to unlock ${level} missions`,
+    unknown: "🔒 Eligibility details incomplete",
+    category: (category: string) => `Fits your ${category} niche`,
+    cash: "High reward · cash included",
+    points: "High points reward",
+    urgent: "Closing soon",
+    general: "Recommended for you",
+  },
+} as const;
+
+/** The mission category in the reader's language (categories are stored in Chinese). */
+function categoryName(category: string, lang: Locale): string {
+  return dict[lang][categoryLabelKey(category)] ?? category;
+}
+
 /** Build the ordered reason tags + the short rationale string (top 1-2 reasons). */
 export function rationaleFor(
   mission: MatchMission,
   terms: { category: number; reward: number; urgency: number },
   locked: boolean,
   lockedLabel?: string,
+  lang: Locale = "zh",
 ): { reasons: string[]; rationale: string } {
+  const copy = REASONS[lang];
   const reasons: string[] = [];
-  if (locked) reasons.push(lockedLabel ?? `🔒 升級至 ${mission.required_level} 解鎖`);
-  if (terms.category === 1 && mission.category) reasons.push(`適合你的${mission.category}範疇`);
-  if (terms.reward >= 0.8) reasons.push((mission.cash_reward ?? 0) > 0 ? "高回報・有現金獎" : "高積分回報");
-  if (terms.urgency >= 0.7) reasons.push("即將截止");
-  if (reasons.length === 0) reasons.push("為你推薦");
+  if (locked) reasons.push(lockedLabel ?? copy.locked(mission.required_level));
+  if (terms.category === 1 && mission.category) reasons.push(copy.category(categoryName(mission.category, lang)));
+  if (terms.reward >= 0.8) reasons.push((mission.cash_reward ?? 0) > 0 ? copy.cash : copy.points);
+  if (terms.urgency >= 0.7) reasons.push(copy.urgent);
+  if (reasons.length === 0) reasons.push(copy.general);
   return { reasons, rationale: reasons.slice(0, 2).join(" · ") };
 }
 
 /** Score every mission (0..100) with reasons + locked flag. `now` is injected for testability. */
-export function scoreMissions(creator: MatchCreator, missions: MatchMission[], now: Date): ScoredMission[] {
+export function scoreMissions(creator: MatchCreator, missions: MatchMission[], now: Date, lang: Locale = "zh"): ScoredMission[] {
   const maxPoints = Math.max(0, ...missions.map((m) => m.points_reward));
   const maxCash = Math.max(0, ...missions.map((m) => m.cash_reward ?? 0));
   const readiness = readinessTerm(creator); // constant per creator
@@ -110,9 +142,9 @@ export function scoreMissions(creator: MatchCreator, missions: MatchMission[], n
       W.readiness * readiness + W.levelFit * levelFit;
     const fit_score = Math.max(0, Math.min(100, Math.round(raw)));
     const lockedLabel = decision.labelKey === "app.eligibility.verifyToUnlock"
-      ? `🔒 驗證社交帳號以解鎖 ${m.required_level} 任務`
-      : decision.labelKey === "app.eligibility.unknown" ? "🔒 參加資格資料未齊" : undefined;
-    const { reasons, rationale } = rationaleFor(m, { category, reward, urgency }, locked, lockedLabel);
+      ? REASONS[lang].verify(m.required_level)
+      : decision.labelKey === "app.eligibility.unknown" ? REASONS[lang].unknown : undefined;
+    const { reasons, rationale } = rationaleFor(m, { category, reward, urgency }, locked, lockedLabel, lang);
     return { ...m, fit_score, reasons, rationale, locked };
   });
 }
