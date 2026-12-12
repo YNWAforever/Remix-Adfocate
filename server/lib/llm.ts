@@ -15,9 +15,11 @@ const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
  * and a short excerpt of the reply. The key is never logged, and is masked if echoed back.
  */
 export async function logProviderFailure(what: string, res: Response, endpoint: AiEndpoint): Promise<void> {
-  let excerpt = "";
-  try { excerpt = (await res.text()).replace(/\s+/g, " ").slice(0, 300); } catch { /* body unreadable */ }
-  if (endpoint.key) excerpt = excerpt.split(endpoint.key).join("[key]");
+  let reply = "";
+  try { reply = await res.text(); } catch { /* body unreadable */ }
+  // Mask the key in the whole reply before cutting it, so a key straddling the cut can't leak.
+  if (endpoint.key) reply = reply.split(endpoint.key).join("[key]");
+  const excerpt = reply.replace(/\s+/g, " ").slice(0, 300);
   let host = "";
   try { host = new URL(endpoint.baseUrl).host; } catch { /* no host */ }
   console.warn(`[ai] ${what} failed: ${res.status} host=${host} model=${endpoint.model} ${excerpt}`.trim());

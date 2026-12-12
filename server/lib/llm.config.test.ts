@@ -83,6 +83,17 @@ describe("AI provider settings", () => {
     warn.mockRestore();
   });
 
+  it("masks a key that straddles the excerpt's cut-off", async () => {
+    set({ AI_BASE_URL: "https://llm.example.com/v1", AI_API_KEY: "secret-key-123", AI_MODEL: "m1" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`${"x".repeat(290)}secret-key-123 tail`, { status: 401 })));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(chatComplete({ messages: [] })).rejects.toThrow("chat failed: 401");
+    const line = String(warn.mock.calls[0][0]);
+    expect(line).not.toContain("secret-key");
+    expect(line).toContain("x[key]");
+    warn.mockRestore();
+  });
+
   it("explains which setting is missing when the assistant has no key", async () => {
     await expect(chatComplete({ messages: [] })).rejects.toThrow(/AI_API_KEY/);
   });
