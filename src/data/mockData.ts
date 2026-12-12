@@ -410,15 +410,12 @@ export const packages: PackageCard[] = [
   { id: "p1", title: "KOL Awareness Campaign", bestFor: "Product launch, brand building, festival campaign", deliverables: ["Creator shortlist", "Brief", "Sponsored posts", "Report"], color: "pink" },
   { id: "p2", title: "Micro-Influencer Campaign", bestFor: "Niche category engagement", deliverables: ["10–50 creators", "Content directions", "Review", "Tracking"], color: "mint" },
   { id: "p3", title: "KOC Product Trial", bestFor: "Authentic user proof and testimonials", deliverables: ["KOC recruitment", "Product seeding", "Feedback", "Testimonial bank"], color: "yellow" },
-  { id: "p4", title: "Affiliate Influencer Program", bestFor: "Sales and conversion", deliverables: ["Affiliate setup", "Creator onboarding", "Tracking links", "Payout report"], color: "blue" },
   { id: "p5", title: "Short-Form Video Sprint", bestFor: "TikTok, Reels, Shorts content", deliverables: ["Creator videos", "Hooks", "Captions", "Usage rights"], color: "lilac" },
-  { id: "p6", title: "Live Commerce Campaign", bestFor: "Product education and selling", deliverables: ["Host selection", "Script", "Live rundown", "Offer plan"], color: "pink" },
   { id: "p7", title: "Event Creator Coverage", bestFor: "Offline event amplification", deliverables: ["Creator invite", "Event posts", "Recap videos", "Content report"], color: "mint" },
   { id: "p8", title: "Travel Creator Mission", bestFor: "Tourism, hotel, attraction", deliverables: ["Itinerary", "Creator content", "Travel report"], color: "blue" },
   { id: "p9", title: "Always-On Creator Program", bestFor: "Long-term advocacy", deliverables: ["Monthly creators", "Campaign calendar", "Content library", "Dashboard"], color: "lilac" },
   { id: "p10", title: "Creator Intelligence Report", bestFor: "Brands needing learning", deliverables: ["Creator performance", "Audience response", "Trend insights"], color: "yellow" },
   { id: "p11", title: "Creator Growth Pool Setup", bestFor: "Building creator bench", deliverables: ["KOC to micro-influencer pool", "Level-up tracking", "Retention support"], color: "mint" },
-  { id: "p12", title: "Adfoplace Offer Launch", bestFor: "Marketplace activation", deliverables: ["Offer setup", "Creator matching", "Performance tracking"], color: "pink" },
 ];
 
 // ─── PLAYBOOKS (re-exported from marketingShowcase.ts) ───

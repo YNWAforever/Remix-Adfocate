@@ -143,7 +143,7 @@ export function AdfocateCreatorsPage() {
   </div>;
 }
 
-/** Old adfocate.com services that the team runs today; affiliate tracking and live shopping are left out until the product supports them. */
+/** Old adfocate.com services that the team runs today. */
 const BRAND_SERVICE_IDS = ["kol-influencer", "reels-content", "koc-strategy", "instagram-social", "event-coverage", "always-on-pool"];
 
 export function AdfocateBrandsPage() {

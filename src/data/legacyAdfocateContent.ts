@@ -15,19 +15,6 @@ export type ActivationService = {
   modernHome: "Brands" | "Creators" | "Earn" | "Playbooks";
 };
 
-export type LegacyStoryCard = {
-  id: string;
-  client: string;
-  industry: LocalizedText;
-  activation: LocalizedText;
-  proof: LocalizedText;
-  product: LocalizedText;
-  year?: string;
-  service?: LocalizedText;
-  sourceUrl: string;
-  color: "pink" | "yellow" | "mint" | "blue" | "lilac";
-};
-
 export type LegacyPlaybookTopic = {
   id: string;
   title: LocalizedText;
@@ -36,13 +23,6 @@ export type LegacyPlaybookTopic = {
   takeaways: LocalizedText[];
   format: "Playbook";
   sourceUrl: string;
-};
-
-export type LegacyAffiliateStep = {
-  id: string;
-  step: LocalizedText;
-  title: LocalizedText;
-  description: LocalizedText;
 };
 
 export const legacyContact = {
@@ -94,25 +74,6 @@ export const legacyActivationServices: ActivationService[] = [
     modernHome: "Brands",
   },
   {
-    id: "affiliate",
-    title: {
-      en: "Affiliate creator programs",
-      zh: "Affiliate 創作者計劃",
-    },
-    summary: {
-      en: "Connect creator recommendations to trackable links, coupon codes, marketplace offers, and performance learning.",
-      zh: "將創作者推薦連接至可追蹤連結、優惠碼、市集 Offer 及成效學習。",
-    },
-    outcomes: [
-      { en: "Affiliate setup and creator onboarding", zh: "Affiliate 設定及創作者導入" },
-      { en: "Link, code, and offer tracking", zh: "連結、優惠碼及 Offer 追蹤" },
-      { en: "Performance optimization through analytics", zh: "透過數據優化成效" },
-    ],
-    legacySource: "Adfocate service: Affiliate marketing and creator programs",
-    sourceUrl: "https://www.adfocate.com/influencer/",
-    modernHome: "Earn",
-  },
-  {
     id: "instagram-social",
     title: {
       en: "Instagram and social channel management",
@@ -151,25 +112,6 @@ export const legacyActivationServices: ActivationService[] = [
     modernHome: "Creators",
   },
   {
-    id: "live-shopping",
-    title: {
-      en: "Live shopping campaigns",
-      zh: "直播購物活動",
-    },
-    summary: {
-      en: "Prepare creator hosts, scripts, product demos, offer flow, and live Q&A for social commerce campaigns.",
-      zh: "為社交商務活動規劃創作者主持、腳本、產品示範、Offer 流程及直播問答。",
-    },
-    outcomes: [
-      { en: "Host selection and rehearsal", zh: "主持配對及綵排" },
-      { en: "Live rundown and product sequence", zh: "直播流程及產品排序" },
-      { en: "Sales and viewership insights", zh: "銷售及觀看數據洞察" },
-    ],
-    legacySource: "Adfocate service: Live shopping",
-    sourceUrl: "https://www.adfocate.com/",
-    modernHome: "Earn",
-  },
-  {
     id: "event-coverage",
     title: {
       en: "Creator-led event coverage",
@@ -206,184 +148,6 @@ export const legacyActivationServices: ActivationService[] = [
     legacySource: "Adfocate positioning: connecting influencers, products, and people",
     sourceUrl: "https://www.adfocate.com/",
     modernHome: "Brands",
-  },
-];
-
-export const legacyAffiliateSteps: LegacyAffiliateStep[] = [
-  {
-    id: "apply",
-    step: { en: "Step 1", zh: "第 1 步" },
-    title: { en: "Apply", zh: "申請" },
-    description: {
-      en: "Creators share their profile, social handles, content categories, and the offers they want to unlock.",
-      zh: "創作者先提交個人檔案、社交帳號、內容類別及希望解鎖的 Offer。",
-    },
-  },
-  {
-    id: "approve",
-    step: { en: "Step 2", zh: "第 2 步" },
-    title: { en: "Get approved", zh: "通過審批" },
-    description: {
-      en: "Adfocate reviews audience fit, engagement quality, reliability, and platform readiness before matching creators with offers.",
-      zh: "Adfocate 會按受眾匹配、互動質素、可靠度及平台準備度審核，再配對合適 Offer。",
-    },
-  },
-  {
-    id: "create",
-    step: { en: "Step 3", zh: "第 3 步" },
-    title: { en: "Create", zh: "創作" },
-    description: {
-      en: "Creators follow the brief, create original content with shoppable links or mission proof, and submit it for validation.",
-      zh: "創作者按簡報製作原創內容，加入可購物連結或任務證明，並提交審核。",
-    },
-  },
-  {
-    id: "earn",
-    step: { en: "Step 4", zh: "第 4 步" },
-    title: { en: "Earn", zh: "賺取收益" },
-    description: {
-      en: "Validated posts, clicks, purchases, and campaign outcomes feed rewards, commissions, and creator level progress.",
-      zh: "經驗證的帖文、點擊、購買及活動成果，會累積獎勵、佣金及創作者等級進度。",
-    },
-  },
-];
-
-export const legacyStoryCards: LegacyStoryCard[] = [
-  {
-    id: "etude",
-    client: "ETUDE",
-    industry: { en: "Beauty", zh: "美妝" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as an ETUDE beauty case.",
-      zh: "Adfocate 過往作品集中列為 ETUDE 美妝案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Beauty.",
-      zh: "作品集類別：Beauty。",
-    },
-    product: { en: "Portfolio category: Beauty", zh: "作品集類別：Beauty" },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "pink",
-  },
-  {
-    id: "dairy-farm",
-    client: "Dairy Farm",
-    industry: { en: "Others", zh: "其他" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as a Dairy Farm case.",
-      zh: "Adfocate 過往作品集中列為 Dairy Farm 案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Others.",
-      zh: "作品集類別：Others。",
-    },
-    product: { en: "Portfolio category: Others", zh: "作品集類別：Others" },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "mint",
-  },
-  {
-    id: "clap-for-youth-jc",
-    client: "CLAP for Youth@JC",
-    industry: { en: "Others", zh: "其他" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as a CLAP for Youth@JC case.",
-      zh: "Adfocate 過往作品集中列為 CLAP for Youth@JC 案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Others.",
-      zh: "作品集類別：Others。",
-    },
-    product: { en: "Portfolio category: Others", zh: "作品集類別：Others" },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "blue",
-  },
-  {
-    id: "kao",
-    client: "KAO",
-    industry: { en: "Personal Care", zh: "個人護理" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as a KAO personal-care case.",
-      zh: "Adfocate 過往作品集中列為 KAO 個人護理案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Personal Care.",
-      zh: "作品集類別：Personal Care。",
-    },
-    product: { en: "Portfolio category: Personal Care", zh: "作品集類別：Personal Care" },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "yellow",
-  },
-  {
-    id: "covermark",
-    client: "Covermark",
-    industry: { en: "Beauty / Fashion", zh: "美妝 / 時尚" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as a Covermark beauty and fashion case.",
-      zh: "Adfocate 過往作品集中列為 Covermark 美妝及時尚案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Beauty and Fashion.",
-      zh: "作品集類別：Beauty 及 Fashion。",
-    },
-    product: {
-      en: "Portfolio categories: Beauty and Fashion",
-      zh: "作品集類別：Beauty 及 Fashion",
-    },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "lilac",
-  },
-  {
-    id: "japan-airlines",
-    client: "Japan Airlines",
-    industry: { en: "Airline / Travel", zh: "航空 / 旅遊" },
-    activation: {
-      en: "KOLs shared brand video and dramatic Japan travel images to build destination awareness.",
-      zh: "KOL 分享品牌影片及具感染力的日本旅遊相片，以提升目的地及品牌認知。",
-    },
-    proof: {
-      en: "Case study notes that KOLs engaged Japan lovers through brand video sharing and travel images.",
-      zh: "案例內容提及 KOL 透過品牌影片及日本旅遊相片吸引日本愛好者。",
-    },
-    product: { en: "Airlines", zh: "航空" },
-    year: "2019",
-    service: { en: "Drive Sales and Conversions", zh: "帶動銷售及轉化" },
-    sourceUrl: "https://www.adfocate.com/portfolio-item/japan-airlines/",
-    color: "blue",
-  },
-  {
-    id: "acuvue",
-    client: "Acuvue",
-    industry: { en: "Beauty / Fashion / Personal Care", zh: "美妝 / 時尚 / 個人護理" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as an Acuvue beauty, fashion, and personal-care case.",
-      zh: "Adfocate 過往作品集中列為 Acuvue 美妝、時尚及個人護理案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Beauty, Fashion, and Personal Care.",
-      zh: "作品集類別：Beauty、Fashion 及 Personal Care。",
-    },
-    product: {
-      en: "Portfolio categories: Beauty, Fashion, and Personal Care",
-      zh: "作品集類別：Beauty、Fashion 及 Personal Care",
-    },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "mint",
-  },
-  {
-    id: "moo-beef-cafe",
-    client: "Moo Beef Cafe",
-    industry: { en: "Food & Beverage", zh: "餐飲" },
-    activation: {
-      en: "Featured in Adfocate's portfolio as a Moo Beef Cafe food and beverage case.",
-      zh: "Adfocate 過往作品集中列為 Moo Beef Cafe 餐飲案例。",
-    },
-    proof: {
-      en: "Portfolio listing: Food & Beverage.",
-      zh: "作品集類別：Food & Beverage。",
-    },
-    product: { en: "Portfolio category: Food & Beverage", zh: "作品集類別：Food & Beverage" },
-    sourceUrl: "https://www.adfocate.com/",
-    color: "yellow",
   },
 ];
 
@@ -468,55 +232,5 @@ export const legacyPlaybookTopics: LegacyPlaybookTopic[] = [
     format: "Playbook",
     sourceUrl:
       "https://www.adfocate.com/instagram%E6%88%96%E6%9C%83%E6%8E%A8%E8%A1%8C%E9%9A%B1%E8%97%8F%E8%AE%9A%E5%A5%BD%E6%95%B8%E9%87%8F%EF%BC%8C%E5%B0%8Dinfluencer%E6%9C%89%E4%BD%95%E5%BD%B1%E9%9F%BF%EF%BC%9F/",
-  },
-  {
-    id: "affiliate-content",
-    title: { en: "Affiliate content that can earn", zh: "有機會帶來收入的 Affiliate 內容" },
-    industry: { en: "Affiliate", zh: "Affiliate" },
-    summary: {
-      en: "Turn the affiliate programme into creator guidance for applying, creating original shoppable content, and learning from clicks and purchases.",
-      zh: "將 Affiliate 計劃整理成創作者指南，說明申請、製作原創可購物內容，以及從點擊和購買中學習。",
-    },
-    takeaways: [
-      {
-        en: "Make the recommendation specific, useful, and easy to act on.",
-        zh: "推薦要具體、有用，並讓受眾容易採取行動。",
-      },
-      {
-        en: "Place link, code, and product context close together.",
-        zh: "讓連結、優惠碼及產品脈絡出現在同一段受眾旅程中。",
-      },
-      {
-        en: "Review clicks and purchases to improve the next post.",
-        zh: "用點擊及購買數據改善下一篇內容。",
-      },
-    ],
-    format: "Playbook",
-    sourceUrl: "https://www.adfocate.com/influencer/",
-  },
-  {
-    id: "live-shopping-flow",
-    title: { en: "Live shopping campaign flow", zh: "直播購物活動流程" },
-    industry: { en: "Live Commerce", zh: "直播商務" },
-    summary: {
-      en: "Turn live-shopping expertise into a simple planning framework for host fit, product sequence, offer moments, and Q&A.",
-      zh: "將直播購物服務整理成簡潔規劃框架，涵蓋主持匹配、產品排序、Offer 節點及問答。",
-    },
-    takeaways: [
-      {
-        en: "Pick hosts who can explain products, not only attract views.",
-        zh: "選擇能解釋產品的主持，而不只是吸引觀看。",
-      },
-      {
-        en: "Plan product sequence before the live session starts.",
-        zh: "直播前先安排好產品順序。",
-      },
-      {
-        en: "Build Q&A and offer reminders into the rundown.",
-        zh: "在流程中加入問答及 Offer 提醒。",
-      },
-    ],
-    format: "Playbook",
-    sourceUrl: "https://www.adfocate.com/",
   },
 ];

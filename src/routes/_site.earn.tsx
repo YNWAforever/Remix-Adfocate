@@ -1,31 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
 
 export const Route = createFileRoute("/_site/earn")({
   component: EarnPage,
 });
 
-const ENTRY_PRODUCTS = [
-  { icon: "🧭", zh: "Adfoplace", en: "Adfoplace", detailZh: "瀏覽公開 Offer、優惠碼、產品試用與直播機會，一鍵申請。", detailEn: "Browse open offers, coupon codes, product drops and live-commerce slots, then apply in one click.", to: "/creator/explore" },
-  { icon: "📦", zh: "Packages", en: "Packages", detailZh: "發佈自己的創作方案與價錢，讓品牌直接選購。", detailEn: "Publish your own creator packages and prices so brands can buy directly.", to: "/packages" },
-  { icon: "🎬", zh: "Stories", en: "Stories", detailZh: "看看其他創作者如何把內容變成可追蹤的成果。", detailEn: "See how other creators turn content into trackable outcomes.", to: "/stories" },
-];
+const ENTRY_POINTS = [
+  { icon: "🎯", zh: "任務", en: "Missions", detailZh: "瀏覽品牌任務，按簡報創作並提交成果。", detailEn: "Browse brand missions, create from the brief and submit your work.", to: "/creator/missions" },
+  { icon: "🎁", zh: "獎賞", en: "Rewards", detailZh: "用任務賺到的積分兌換現金券及禮品。", detailEn: "Spend the points you earn on vouchers and gifts.", to: "/creator/rewards" },
+  { icon: "🎓", zh: "學院", en: "Academy", detailZh: "免費課程及指南，幫你準備第一個任務。", detailEn: "Free courses and guides to get you ready for your first mission.", to: "/creator/academy" },
+] as const;
 
 const FLOW = [
-  ["01", "申請", "Apply", "提交個人檔案、社交帳號與想接的 Offer。", "Submit your profile, social accounts and the offers you want."],
-  ["02", "配對", "Match", "按受眾、內容類別與平台表現配對合適品牌。", "Get matched to brands by audience, category and platform performance."],
-  ["03", "創作", "Create", "按簡報製作原創內容，加入可追蹤連結或任務證明。", "Create original work from the brief with trackable links or mission proof."],
-  ["04", "核實收益", "Earn after verification", "經驗證的成果累積積分、佣金與等級進度。", "Verified outcomes build points, commissions and level progress."],
-];
+  ["01", "申請", "Apply", "選擇合適的任務並提交申請。", "Pick a mission that fits and apply."],
+  ["02", "創作", "Create", "按簡報製作原創內容。", "Create original work from the brief."],
+  ["03", "提交", "Submit", "提交內容或發佈證明，等待審核。", "Submit your work or proof of posting for review."],
+  ["04", "獲得獎賞", "Get rewarded", "審核通過後，獎賞記入你的帳戶。", "Once approved, the reward is added to your account."],
+] as const;
 
 const LAYERS = [
-  ["第 1 層", "Layer 1", "積分商店", "Points store", "完成任務累積積分與優惠獎勵，在積分商店兌換。", "Earn points and offers from missions, redeem them in the points store."],
-  ["第 2 層", "Layer 2", "Affiliate 佣金", "Affiliate commissions", "可購物連結與優惠碼，把點擊與購買變成可追蹤佣金。", "Shopping links and codes turn clicks and purchases into trackable commissions."],
-  ["第 3 層", "Layer 3", "現金獎賞", "Cash rewards", "經驗證的活動、Retainer 與 Product Drop 經結算後入帳。", "Verified campaigns, retainers and product drops settle into your balance."],
-];
-
-const SOURCES = ["Campaign fees", "Affiliate commissions", "Coupon rewards", "Live commerce", "UGC licensing", "Ambassador retainers", "Product drops", "Capital readiness"];
+  ["積分", "Points", "完成任務累積積分，在獎賞頁兌換。", "Missions earn points you can redeem on the Rewards page."],
+  ["現金獎賞", "Cash credits", "部分任務附現金獎賞，結算後記入錢包。", "Some missions pay cash credits, added to your wallet after settlement."],
+  ["等級", "Levels", "累積經驗值升級，解鎖更多任務及課程。", "Build XP to level up and unlock more missions and courses."],
+] as const;
 
 function EarnPage() {
   const tx = useStudioText();
@@ -36,13 +34,12 @@ function EarnPage() {
         <h1>{tx("讓你的創作，成為收入。", "Turn your content into income.")}</h1>
         <p>
           {tx(
-            "三條收入線，集中在一個平台：積分與獎賞、Affiliate 佣金，以及結算後的現金獎賞。",
-            "Three income lines on one platform: points and rewards, affiliate commissions, and cash rewards after settlement.",
+            "完成品牌任務，賺取積分、現金獎賞及等級進度。",
+            "Complete brand missions to earn points, cash credits and level progress.",
           )}
         </p>
         <div className="s-row">
           <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("開始創作", "Start creating")}<ArrowRight size={17}/></Link>
-          <Link to="/packages" className="s-btn">{tx("查看合作方案", "See packages")}</Link>
         </div>
         <small>{tx("以上為收入結構說明，並非收益承諾；實際金額以核實及結算記錄為準。", "This explains the income structure, not an earnings promise. Amounts follow verification and settlement records.")}</small>
       </section>
@@ -50,10 +47,10 @@ function EarnPage() {
       <section className="s-stack" aria-label={tx("三個入口", "Three entry points")}>
         <h2>{tx("一個平台，三個入口", "One platform, three entry points")}</h2>
         <div className="s-card-grid-3">
-          {ENTRY_PRODUCTS.map((product) => (
+          {ENTRY_POINTS.map((product) => (
             <article className="s-card s-stack" key={product.en}>
               <span className="s-task-icon" aria-hidden>{product.icon}</span>
-              <h3>{product.zh}</h3>
+              <h3>{tx(product.zh, product.en)}</h3>
               <p className="s-muted">{tx(product.detailZh, product.detailEn)}</p>
               <Link to={product.to} className="s-btn">{tx("開啟", "Open")}<ArrowRight size={15}/></Link>
             </article>
@@ -61,8 +58,8 @@ function EarnPage() {
         </div>
       </section>
 
-      <section className="s-stack" aria-label={tx("Affiliate 流程", "Affiliate flow")}>
-        <h2>{tx("由申請到收款，四步完成", "Four steps from application to earnings")}</h2>
+      <section className="s-stack" aria-label={tx("任務流程", "Mission flow")}>
+        <h2>{tx("由申請到獎賞，四步完成", "Four steps from application to reward")}</h2>
         <div className="s-card-grid-3">
           {FLOW.map(([number, zh, en, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={number}>
@@ -77,26 +74,21 @@ function EarnPage() {
       <section className="s-stack" aria-label={tx("收入層", "Income layers")}>
         <h2>{tx("收入如何累積", "How the layers stack")}</h2>
         <div className="s-card-grid-3">
-          {LAYERS.map(([zhLayer, enLayer, zhTitle, enTitle, detailZh, detailEn]) => (
+          {LAYERS.map(([zhTitle, enTitle, detailZh, detailEn]) => (
             <article className="s-card s-stack" key={enTitle}>
-              <span className="s-tag ghost">{tx(zhLayer, enLayer)}</span>
               <h3>{tx(zhTitle, enTitle)}</h3>
               <p className="s-muted">{tx(detailZh, detailEn)}</p>
             </article>
           ))}
         </div>
-        <div className="s-row">
-          {SOURCES.map((source) => <span className="s-tag ghost" key={source}><Check size={13} aria-hidden/> {source}</span>)}
-        </div>
       </section>
 
       <section className="s-card lilac s-between">
         <div className="s-stack">
-          <h2>{tx("在 Adfoplace 開始賺取收入。", "Start earning on Adfoplace.")}</h2>
-          <p>{tx("瀏覽公開 Offer、配對品牌 — 你的第一條收入線，一按即可開始。", "Browse open offers, match with brands — your first income line starts here.")}</p>
+          <h2>{tx("由第一個任務開始。", "Start with your first mission.")}</h2>
           <div className="s-row">
             <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
-            <Link to="/creator/explore" className="s-btn">{tx("瀏覽 Offer", "Browse offers")}</Link>
+            <Link to="/creator/missions" className="s-btn">{tx("瀏覽任務", "Browse missions")}</Link>
           </div>
           <small>{tx("免費加入 · 無合約 · 香港", "Free to join · no contract · Hong Kong")}</small>
         </div>
