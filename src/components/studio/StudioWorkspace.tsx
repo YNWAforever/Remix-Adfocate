@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
+import { extendDraft, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Sparkles, X } from "lucide-react";
@@ -83,7 +84,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const rawName = me.data?.display_name?.trim();
   const name = rawName && !rawName.includes("@") ? rawName : null;
   const current = threadId && !detail.isError && detail.data?.thread.id === threadId ? detail.data : undefined;
-  return <StudioFrame brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
+  return <StudioFrame me={me.data} onLoginRequired={onLoginRequired} brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
       onRetry={history.isError ? () => void history.refetch() : undefined}>
@@ -410,8 +411,17 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
   const busy = chat.isPending || streaming;
-  const tabs = ([["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles]] as const)
-    .filter(([id]) => !review || id !== "skill");
+  const actions = useStudioActions();
+  useImperativeHandle(actions?.composer, () => ({
+    open: setTab,
+    insert(item) {
+      const next = extendDraft(input, item.text);
+      if (busy || pendingChat || requestCheck || next === null) return false;
+      setInput(next); setChoice(""); setRetryMessage(null); setTab("chat");
+      return true;
+    },
+  }));
+  const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles]] as const;
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
@@ -488,7 +498,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           {(my.isError||workspace.isError) && <StudioError/>}{shareError && <StudioError>{tx("所選段落含私人、已撤銷或未提供的來源。請取消該整段，或先重建內容並取得來源分享權。", "Selected sections use private, revoked or unavailable sources. Exclude the whole section or rebuild it with shareable sources.")}</StudioError>}{preview && <div><h3>{tx("送出內容預覽", "Transfer preview")}</h3><pre className="s-share-preview">{preview}</pre></div>}<label className="s-check"><input type="checkbox" checked={confirmed && confirmedKey.current===confirmationKey} onChange={e=>{setConfirmed(e.target.checked);confirmedKey.current=confirmationKey;}} disabled={Boolean(shareError)||!preview||dirty||!workItem?.draft}/><span>{tx("我已檢查所選內容與來源分享權，確認此版本可供任務審核。", "I reviewed these sections and source sharing rights, and approve this version for task review.")}</span></label><button className="s-btn s-primary" disabled={!confirmed||confirmedKey.current!==confirmationKey||Boolean(shareError)||dirty||!workItem?.draft||command.isPending} onClick={()=>void share()}><Check size={16}/>{tx("存入原任務草稿", "Save into mission draft")}</button><small>{tx("舊版任務仍使用原有提交入口；不會自動轉換工作流。", "Legacy missions keep their original submission entry; workflows are not converted.")}</small><Link to="/creator/my-work" className="s-btn">{tx("開啟所有原有任務", "Open all original missions")}</Link></div>}
         {receipt && <div role="status" className="s-achievement"><strong><Check size={15} aria-hidden/> {tx("已保存到原任務", "Saved to the original mission")}</strong><p>{tx("現在可以核對要求、上載作品並提交。尚未發放獎勵。", "Now review requirements, upload your work and submit. No reward has been issued yet.")}</p><Link className="s-btn s-primary" to="/creator/my-work/$submissionId" params={{submissionId:receipt.submission_id}}>{tx("前往任務核對並提交", "Review & submit in mission")}</Link><small>{tx("回執", "Receipt")}: {receipt.id} · {tx("草稿版本", "Draft revision")} {receipt.draft_revision}</small></div>}
       </section>}
-      {!review && <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}/></div>}
+      <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}
+        onUseText={text => {
+          if (!actions?.composer.current?.insert({text})) return false;
+          composer.current?.focus(); return true;
+        }}/></div>
 
         {tab !== "chat" && <button className="cs-action cs-return" onClick={() => { setTab("chat"); composer.current?.focus(); }}>
           <MessageCircle/>{tx("返回對話", "Back to chat")}</button>}

@@ -23,9 +23,25 @@ In the reference, choosing a starter populated a draft. The example conversation
 | Severity | Location | Before | After | Why |
 | --- | --- | --- | --- | --- |
 | High | `src/components/studio/StudioHome.tsx:67`, `server/lib/assistant/chat.ts:70` | Topics and skills competed with the first question. | A single composer accepts a mixed goal. The assistant can combine available read-only tools. | Creators can describe an outcome in their own words. |
-| Medium | `src/components/studio/StudioFrame.tsx:21` | All destinations competed with chat history. | Recent chats lead. Progress, rewards and all other destinations are available from the menu. | Keep the current conversation easy to find. |
+| Medium | `src/components/studio/StudioFrame.tsx` | Frequent actions were buried under one menu. | Mission discovery, active work, library, tools and rewards open over the chat. | Creators can check requirements without losing a draft. |
 | Medium | `src/components/studio/StudioBrandSettings.tsx:27`, `server/lib/studio/assistantContext.ts:17` | No reusable brand context in chat | Each brand has its own history, voice, audience, visual style and approved preferences. | Reduce repeated briefing and keep clients separate. |
 | Medium | `src/components/studio/conversation.css:143` and `:155` | On the first mobile pass, the save bar overlapped a field and menu actions wrapped side by side. | Scrollable form body and separate menu rows | Keep actions reachable on a phone. |
+
+## Where existing creator functions live
+
+| Creator goal | Entry in Studio | Connected workflow |
+| --- | --- | --- |
+| Find a suitable opportunity | 找任務 | Search missions and compare platforms, requirements, points and deadlines. Open the existing mission page to apply or join. |
+| Finish a task | 我的任務 and 繼續任務 | Filter pending work or see all statuses. Active submissions retain their workspace and legacy work retains its mission page. |
+| Return to an idea or brief | 最近對話 and 作品庫 | Search the current page of history, preview saved versions with source checks, copy available text or reopen the original conversation. |
+| Create and improve a post | 創作工具 and the image button | The original ten prompts and four growth skills remain available. A local image stays in the browser. Only text explicitly added to a draft can be sent. |
+| Track progress | Points in the header and 成長與獎賞 | View XP, level, badges, reward costs and points remaining. Wallet, earnings, redemption history and the shop retain their original screens. |
+| Learn and discover | 更多功能 | Reach challenges, brand matching, academy, Explore and news. |
+| Manage identity | Account, bell and 更多功能 | Open notifications, passport, connected accounts, profile and privacy. Brand settings remain separate from the public profile. |
+
+On phones, the bottom navigation keeps Studio, missions, work, library and more within thumb reach. The points balance opens rewards. Closing a panel keeps the current conversation and unsent text. A suggestion only fills the composer. Sharing and submission keep their separate confirmation steps.
+
+The public review uses sample missions, points and notifications. It provides read-only examples for features that need a connected account. It cannot join a real mission, redeem points, connect accounts or submit a brief.
 
 ## Try a complete conversation
 

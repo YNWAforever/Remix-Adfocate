@@ -6,7 +6,7 @@ import type { StudioDetail } from "@/lib/studio/types";
 const h = vi.hoisted(() => ({ detail: null as StudioDetail | null, navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ useBlocker: () => {}, useNavigate: () => h.navigate, Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "en", t: (key: string) => key }) }));
-vi.mock("@/lib/queries/kocmax", () => ({ useAssistantChat: () => ({ isPending: false }), useMe: () => ({ data: { id: "creator-test" } }), useMyMissions: () => ({ data: [] }) }));
+vi.mock("@/lib/queries/kocmax", () => ({ useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat: () => ({ isPending: false }), useMe: () => ({ data: { id: "creator-test" } }), useMyMissions: () => ({ data: [] }) }));
 vi.mock("@/lib/studio/queries", () => ({ studioKeys: {}, useStudioThreads: () => ({ data: { threads: [] } }), useStudioThread: () => ({ data: h.detail }), useStudioCommand: () => ({ isPending: false }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({}), useQuery: () => ({}) }));
 vi.mock("@/components/integrations/IntegrationSourcePanel", () => ({ IntegrationSourcePanel: () => null }));

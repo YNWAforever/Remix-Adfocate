@@ -70,6 +70,47 @@ studioRoutes.get("/threads", async c => {
   if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
   return c.json({ threads: result.data, nextPage: result.data.length === 30 ? page + 1 : null });
 });
+type LibraryRow = { id: string; title: string; brand_id?: string | null; studio_briefs: { version: number; created_at: string }[] };
+
+function areLibraryRows(rows: unknown): rows is LibraryRow[] {
+  return Array.isArray(rows) && rows.every(row => typeof row?.id === "string" && typeof row.title === "string" &&
+    Array.isArray(row.studio_briefs) && row.studio_briefs.length === 1 &&
+    Number.isInteger(row.studio_briefs[0]?.version) && typeof row.studio_briefs[0]?.created_at === "string");
+}
+
+// One listing per conversation. Fetch the actual draft only on selection via
+// the existing owner-checked thread endpoint with current source redactions.
+studioRoutes.get("/library", async c => {
+  const brand = c.req.query("brand");
+  if (brand && !uuid.test(brand)) return c.json({ code: "INVALID_INPUT" }, 400);
+  const page = Math.max(0, Math.min(1000, Math.floor(Number(c.req.query("page")) || 0)));
+  const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
+  const read = async (legacy: boolean) => {
+    const columns: string = legacy ? "*,studio_briefs!inner(version,created_at)" : "id,title,brand_id,studio_briefs!inner(version,created_at)";
+    const query = client.from("studio_threads").select(columns)
+      .eq("creator_id", creator).eq("workspace_id", workspace)
+      .eq("studio_briefs.creator_id", creator).eq("studio_briefs.workspace_id", workspace);
+    const scoped = legacy ? query : brand ? query.eq("brand_id",brand) : query.is("brand_id",null);
+    return scoped.order("created_at", {ascending:false}).order("id")
+      .order("version", {referencedTable:"studio_briefs", ascending:false})
+      .limit(1, {referencedTable:"studio_briefs"}).range(page*30, page*30+30);
+  };
+  let result = await read(false);
+  const legacy = !!result.error && missingBrandColumn(result.error);
+  if (legacy) {
+    if (brand) return c.json({ code: "not_found" }, 404);
+    result = await read(true);
+  }
+  if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
+  const rows: unknown = result.data;
+  if (!areLibraryRows(rows)) return c.json({code:"studio_unavailable"},503);
+  if (rows.some(row => legacy ? row.brand_id !== undefined : row.brand_id !== (brand ?? null))) {
+    return c.json({code:"studio_context_changed"},409);
+  }
+  const entries = rows.slice(0,30).map(({id,title,studio_briefs:[brief]}) =>
+    ({id,title,version:brief.version,savedAt:brief.created_at}));
+  return c.json({ entries, nextPage: rows.length > 30 ? page + 1 : null });
+});
 studioRoutes.get("/threads/:id", async c => {
   const id = c.req.param("id");
   if (!uuid.test(id)) return c.json({ code: "not_found" }, 404);

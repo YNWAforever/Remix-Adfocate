@@ -40,6 +40,7 @@ export type GrowthImageWorkspaceProps = {
   onDescribeImage: () => void;
   onSaveDraft: () => void;
   onOpenBrief?: () => void;
+  onUseText?: (text: string) => boolean;
   onReportInvalidated?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 };
@@ -130,6 +131,7 @@ function GrowthWorkspaceBoundary({
   onDescribeImage,
   onSaveDraft,
   onOpenBrief,
+  onUseText,
   onReportInvalidated,
   onDirtyChange,
 }: Omit<GrowthImageWorkspaceProps, "threadId" | "identityKey">) {
@@ -324,7 +326,7 @@ function GrowthWorkspaceBoundary({
         <div>
           <span className="s-eyebrow">{tx("圖片練習", "Image practice")}</span>
           <h2>{tx("把一張圖，整理成下一步", "Turn one image into a next step")}</h2>
-          <span className="s-growth-skill-name">{skill?.titleZh}</span>
+          {skill && <span className="s-growth-skill-name">{tx(skill.titleZh, skill.titleEn)}</span>}
         </div>
         <span className="s-save-state">
           <LockKeyhole size={13} aria-hidden />
@@ -438,6 +440,10 @@ function GrowthWorkspaceBoundary({
                 <Check size={16} />
                 {tx("使用手動描述", "Use manual description")}
               </button>
+              {onUseText && manualDescription.trim() && <button type="button" className="s-btn s-primary"
+                onClick={() => {
+                  if (!onUseText(manualDescription.trim())) setFeedback(tx("請等待回覆或縮短文字後再試。", "Wait for the reply or shorten the text and try again."));
+                }}>{tx("將描述加入對話","Add description to message")}</button>}
               {sampleUi?.trigger}
             </div>
           </section>
@@ -672,6 +678,14 @@ function GrowthWorkspaceBoundary({
               >
                 {tx("更新草稿（僅此頁）", "Update draft (this page only)")}
               </button>
+              {onUseText && (
+                <button type="button" className="s-btn" disabled={!draft.trim() && !manualDescription.trim()}
+                  onClick={() => {
+                    if (!onUseText(draft.trim() || manualDescription.trim())) {
+                      setFeedback(tx("請等待回覆或縮短文字後再試。", "Wait for the reply or shorten the text and try again."));
+                    }
+                  }}>{tx("加入對話草稿", "Add to message")}</button>
+              )}
               {onOpenBrief && (
                 <button type="button" className="s-btn" onClick={onOpenBrief}>
                   {tx("前往私人簡報", "Open private brief")}

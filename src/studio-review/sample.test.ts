@@ -38,6 +38,10 @@ it("runs the interactive walkthrough in memory, keeps brands separate and never 
   expect(detail.briefs[0].sections[0].text).toBe("Edited");
   expect(await request("/studio/threads")).toMatchObject({threads:[]});
   expect(await request("/studio/threads?brand=cafe")).toMatchObject({threads:[{id:thread.id}]});
+  expect(await request("/studio/library")).toEqual({entries:[],nextPage:null});
+  const saved=await request("/studio/library?brand=cafe");
+  expect(saved).toMatchObject({entries:[{id:thread.id,title:"Coffee launch",version:1}]});
+  expect(JSON.stringify(saved)).not.toContain("Edited");
   await expect(request("/studio/commands",post("share_brief",{threadId:thread.id,revision:1}))).rejects.toThrow();
   await expect(request("/admin")).rejects.toThrow();
   await expect(request("https://example.com/me")).rejects.toThrow();

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
-import { ArrowUp, ChevronDown, ClipboardList, Undo2 } from "lucide-react";
+import { ArrowRight, ArrowUp, ChevronDown, ClipboardList, ImagePlus, ListChecks, Undo2 } from "lucide-react";
+import { extendDraft, useStudioActions } from "./studioActions";
 import { useBalance, useMe, useMissions } from "@/lib/queries/kocmax";
 import { ApiError } from "@/lib/api";
 import { STUDIO_THREADS } from "@/lib/features";
@@ -69,6 +70,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void;
 } = {}) {
   const review = useStudioReview();
+  const actions = useStudioActions();
   const tx = useStudioText(), missions = useMissions(undefined, review?.request);
   const { lang } = useI18n();
   const [prompt, setPrompt] = useState(""), [missionId, setMissionId] = useState("");
@@ -81,6 +83,18 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   const [loginRequired, setLoginRequired] = useState(false);
   const questionRef = useRef<HTMLTextAreaElement>(null);
   const selected = missions.data?.find(mission => mission.id === missionId);
+  useImperativeHandle(actions?.composer, () => ({
+    insert(item) {
+      const next = extendDraft(prompt, item.text);
+      if (next === null || command.isPending) return false;
+      const linkedId = item.missionId ?? (item.missionSlug && missions.data?.find(m=>m.slug===item.missionSlug)?.id);
+      if (item.missionSlug || item.missionId) setMissionId(linkedId ?? "");
+      setAppliedTemplate(null);
+      draftBeforeTemplate.current = null;
+      setPrompt(next);
+      return true;
+    },
+  }));
   const created = useRef(false);
   useBlocker({
     enableBeforeUnload: !!prompt.trim(),
@@ -91,7 +105,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   async function start() {
     if (!prompt.trim() || submitting.current || command.isPending || loginRequired) return;
     const initialPrompt = prompt.trim();
-    const title = initialPrompt.split(/[。！？\n]/, 1)[0].trim() || initialPrompt;
+    const title = selected?.title || initialPrompt.split(/[。！？\n]/, 1)[0].trim() || initialPrompt;
     const payload = { title: [...title].slice(0, 72).join(""), initialPrompt,
       topic: STUDIO_TEMPLATES.find(t => t.id === appliedTemplate)?.topic ?? inferTopic(initialPrompt),
       missionId: missionId || null, ...(brandId ? { brandId } : {}) };
@@ -150,7 +164,8 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
         placeholder={tx("講講你的想法，例如幫我寫一段新店開張的 IG 文案…", "Describe your idea, like an Instagram post for a new café…")}
       />
       <div className="cs-controls">
-        <label className="cs-mission"><ClipboardList/><span>{selected?.title || tx("加入任務", "Add mission")}</span><ChevronDown/>
+        {actions && <button type="button" className="cs-icon cs-image-launch" aria-label={tx("圖片與文案", "Image & caption")} title={tx("圖片與文案", "Image & caption")} onClick={() => actions.show("images")}><ImagePlus/></button>}
+        <label className="cs-mission"><ClipboardList/><span>{selected?.title || tx("選擇任務", "Mission")}</span><ChevronDown/>
           <select aria-label={tx("任務（可選）", "Mission (optional)")} value={missionId} disabled={command.isPending} onChange={event => setMissionId(event.target.value)}>
             <option value="">{tx("自由討論", "No mission")}</option>
             {missions.data?.map(mission => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
@@ -172,7 +187,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
             fill(tx(...card.prompt), card.id);
             if (!review) trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
           }}>
-          <card.icon/>{[tx("找任務", "Find missions"), tx("寫短片腳本", "Script a reel"), tx("想貼文點子", "Brainstorm posts"), tx("分析成效", "Review results")][index] ?? tx(...card.title)}
+          <card.icon/>{[tx("推薦任務", "Suggest missions"), tx("寫短片腳本", "Script a reel"), tx("想貼文點子", "Brainstorm posts"), tx("分析成效", "Review results")][index] ?? tx(...card.title)}
         </button>
       ))}
       <button type="button" className="cs-quiet" aria-expanded={showAllTemplates} onClick={() => setShowAllTemplates(value => !value)}>
@@ -180,5 +195,10 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       </button>
     </div>
     {showAllTemplates && <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={null} disabled={command.isPending}/>}
+    {!showAllTemplates && actions?.resume && <button className="hub-resume" onClick={()=>actions.show("work")}>
+      <span className="hub-resume-icon"><ListChecks/></span>
+      <span><small>{tx("繼續任務","Continue working")}</small><strong>{actions.resume.missions.title}</strong></span>
+      <ArrowRight/>
+    </button>}
   </div>;
 }

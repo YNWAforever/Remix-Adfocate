@@ -225,6 +225,11 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
     profiles.set(ownerKey(principal()), [...brands.filter(b => b.id !== body.id), brand]);
     return result(brand);
   }
+  if (path==="/studio/library") {
+    const entries=threads.filter(({thread,briefs})=>(thread.brand_id ?? null)===url.searchParams.get("brand") && briefs.length)
+      .map(({thread,briefs})=>({id:thread.id,title:thread.title,version:briefs[0].version,savedAt:briefs[0].created_at}));
+    return result({entries,nextPage:null});
+  }
   if(path==="/studio/threads")return result({threads:threads.map(t=>t.thread).filter(t => (t.brand_id ?? null) === url.searchParams.get("brand")),nextPage:null});
   if(path.startsWith("/studio/threads/")){const detail=threads.find(t=>t.thread.id===path.split("/").at(-1));return detail?result(redactRevokedIntegrationOutputs(detail)):fail("NOT_FOUND",404);}
   if(path==="/studio/commands") {try{return await studioCommand(body);}catch(error){return fail(error instanceof Error?error.message:"INVALID_INPUT",400);}}

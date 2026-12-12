@@ -3,6 +3,7 @@ import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
+import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -16,6 +17,19 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const preference = brand?.profile.memoryEnabled && brand.profile.memories[0];
   const style = preference || brand?.profile.voice;
   const direction = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
+  const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
+  if (mission && (!detail.messages.length || message.includes(mission.title))) return tx(
+    `**${mission.title}**\n\n${mission.description} 想先做哪一步？\n\nA. 整理拍攝清單\nB. 寫第一版文案\nC. 構思 30 秒短片腳本`,
+    `**${mission.title}**\n\nWhich part would you like to work on first?\n\nA. Plan the shots\nB. Write a caption\nC. Draft a 30-second script`,
+  );
+  if (/獎賞|reward|積分|points/i.test(message)) return tx(
+    "示例帳戶有 200 分。350 分的禮券還差 150 分，可以先看看合適的任務。",
+    "The sample account has 200 points. A 350-point voucher is 150 points away. Browse missions to plan your next step.",
+  );
+  if (/拍攝清單|plan the shots/i.test(message) && detail.messages.length) return tx(
+    "**拍攝清單**\n\n1. 環境全景\n2. 產品細節近鏡\n3. 真實體驗與合作披露\n4. 核對任務的交付格式",
+    "**Shot list**\n\n1. Establishing shot\n2. Product close-up\n3. Personal experience and sponsorship disclosure\n4. Check the required format",
+  );
   if (!detail.messages.length || /換個角度|another angle/i.test(message)) {
     if (detail.thread.topic === "missions") return tx(
       "想試哪個示例任務？\n\nA. 咖啡店探訪，拍一段短片\nB. 新品試用，寫一篇 IG 貼文",
@@ -53,7 +67,6 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
-  const missions = [{id:"cafe",title:"咖啡店探訪 · Café visit"},{id:"product",title:"新品試用 · Product review"}];
 
   function command({action,payload}: StudioCommand) {
     if (action === "create_thread") {
@@ -97,9 +110,26 @@ export function createReviewClient(): StudioReviewClient {
     const method = init.method ?? "GET";
     if (method === "GET") {
       switch (route.pathname) {
-        case "/me": return { id:"studio-review",display_name:"" };
-        case "/missions": return { missions };
-        case "/missions/my": return { submissions:[] };
+        case "/me": return { id:"studio-review",display_name:"",level:"L1",xp:800 };
+        case "/missions": return { missions:sampleMissions };
+        case "/missions/my": return { submissions:sampleWork };
+        case "/wallet/points": return {balance:200,available_to:null};
+        case "/studio/badges": return {badges:[{id:"first-mission"}]};
+        case "/redemption/gifts": return {gifts:[
+          {id:"pastry",name:"甜品券 · Dessert voucher",points_cost:150,stock_remaining:2,status:"available"},
+          {id:"coffee",name:"咖啡禮券 · Coffee voucher",points_cost:350,stock_remaining:5,status:"available"},
+        ]};
+        case "/notifications/unread-count": return {count:1};
+        case "/notifications": return {unread_count:1,items:[
+          {id:"invitation",type:"application_accepted",data:{mission_title:sampleMissions[0].title},read_at:null},
+        ]};
+        case "/studio/library": {
+          const page = Number(route.searchParams.get("page")) || 0;
+          const entries = [...conversations.values()].reverse()
+            .filter(d => d.thread.brand_id === route.searchParams.get("brand") && d.briefs.length)
+            .map(({thread,briefs})=>({id:thread.id,title:thread.title,version:briefs[0].version,savedAt:briefs[0].created_at}));
+          return {entries:entries.slice(page*30,(page+1)*30),nextPage:entries.length>(page+1)*30?page+1:null};
+        }
         case "/studio/brands": return { brands:[...profiles.values()] };
         case "/studio/threads": {
           const page = Number(route.searchParams.get("page")) || 0;
@@ -125,6 +155,7 @@ export function createReviewClient(): StudioReviewClient {
     throw unavailable();
   }
   return {
+    examples: reviewExamples,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);

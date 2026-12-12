@@ -19,6 +19,33 @@ it("disabled rollout never reads private studio storage",async()=>{
   vi.stubEnv("STUDIO_THREADS","false");expect((await app.request("/studio/threads")).status).toBe(404);expect(mock.reads).toEqual([]);
 });
 const missingBrandColumn = { code: "42703", message: "column studio_threads.brand_id does not exist" };
+it("lists a brand's saved briefs without disclosing content, private sources or prompts",async()=>{
+  const brand=crypto.randomUUID();
+  const item={id:"cafe",title:"Coffee",brand_id:brand,initial_prompt:"private",studio_briefs:[{version:2,created_at:"2026-12-01",sections:["hidden"]}]};
+  mock.rows.studio_threads=[item];
+  const response=await app.request("/studio/library?brand="+brand);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(await response.json()).toEqual({entries:[{id:"cafe",title:"Coffee",version:2,savedAt:"2026-12-01"}],nextPage:null});
+  expect(mock.reads[0].selection).toContain("studio_briefs!inner(version,created_at)");
+  expect(mock.reads[0].filters).toEqual(expect.arrayContaining([
+    ["creator_id",actor],["workspace_id",workspace],["brand_id",brand],["studio_briefs.creator_id",actor],["studio_briefs.workspace_id",workspace],
+  ]));
+  mock.rows.studio_threads=[{...item,brand_id:null}];
+  expect((await app.request("/studio/library?brand="+brand)).status).toBe(409);
+});
+it("keeps the library available on the current schema and rejects cross-brand fallbacks",async()=>{
+  mock.errors.push(missingBrandColumn);
+  mock.rows.studio_threads=Array.from({length:31},(_,i)=>({id:String(i),title:"Tea",studio_briefs:[{version:1,created_at:"2026-11-01"}]}));
+  const page=await (await app.request("/studio/library")).json();
+  expect(page.entries).toHaveLength(30);
+  expect(page.nextPage).toBe(1);
+  mock.errors.push(missingBrandColumn);
+  expect((await app.request("/studio/library?brand="+crypto.randomUUID())).status).toBe(404);
+  expect(mock.reads).toHaveLength(3);
+  expect((await app.request("/studio/library?brand=wrong")).status).toBe(400);
+  expect(mock.reads).toHaveLength(3);
+});
 it.each(["42P01", "PGRST205"])("reports missing profiles without disabling chat (%s)",async code=>{
   mock.errors.push({ code, message: "Could not find the table 'public.studio_brand_profiles'" });
   const response=await app.request("/studio/brands");

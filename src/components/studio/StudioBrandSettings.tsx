@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Brain, Check, Plus, Store, Trash2, X } from "lucide-react";
+import { ArrowLeft, Brain, Check, Plus, Store, Trash2, X } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { brandFields, MAX_MEMORIES, MEMORY_LENGTH, type BrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { useStudioText } from "./StudioPrimitives";
 import { useStudioReview } from "@/lib/studio/review";
 
-export function StudioDialog({ title, onClose, children, className = "" }: {
+export function StudioDialog({ title, onClose, onBack, children, className = "" }: {
   title: string; onClose: () => void; children: ReactNode; className?: string;
+  onBack?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const tx = useStudioText();
@@ -19,7 +20,8 @@ export function StudioDialog({ title, onClose, children, className = "" }: {
   return <dialog ref={ref} className={`cs-dialog ${className}`} aria-label={title}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <div>
-      <header><h2>{title}</h2><button type="button" className="cs-icon" aria-label={tx("關閉", "Close")} onClick={onClose}><X/></button></header>
+      <header>{onBack && <button type="button" className="cs-icon" aria-label={tx("返回", "Back")} onClick={onBack}><ArrowLeft/></button>}
+        <h2>{title}</h2><button type="button" className="cs-icon" aria-label={tx("關閉", "Close")} onClick={onClose}><X/></button></header>
       {children}
     </div>
   </dialog>;

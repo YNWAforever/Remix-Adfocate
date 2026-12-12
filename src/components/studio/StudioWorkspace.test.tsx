@@ -8,7 +8,7 @@ const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:strin
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to}:{children:React.ReactNode;to:string})=><a href={to}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
-vi.mock("@/lib/queries/kocmax",()=>({useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
+vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
 vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
 const brandSupport=vi.hoisted(()=>({ available: true }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
@@ -334,7 +334,7 @@ it("shows which read-only data backed a saved reply",async()=>{
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalledTimes(1));
   expect(screen.getByText("積分")).toBeVisible();
-  expect(screen.getByText("我的任務")).toBeVisible();
+  expect(screen.getByLabelText("已查閱的資料")).toHaveTextContent("我的任務");
   expect(screen.getByRole("textbox",{name:"繼續討論"})).toHaveValue("");
   expect(document.querySelector(".s-why")).toHaveTextContent("workspace_missions");
   expect(document.querySelector(".s-why")).toHaveTextContent("ok");
@@ -486,7 +486,7 @@ it("shows tools saved with an earlier reply after reload",()=>{
   h.detail={...h.detail!,messages:[{id:"m1",role:"assistant",content:"你接咗一杯茶任務。",created_at:"2026-11-09",tools:["get_my_missions","get_open_missions"]}]};
   render(<StudioWorkspace threadId="thread"/>);
   expect(screen.getByText("你接咗一杯茶任務。")).toBeVisible();
-  expect(screen.getByText("我的任務")).toBeVisible();
+  expect(screen.getByLabelText("已查閱的資料")).toHaveTextContent("我的任務");
   expect(screen.getByText("公開任務")).toBeVisible();
   expect(screen.getByLabelText("已查閱的資料")).toBeVisible();
   expect(screen.getByText("為什麼這個答案？")).toBeVisible();

@@ -188,15 +188,15 @@ export function useGenerateHooks() {
       apiFetch<HookResult>("/copilot/hook-generator", { method: "POST", body: JSON.stringify(body) }),
   });
 }
-export function useGifts(category?: string) {
+export function useGifts(category?: string, request = apiFetch) {
   const qs = category && category !== "全部" ? `?category=${encodeURIComponent(category)}` : "";
   return useQuery({
     queryKey: ["gifts", category ?? "全部"],
-    queryFn: async () => (await apiFetch<{ gifts: Gift[] }>(`/redemption/gifts${qs}`)).gifts,
+    queryFn: async () => (await request<{ gifts: Gift[] }>(`/redemption/gifts${qs}`)).gifts,
   });
 }
-export function useBalance() {
-  return useQuery({ queryKey: ["balance"], queryFn: () => apiFetch<Balance>("/wallet/points") });
+export function useBalance(request = apiFetch) {
+  return useQuery({ queryKey: ["balance"], queryFn: () => request<Balance>("/wallet/points") });
 }
 export function usePointHistory() {
   return useQuery({
@@ -581,18 +581,18 @@ export function useAssistantChat() {
 
 export type NotificationList = { items: NotificationRow[]; unread_count: number };
 
-export function useNotifications() {
+export function useNotifications(request = apiFetch) {
   return useQuery({
     queryKey: ["notifications"],
-    queryFn: () => apiFetch<NotificationList>("/notifications"),
+    queryFn: () => request<NotificationList>("/notifications"),
   });
 }
 
 /** Lightweight unread count for the nav badge — polls on focus + interval. */
-export function useUnreadCount() {
+export function useUnreadCount(request = apiFetch) {
   return useQuery({
     queryKey: ["notifications-unread-count"],
-    queryFn: async () => (await apiFetch<{ count: number }>("/notifications/unread-count")).count,
+    queryFn: async () => (await request<{ count: number }>("/notifications/unread-count")).count,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     staleTime: 30_000,
