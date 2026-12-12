@@ -20,7 +20,7 @@ walletRoutes.get("/points/history", async (c) => {
   const supabase = makeUserClient(c.get("jwt"));
   const { data, error } = await supabase
     .from("point_transactions")
-    .select("id, type, delta, balance_after, description, created_at")
+    .select("id, type, delta, balance_after, description, source_ref, created_at")
     .eq("creator_id", c.get("userId"))
     .order("created_at", { ascending: false })
     .limit(50);

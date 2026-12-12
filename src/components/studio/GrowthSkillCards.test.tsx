@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { GROWTH_SKILLS } from "@/lib/creatorGrowth/skillManifest";
 import { GrowthSkillCards } from "./GrowthSkillCards";
+import { I18nProvider } from "@/lib/i18n";
 
 describe("GrowthSkillCards", () => {
   it("renders exactly four cards in the approved order with accurate provenance", () => {
@@ -21,6 +22,19 @@ describe("GrowthSkillCards", () => {
     const cardsWithDisclosures = document.querySelectorAll(".s-growth-card");
     expect(cardsWithDisclosures[0].querySelector("button details")).toBeNull();
     expect(cardsWithDisclosures[0].querySelector("button button")).toBeNull();
+  });
+
+  it("labels provenance and source skills in English for English readers", () => {
+    localStorage.setItem("lang", "en");
+    try {
+      render(<I18nProvider><GrowthSkillCards onChooseSkill={vi.fn()} /></I18nProvider>);
+      expect(screen.getByText("KOCmax original")).toBeInTheDocument();
+      expect(screen.getAllByText("Inspired by public skills · MIT")).toHaveLength(3);
+      expect(screen.getAllByText("Content audit").length).toBeGreaterThan(0);
+      expect(document.body.textContent).not.toMatch(/[\u3400-\u9fff]/);
+    } finally {
+      localStorage.removeItem("lang");
+    }
   });
 
   it("keeps full native and curated provenance in accessible disclosures", () => {

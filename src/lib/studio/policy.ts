@@ -1,4 +1,4 @@
-import { isCreatorReturnPath, upgradeLegacyPath } from "../legacyPaths";
+import { isCreatorReturnPath, upgradeLegacyPath } from "../legacyPaths.js";
 import type { PublicMission, StudioSection, StudioSource } from "./types";
 
 /** Deliberately never spreads a DB row into a public response. */

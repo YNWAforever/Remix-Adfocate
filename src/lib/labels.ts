@@ -3,7 +3,7 @@
  * No hooks. Call t(categoryLabelKey(value)) in components.
  */
 
-import { canonicalMissionCategory } from "./missionCategories";
+import { canonicalMissionCategory } from "./missionCategories.js";
 
 const CATEGORY_KEY_MAP: Record<string, string> = {
   "全部": "app.category.all",
