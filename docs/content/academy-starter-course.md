@@ -21,12 +21,16 @@ KOCmax 是 Adfocate 的創作者網絡。品牌透過我們發佈任務，你挑
 
 1. **找任務**：在「找任務」瀏覽所有任務，按類別篩選。
 2. **加入任務**：先看清要求，再按「加入任務」。
-3. **創作及發佈**：按任務要求拍攝及發佈內容。
-4. **提交作品**：把已發佈內容的連結貼上並提交。
-5. **審核**：團隊會按任務要求審核你的作品。
-6. **獲得獎賞**：通過後，積分及經驗值會加到你的帳戶。
+3. **創作及提交**：按任務要求創作內容並提交。
+4. **審核**：團隊會按任務要求審核你的作品。
+5. **獲得獎賞**：通過後，積分及經驗值會加到你的帳戶。
 
-你可以在「我的任務」隨時查看每個任務的進度。
+任務有兩種做法，任務頁會顯示是哪一種：
+
+- **先發佈後提交**：發佈內容後，提交帖子連結供審核。
+- **先交草稿**：先在任務工作區提交草稿；草稿獲批後才發佈，再提交發佈證明。草稿未獲批前，請不要發佈。
+
+你可以在「我的任務」隨時查看每個任務的進度及下一步。
 
 ## 第 2 課：加入及完成你的第一個任務
 
@@ -39,7 +43,8 @@ KOCmax 是 Adfocate 的創作者網絡。品牌透過我們發佈任務，你挑
 
 **提交作品時：**
 
-- 貼上已發佈內容的完整連結，以 `https://` 開頭，每行一條。
+- 先交草稿的任務：草稿獲批後才發佈，然後按工作區指示提交發佈證明。
+- 先發佈後提交的任務：貼上已發佈內容的完整連結，以 `https://` 開頭，每行一條。
 - 提交後狀態會變成「審批中」。
 - 如果團隊要求修改，按指示修改後再提交。
 - 發佈後按任務要求保留帖子，不要提早刪除。
@@ -50,7 +55,7 @@ KOCmax 是 Adfocate 的創作者網絡。品牌透過我們發佈任務，你挑
 
 **積分**用來在「獎賞」兌換禮品，例如餐飲券及產品。每份獎賞都標明所需積分，確認後才會扣除。你可以在「錢包」查看每一筆積分記錄。
 
-**經驗值**決定你的等級。加入任務、提交作品，以及作品通過審核，都會增加經驗值。
+**經驗值**決定你的等級。作品通過審核會增加經驗值；部分任務在加入及提交時亦會給予經驗值，先交草稿的任務則不會在加入時給予。
 
 | 等級 | 名稱 | 所需經驗值 |
 | --- | --- | --- |
@@ -91,12 +96,16 @@ How a mission runs:
 
 1. **Find a mission**: browse every mission under Missions and filter by category.
 2. **Join**: read the brief, then press Join Mission.
-3. **Create and publish**: shoot and post your content as the brief asks.
-4. **Submit**: paste the link to your published content and submit it.
-5. **Review**: our team checks your work against the brief.
-6. **Get rewarded**: once approved, points and XP are added to your account.
+3. **Create and submit**: create your content as the brief asks and submit it.
+4. **Review**: our team checks your work against the brief.
+5. **Get rewarded**: once approved, points and XP are added to your account.
 
-You can follow every mission's progress under My work.
+Missions run in one of two ways, and the mission page shows which:
+
+- **Publish, then submit**: post your content, then submit the link for review.
+- **Draft first**: submit a draft in the mission workspace. Publish only after the draft is approved, then submit proof of publication. Do not publish before the draft is approved.
+
+You can follow every mission's progress and next step under My work.
 
 ## Lesson 2: Join and complete your first mission
 
@@ -109,7 +118,8 @@ You can follow every mission's progress under My work.
 
 **When you submit:**
 
-- Paste the full link to your published content, starting with `https://`, one link per line.
+- Draft-first missions: publish only after your draft is approved, then submit proof of publication as the workspace asks.
+- Publish-then-submit missions: paste the full link to your published content, starting with `https://`, one link per line.
 - Your submission then shows as Under review.
 - If the team asks for changes, make them and submit again.
 - Keep the post up for as long as the brief asks.
@@ -120,7 +130,7 @@ Only take missions you have time to finish and genuinely want to share. An hones
 
 **Points** are for redeeming gifts under Rewards, such as food vouchers and products. Every reward shows its points cost, and points are only deducted after you confirm. The Wallet lists every points entry.
 
-**XP** sets your level. Joining a mission, submitting your work and getting it approved all add XP.
+**XP** sets your level. Approved work adds XP. Some missions also add XP when you join and submit; draft-first missions add none for joining.
 
 | Level | Name | XP needed |
 | --- | --- | --- |
