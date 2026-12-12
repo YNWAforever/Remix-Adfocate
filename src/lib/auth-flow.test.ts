@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("./supabase", () => ({
-  supabase: { auth: { refreshSession: vi.fn(), onAuthStateChange: vi.fn() } },
+  supabase: { auth: { refreshSession: vi.fn(), getSession: vi.fn(), onAuthStateChange: vi.fn() } },
 }));
 const { apiFetch, setWorkspaceSlug } = vi.hoisted(() => ({ apiFetch: vi.fn(), setWorkspaceSlug: vi.fn() }));
 vi.mock("./api", () => ({ apiFetch, setWorkspaceSlug }));
@@ -16,6 +16,27 @@ describe("finishAuth", () => {
     vi.clearAllMocks();
     window.history.replaceState({}, "", "/");
     vi.mocked(supabase.auth.refreshSession).mockResolvedValue({ data: {}, error: null } as never);
+    vi.mocked(supabase.auth.getSession).mockResolvedValue({ data: { session: { access_token: "tok" } }, error: null } as never);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "not_staff" }), { status: 403 })));
+  });
+
+  it.each([
+    ["staff", 200, {}],
+    ["staff who still owe a second factor", 403, { code: "mfa_required" }],
+  ])("sends %s to the console without creating a creator profile", async (_who, status, body) => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+    const result = await finishAuth(navigate as never);
+    expect(fetch).toHaveBeenCalledWith("/api/admin/me", { headers: { Authorization: "Bearer tok" } });
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith({ to: "/admin" });
+    expect(result).toEqual({ created: false, onboardingCompleted: false, destination: "/admin" });
+  });
+
+  it("continues as a creator when the staff check cannot be reached", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    apiFetch.mockResolvedValueOnce({ created: false }).mockResolvedValueOnce({ onboarding_completed: true });
+    await finishAuth(navigate as never);
+    expect(navigate).toHaveBeenCalledWith({ to: "/creator" });
   });
 
   it("bootstraps, sets the slug, and routes incomplete users to the wizard", async () => {

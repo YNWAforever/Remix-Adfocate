@@ -27,11 +27,38 @@ export function authRedirectUrl(path: "/auth/callback" | "/auth/reset-password")
 
 /**
  * Shared post-auth branch, invoked from BOTH the inline WhatsApp verify handler
- * and the redirect callback. Bootstraps the creator, refreshes the session, then
+ * and the redirect callback. Sends staff to the console; otherwise bootstraps the
+ * creator, refreshes the session, then
  * routes to the wizard (onboarding incomplete) or home. Throws on any failure so
  * callers can surface a recoverable error state.
  */
+/**
+ * Whether the signed-in account is staff. /api/admin/me answers 200 for staff, and 403
+ * mfa_required for staff who still owe a second factor; anything else (not staff, no
+ * session, network failure) is treated as a creator so creator sign-in never breaks.
+ */
+async function isStaffSession(): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return false;
+    const res = await fetch("/api/admin/me", { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 200) return true;
+    if (res.status !== 403) return false;
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    return body?.code === "mfa_required";
+  } catch {
+    return false;
+  }
+}
+
 export async function finishAuth(navigate: Navigate): Promise<FinishAuthResult> {
+  // Staff sign in on the same page as creators. Send them to the staff console without
+  // creating a creator profile for their account.
+  if (await isStaffSession()) {
+    navigate({ to: "/admin" });
+    return { created: false, onboardingCompleted: false, destination: "/admin" };
+  }
   const slug = resolveWorkspace();
   setWorkspaceSlug(slug);
   const ref = new URLSearchParams(window.location.search).get("ref") ?? undefined;
