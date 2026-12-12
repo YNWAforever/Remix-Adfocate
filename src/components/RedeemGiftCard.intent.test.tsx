@@ -20,7 +20,7 @@ const unavailable="Unable to safely retry this redemption. Check your history be
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 let storage:Map<string,string>,denyStorage:boolean,originalStorage:PropertyDescriptor|undefined;
 let requests:Array<{body:{gift_id:string;client_request_id?:string};authorization:string|null;workspace:string|null}>;
-let replies:Array<{kind:"lost"|"ok"|"conflict";code?:string}>;
+let replies:Array<{kind:"lost"|"ok"|"conflict"|"soldout";code?:string}>;
 let clients:QueryClient[];
 let reads:string[];
 const observations:unknown[]=[];
@@ -45,6 +45,7 @@ beforeEach(()=>{
     expect(String(input)).toBe("/api/redemption/redeem");expect(init?.method).toBe("POST");const body=JSON.parse(String(init?.body));requests.push({body,authorization:new Headers(init?.headers).get("Authorization"),workspace:new Headers(init?.headers).get("X-Workspace-Slug")});
     const reply=replies.shift();expect(reply).toBeDefined();if(reply!.kind==="lost")throw new TypeError("Scripted lost HTTP response after unknown server outcome");
     if(reply!.kind==="conflict")return new Response(JSON.stringify({code:"request_conflict",error:"request_conflict"}),{status:409});
+    if(reply!.kind==="soldout")return new Response(JSON.stringify({code:"out_of_stock",error:"out_of_stock"}),{status:409});
     return new Response(JSON.stringify({...saved,code:reply!.code??saved.code}),{status:200});
   });
 });
@@ -73,6 +74,9 @@ describe("UC-C33 actual redemption component/hook preserves a single unacknowled
   });
   it("a request conflict retains the same intent and exposes a safe history recovery path",async()=>{
     replies=[{kind:"conflict"},{kind:"ok"}];mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(screen.getByRole("link",{name:"Redemption History"})).toHaveAttribute("href","/creator/rewards/history");confirm();await screen.findByText("A-ONE");expect(requests[0].body.client_request_id).toEqual(expect.stringMatching(uuid));expect(requests[1].body).toEqual(requests[0].body);
+  });
+  it("says the reward sold out, and that no points were used, when the pool runs out",async()=>{
+    replies=[{kind:"soldout"}];mount();await open();confirm();expect(await screen.findByText("This reward has just sold out. No points were used.")).toBeVisible();expect(screen.queryByText("Redemption failed. Please try again.")).toBeNull();
   });
   it("a corrupt unconfirmed intent cannot silently become a new debit request",async()=>{
     replies=[{kind:"lost"}];mount();await open();confirm();await screen.findByText("Redemption failed. Please try again.");cleanup();storage.set([...storage.keys()][0],"{corrupt");mount();await open();confirm();expect(await screen.findByText(unavailable)).toBeVisible();expect(requests).toHaveLength(1);

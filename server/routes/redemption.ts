@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env } from "../app.js";
-import { makeUserClient } from "../lib/supabase.js";
+import { makeUserClient, serviceClient } from "../lib/supabase.js";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { dbError } from "../lib/httpErrors.js";
 
@@ -29,7 +29,22 @@ redemptionRoutes.get("/gifts", async (c) => {
   if (category && category !== "全部") q = q.eq("category", category);
   const { data, error } = await q;
   if (error) return dbError(c, error, "db_error", 500);
-  return c.json({ gifts: data });
+  const gifts = data ?? [];
+  if (gifts.length === 0) return c.json({ gifts });
+  // Redeeming claims a code from the gift's pool, so a gift without available codes cannot be
+  // redeemed whatever its stock counter says. The pool has no authenticated grant (codes stay
+  // secret until issued); read only gift ids with the service client to count it.
+  const { data: pool, error: poolError } = await serviceClient()
+    .from("redemption_codes")
+    .select("gift_id")
+    .eq("status", "available")
+    .in("gift_id", gifts.map((g) => g.id));
+  if (poolError) return dbError(c, poolError, "db_error", 500);
+  const available = new Map<string, number>();
+  for (const row of pool ?? []) available.set(row.gift_id, (available.get(row.gift_id) ?? 0) + 1);
+  return c.json({
+    gifts: gifts.map((g) => ({ ...g, stock_remaining: Math.min(g.stock_remaining, available.get(g.id) ?? 0) })),
+  });
 });
 
 /** Redeem a gift → atomic point deduction + code claim. Returns the redemption (incl. code). */

@@ -2,7 +2,7 @@ import { FIXTURE_WORKSPACE_SLUG } from "./helpers";
 import { fixtureName } from "./helpers";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createFixtureStaffApp as createApp } from "./fixtureStaffTransport";
-import { makeCreator, makeGift, addCodes, cleanup, hasSupabaseEnv } from "./helpers";
+import { makeCreator, makeGift, addCodes, cleanup, hasSupabaseEnv, serviceForTests } from "./helpers";
 
 process.env.ADMIN_SECRET = process.env.ADMIN_SECRET || "test-admin-secret";
 const ADMIN_SECRET = process.env.ADMIN_SECRET;
@@ -91,6 +91,25 @@ suite("redemption", () => {
     });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("insufficient_points");
+  });
+
+  it("lists a gift with stock but no available codes as sold out", async () => {
+    const g = await makeGift({ name: fixtureName("test-gift-no-codes"), points_cost: 100 });
+    await serviceForTests().from("redemption_gifts").update({ stock_remaining: 50 }).eq("id", g.id);
+    const res = await req("/redemption/gifts", koc.jwt);
+    expect(res.status).toBe(200);
+    const { gifts } = await res.json();
+    const listed = gifts.find((x: { id: string }) => x.id === g.id);
+    expect(listed.stock_remaining).toBe(0);
+    expect(JSON.stringify(gifts)).not.toMatch(/CODE-/);
+  });
+
+  it("caps listed stock at the number of available codes", async () => {
+    const g = await makeGift({ name: fixtureName("test-gift-capped"), points_cost: 100 });
+    await addCodes(g.id, ["CAP-1", "CAP-2"]);
+    await serviceForTests().from("redemption_gifts").update({ stock_remaining: 99 }).eq("id", g.id);
+    const { gifts } = await (await req("/redemption/gifts", koc.jwt)).json();
+    expect(gifts.find((x: { id: string }) => x.id === g.id).stock_remaining).toBe(2);
   });
 
   it("404s an unknown gift id", async () => {

@@ -514,6 +514,12 @@ export function useRedeemGift() {
       qc.invalidateQueries({ queryKey: ["redemptions"] });
       qc.invalidateQueries({ queryKey: ["history"] }); // points ledger gains a 'redeem' row
     },
+    onError: (error) => {
+      // The shop showed stale stock or balance: refresh it so the card reflects what is redeemable.
+      const code = error instanceof ApiError ? error.code : undefined;
+      if (code === "out_of_stock") qc.invalidateQueries({ queryKey: ["gifts"] });
+      if (code === "insufficient_points") qc.invalidateQueries({ queryKey: ["balance"] });
+    },
   });
   return { ...mutation, acknowledge: () => {
     if (intent.current) acknowledgeRedemptionIntent(intent.current);
