@@ -29,16 +29,19 @@ function baseUrl(value: string | undefined): string | undefined {
 }
 
 /**
- * Chat settings. AI_BASE_URL, AI_API_KEY and AI_MODEL pick any OpenAI-compatible provider;
- * the older AI_GATEWAY_API_KEY and AI_GATEWAY_MODEL still apply. An invalid base URL leaves
- * no key, so nothing is sent.
+ * Chat settings. AI_BASE_URL, AI_API_KEY and AI_MODEL pick any OpenAI-compatible provider.
+ * Each key goes only to its own host: AI_API_KEY only when AI_BASE_URL is set, and the older
+ * AI_GATEWAY_API_KEY (and AI_GATEWAY_MODEL) only to the Vercel AI Gateway. An invalid base URL
+ * leaves no key, so nothing is sent.
  */
 export function chatEndpoint(): AiEndpoint {
-  const url = baseUrl(setting("AI_BASE_URL"));
+  const explicit = setting("AI_BASE_URL");
+  const url = baseUrl(explicit);
+  const vercel = url === VERCEL_AI_GATEWAY;
   return {
     baseUrl: url ?? "",
-    key: url ? setting("AI_API_KEY") ?? setting("AI_GATEWAY_API_KEY") : undefined,
-    model: setting("AI_MODEL") ?? setting("AI_GATEWAY_MODEL") ?? DEFAULT_MODEL,
+    key: !url ? undefined : (explicit ? setting("AI_API_KEY") : undefined) ?? (vercel ? setting("AI_GATEWAY_API_KEY") : undefined),
+    model: setting("AI_MODEL") ?? (vercel ? setting("AI_GATEWAY_MODEL") : undefined) ?? DEFAULT_MODEL,
   };
 }
 
@@ -55,7 +58,7 @@ export function embedEndpoint(): AiEndpoint {
   return {
     baseUrl: url ?? "",
     key: !url ? undefined : ownKey ?? (url === chat.baseUrl ? chat.key : undefined),
-    model: setting("AI_EMBED_MODEL") ?? setting("AI_GATEWAY_EMBED_MODEL") ?? DEFAULT_EMBED_MODEL,
+    model: setting("AI_EMBED_MODEL") ?? (url === VERCEL_AI_GATEWAY ? setting("AI_GATEWAY_EMBED_MODEL") : undefined) ?? DEFAULT_EMBED_MODEL,
   };
 }
 const TIMEOUT_MS = 6000;
