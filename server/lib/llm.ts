@@ -10,6 +10,21 @@ const VERCEL_AI_GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
 const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
 
+/**
+ * Log a provider's refusal so it can be diagnosed from the runtime logs: status, host, model
+ * and a short excerpt of the reply. The key is never logged, and is masked if echoed back.
+ */
+export async function logProviderFailure(what: string, res: Response, endpoint: AiEndpoint): Promise<void> {
+  let reply = "";
+  try { reply = await res.text(); } catch { /* body unreadable */ }
+  // Mask the key in the whole reply before cutting it, so a key straddling the cut can't leak.
+  if (endpoint.key) reply = reply.split(endpoint.key).join("[key]");
+  const excerpt = reply.replace(/\s+/g, " ").slice(0, 300);
+  let host = "";
+  try { host = new URL(endpoint.baseUrl).host; } catch { /* no host */ }
+  console.warn(`[ai] ${what} failed: ${res.status} host=${host} model=${endpoint.model} ${excerpt}`.trim());
+}
+
 export type AiEndpoint = { baseUrl: string; key: string | undefined; model: string };
 
 const setting = (name: string) => process.env[name]?.trim() || undefined;
@@ -74,7 +89,8 @@ function stripFences(s: string): string {
 }
 
 export async function enhanceRationales(items: RationaleItem[]): Promise<Record<string, string> | null> {
-  const { baseUrl: base, key, model } = chatEndpoint();
+  const endpoint = chatEndpoint();
+  const { baseUrl: base, key, model } = endpoint;
   if (!key || items.length === 0) return null;
 
   const sys =
@@ -99,7 +115,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
         stream: false,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) { await logProviderFailure("chat", res, endpoint); return null; }
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string") return null;
@@ -136,7 +152,8 @@ export async function enhanceHooks(input: {
   category: string | null;
   description: string | null;
 }): Promise<Hook[] | null> {
-  const { baseUrl: base, key, model } = chatEndpoint();
+  const endpoint = chatEndpoint();
+  const { baseUrl: base, key, model } = endpoint;
   if (!key || input.hooks.length === 0) return null;
 
   const sys =
@@ -159,7 +176,7 @@ export async function enhanceHooks(input: {
         stream: false,
       }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) { await logProviderFailure("chat", res, endpoint); return null; }
     const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string") return null;
@@ -201,14 +218,18 @@ function required(endpoint: AiEndpoint, what: string): AiEndpoint & { key: strin
 
 /** Embed texts via the configured provider. Throws on failure (callers decide how to degrade). */
 export async function embedTexts(texts: string[], signal?: AbortSignal): Promise<number[][]> {
-  const { baseUrl: base, key, model } = required(embedEndpoint(), "AI embeddings");
+  const endpoint = required(embedEndpoint(), "AI embeddings");
+  const { baseUrl: base, key, model } = endpoint;
   const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     signal,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: texts }),
   });
-  if (!res.ok) throw new Error(`embeddings failed: ${res.status}`);
+  if (!res.ok) {
+    await logProviderFailure("embeddings", res, endpoint);
+    throw new Error(`embeddings failed: ${res.status}`);
+  }
   const json = (await res.json()) as { data: Array<{ embedding: number[] }> };
   return json.data.map((d) => d.embedding);
 }
@@ -221,7 +242,8 @@ export async function chatComplete(opts: {
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
 }): Promise<{ content: string | null; toolCalls: ToolCall[] }> {
-  const { baseUrl: base, key, model } = required(chatEndpoint(), "AI chat");
+  const endpoint = required(chatEndpoint(), "AI chat");
+  const { baseUrl: base, key, model } = endpoint;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal: opts.signal,
@@ -234,7 +256,10 @@ export async function chatComplete(opts: {
       stream: Boolean(opts.onDelta),
     }),
   });
-  if (!res.ok) throw new Error(`chat failed: ${res.status}`);
+  if (!res.ok) {
+    await logProviderFailure("chat", res, endpoint);
+    throw new Error(`chat failed: ${res.status}`);
+  }
   if (!opts.onDelta) {
     const json = (await res.json()) as {
       choices: Array<{ message: { content: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> } }>;

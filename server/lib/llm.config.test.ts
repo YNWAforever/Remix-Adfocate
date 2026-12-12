@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatComplete, chatEndpoint, embedEndpoint, embedTexts, enhanceRationales } from "./llm";
 
+
 const NAMES = ["AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_EMBED_BASE_URL", "AI_EMBED_API_KEY", "AI_EMBED_MODEL",
   "AI_GATEWAY_API_KEY", "AI_GATEWAY_MODEL", "AI_GATEWAY_EMBED_MODEL"];
 const set = (values: Record<string, string>) => Object.assign(process.env, values);
@@ -66,6 +67,31 @@ describe("AI provider settings", () => {
     ]);
     for (const [, init] of calls) expect(init.headers).toMatchObject({ Authorization: "Bearer other-key" });
     expect(JSON.parse(calls[0][1].body as string).model).toBe("m1");
+  });
+
+  it("logs a provider's refusal with its status and reply, never the key", async () => {
+    set({ AI_BASE_URL: "https://llm.example.com/v1", AI_API_KEY: "secret-key-123", AI_MODEL: "m1" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"error":{"message":"reasoning_content is required","key":"secret-key-123"}}', { status: 400 })));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(chatComplete({ messages: [{ role: "user", content: "hello" }] })).rejects.toThrow("chat failed: 400");
+    expect(warn).toHaveBeenCalledTimes(1);
+    const line = String(warn.mock.calls[0][0]);
+    expect(line).toContain("[ai] chat failed: 400 host=llm.example.com model=m1");
+    expect(line).toContain("reasoning_content is required");
+    expect(line).not.toContain("secret-key-123");
+    expect(line).not.toContain("hello");
+    warn.mockRestore();
+  });
+
+  it("masks a key that straddles the excerpt's cut-off", async () => {
+    set({ AI_BASE_URL: "https://llm.example.com/v1", AI_API_KEY: "secret-key-123", AI_MODEL: "m1" });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(`${"x".repeat(290)}secret-key-123 tail`, { status: 401 })));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(chatComplete({ messages: [] })).rejects.toThrow("chat failed: 401");
+    const line = String(warn.mock.calls[0][0]);
+    expect(line).not.toContain("secret-key");
+    expect(line).toContain("x[key]");
+    warn.mockRestore();
   });
 
   it("explains which setting is missing when the assistant has no key", async () => {
