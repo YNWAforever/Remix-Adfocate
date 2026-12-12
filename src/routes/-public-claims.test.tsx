@@ -1,10 +1,11 @@
 import type { ComponentType, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/lib/i18n";
 import { progressToNext } from "@/lib/levels";
-import { mockCreatorPassport } from "@/data/mockData";
+import { mockCreatorPassport, packages, playbooks, storyCards } from "@/data/mockData";
+import { legacyPlaybookTopics } from "@/data/legacyAdfocateContent";
 import type { AcademyTrack } from "@/lib/academy";
 
 const h = vi.hoisted(() => ({
@@ -21,17 +22,21 @@ vi.mock("@tanstack/react-router", () => ({
   Outlet: () => <p>Page content</p>,
   redirect: (o: unknown) => o,
   useParams: () => ({ trackId: "owned-track" }),
+  useLocation: () => ({ pathname: "/", search: {} }),
+  useNavigate: () => vi.fn(),
+  useRouterState: () => ({ location: { pathname: "/" } }),
 }));
-vi.mock("@/components/marketing/MarketingHeader", () => ({ MarketingHeader: () => null }));
-vi.mock("@/components/marketing/Footer", () => ({ Footer: () => null }));
 vi.mock("@/lib/queries/kocmax", () => ({ useMe: () => ({ data: h.me }) }));
 vi.mock("@/lib/academy", async (original) => ({ ...(await original<object>()), fetchAcademyTrack: h.fetchTrack }));
 
 import { Route as Home } from "./_site.index";
 import { Route as Creators } from "./_site.creators";
+import { Route as Brands } from "./_site.brands";
+import { Route as Earn } from "./_site.earn";
+import { Route as Playbooks } from "./_site.playbooks";
+import { Route as Packages } from "./_site.packages";
 import { Route as Contact } from "./_site.contact";
 import { buildContactMailto } from "@/lib/contactMailto";
-import { Route as Site } from "./_site";
 import { Route as Track } from "./_app.creator.academy.track.$trackId";
 import { AcademyTrackCard } from "@/components/AcademyTrackCard";
 
@@ -54,30 +59,18 @@ describe("D14 public promises", () => {
     expect(mockCreatorPassport.xpNext).toBe(p.next!.xpRequired);
     expect([p.current.id, p.next!.id, p.pct]).toEqual(["L2", "L3", 46]);
   });
-  for (const [name, route] of [["home", Home], ["creators", Creators]] as const) {
-    it(`${name}: labels fictional data and shows the canonical localized level and progress`, async () => {
+  // Unbuilt features stay off the public site until the product supports them.
+  const UNBUILT = /Adfoplace|Copilot|affiliate|commission|live shopping|live commerce|creator (capital|funding)|聯盟|佣金|直播|融資/i;
+  for (const [name, route] of [["home", Home], ["creators", Creators], ["brands", Brands], ["earn", Earn], ["playbooks", Playbooks], ["packages", Packages]] as const) {
+    for (const lang of ["en", "zh"] as const) it(`${name} (${lang}) mentions only features the product has`, async () => {
+      localStorage.setItem("lang", lang);
       const { container } = page(route);
-      expect(await screen.findAllByText(/Illustrative profile · fictional data/)).not.toHaveLength(0);
-      expect(screen.getAllByText(/L2 Trusted KOC/).length).toBeGreaterThan(0);
-      expect(container.textContent).toMatch(/3,840\s*\/\s*6,000/);
-      const bars = container.querySelectorAll(".xp-bar-fill");
-      expect(bars.length).toBeGreaterThan(0);
-      for (const bar of bars) expect(bar).toHaveStyle({ width: "46%" });
-      expect(container.textContent).not.toMatch(/77%|5,200\+|120\+|Lifetime withdrawable earnings|withdraw real HK\$/);
+      await screen.findAllByRole("heading", { level: 1 });
+      expect(container.textContent).not.toMatch(UNBUILT);
     });
   }
-  it("marks the public experience as a preview and states pending reward is not payment", async () => {
-    page(Site);
-    expect(await screen.findByRole("note", { name: "Product preview" })).toHaveTextContent(/Pending reward is not payment/);
-  });
-  it("previews earning concepts in Chinese without offering real withdrawals", async () => {
-    localStorage.setItem("lang", "zh"); const { container } = page(Home);
-    await waitFor(() => expect(container.textContent).not.toContain("提取真實港幣"));
-    expect(container.textContent).toContain("待處理獎勵，並不等於付款");
-  });
-  for (const lang of ["en", "zh"] as const) it(`previews earning resources with a clear preparation label (${lang})`, async () => {
-    localStorage.setItem("lang", lang); page(Creators);
-    expect(await screen.findByText(lang === "en" ? "Course topics preview · content in preparation" : "課程主題預覽 · 內容準備中")).toBeInTheDocument();
+  it("keeps unbuilt features out of the site's card data, including cards behind Show more", () => {
+    expect(JSON.stringify([packages, playbooks, storyCards, legacyPlaybookTopics])).not.toMatch(UNBUILT);
   });
   for (const lang of ["en", "zh"] as const) {
     it(`contact ${lang}: stores nothing, sends only through the visitor's email app, never claims receipt`, async () => {
