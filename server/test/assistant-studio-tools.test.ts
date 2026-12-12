@@ -11,6 +11,7 @@ function fakeClient(rows: Record<string, unknown>) {
     const query = {
       select(fields: string) { call.select = fields; return query; },
       eq(key: string, value: unknown) { call.filters[key] = value; return query; },
+      is(key: string, value: null) { call.filters[key] = value; return query; },
       order() { return query; },
       limit(value: number) { call.limit = value; return query; },
       then(resolve: (value: { data: unknown; error: null }) => unknown) {
@@ -73,6 +74,14 @@ describe("read-only studio tools", () => {
     expect(output.threads).toHaveLength(1);
     expect(calls[0].select).toContain("topic");
     expect(calls[0].limit).toBe(10);
+  });
+  it.each([undefined, null, "coffee"])("scopes both history lookups to the thread schema and brand (%s)",async brandId=>{
+    const {client,calls}=fakeClient({studio_threads:[],studio_briefs:[]});
+    await runTool("get_my_recent_threads","{}",client,{brandId});
+    await runTool("get_my_saved_briefs","{}",client,{brandId});
+    expect(calls[0].filters).toEqual(brandId === undefined ? {} : {brand_id:brandId});
+    expect(calls[1].filters).toEqual(brandId === undefined ? {} : {"studio_threads.brand_id":brandId});
+    expect(calls[1].select?.includes("studio_threads!inner(brand_id)")).toBe(brandId !== undefined);
   });
   it("lists open workspace missions with a bounded read", async () => {
     const { client, calls } = fakeClient({ missions: [{ slug: "tea", title: "Tea", points_reward: 400 }] });

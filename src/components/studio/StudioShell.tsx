@@ -6,7 +6,7 @@ import { LangToggle } from "@/components/LangToggle";
 import { StudioLogo, Sprout, useStudioText } from "./StudioPrimitives";
 
 // Grouped so the rail reads as five areas instead of one long list of fourteen links.
-const destinationGroups = [
+export const destinationGroups = [
   ["創作", "Create", [["/creator", "工作室", "Studio", Home], ["/creator/chats", "討論與成果", "Chats & briefs", MessageCircle]]],
   ["任務", "Missions", [["/creator/missions", "找任務", "Find missions", Compass], ["/creator/my-work", "我的任務", "My missions", ListChecks], ["/creator/campaigns", "活動與挑戰", "Challenges", Trophy], ["/creator/match", "品牌配對", "Brand match", Sparkles]]],
   ["獎賞", "Rewards", [["/creator/rewards", "獎賞商店", "Rewards", Gift], ["/creator/wallet", "積分錢包", "Wallet", Wallet]]],

@@ -1,17 +1,22 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { studioReviewEnabled } from "./scripts/studio-review-mode";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { fileURLToPath } from "node:url";
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
+  const review = command === "build" && studioReviewEnabled({
+    ...loadEnv(mode, process.cwd(), "VITE_"), VERCEL_ENV: process.env.VERCEL_ENV,
+  });
   // Each config instance owns only its runtime; old close hooks must not close
   // the replacement created during a restart.
   let closePilot: (()=>Promise<void>) | undefined;
   let pilotClosing: Promise<void> | undefined;
   const closeLocalPilot = () => pilotClosing ??= Promise.resolve().then(() => closePilot?.());
   return ({
+  define: { "import.meta.env.STUDIO_SAMPLE_BUILD": JSON.stringify(review) },
   // worktrees/ holds other full checkouts (thousands of folders). Watching them cost over a
   // minute on every cold start and never affects this app.
   server: {watch: {ignored: ["**/.superpowers/**", "**/worktrees/**"]}},
@@ -44,6 +49,13 @@ export default defineConfig(({ command }) => {
     } } },
   },
   plugins: [
+    ...(review ? [{
+      name: "studio-review-entry",
+      transformIndexHtml: {
+        order: "pre" as const,
+        handler: (html: string) => html.replace("/src/main.tsx", "/src/studio-review/entry.tsx"),
+      },
+    }] : []),
     {
       name: "local-hono-api",
       apply: "serve",

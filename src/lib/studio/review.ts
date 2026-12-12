@@ -1,0 +1,19 @@
+import { createContext, useContext } from "react";
+import type { apiFetch } from "../api";
+import type { assistantChatWithFallback } from "../assistantStream";
+
+// Only the independent review router supplies this client. It has no session,
+// access token, platform accounts, or access to the application query cache.
+export type StudioReviewClient = {
+  request: typeof apiFetch;
+  reply: typeof assistantChatWithFallback;
+  // Isolated, read-only examples for destinations that require a real account.
+  examples?: Record<string, {
+    items: { title: [string,string]; body: [string,string] }[];
+    prompt?: [string,string];
+  }>;
+};
+export const StudioReview = createContext<StudioReviewClient | null>(null);
+export function useStudioReview() {
+  return useContext(StudioReview);
+}

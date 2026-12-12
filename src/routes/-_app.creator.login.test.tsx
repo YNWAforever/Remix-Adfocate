@@ -29,9 +29,9 @@ vi.mock("@/lib/supabase", () => ({
 
 // The flags are read at render time, so getters let one suite exercise the shipping
 // (!WHATSAPP_LOGIN) branch while another keeps the WhatsApp-primary branch.
-const { flags } = vi.hoisted(() => ({ flags: { whatsapp: true, google: true } }));
+const { flags } = vi.hoisted(() => ({ flags: { whatsapp: true, google: true, studio: false } }));
 vi.mock("@/lib/features", () => ({
-  STUDIO_SHELL: false,
+  get STUDIO_SHELL() { return flags.studio; },
   get WHATSAPP_LOGIN() {
     return flags.whatsapp;
   },
@@ -54,6 +54,18 @@ function renderLogin() {
 
 describe("D13 shared email access", () => {
   beforeEach(() => { vi.clearAllMocks(); flags.whatsapp = false; flags.google = true; });
+  it("uses the Studio layout with the real sign-in form when authentication is configured", () => {
+    flags.studio = true;
+    try {
+      renderLogin();
+      expect(screen.getByRole("heading", {name:"創作工作室"})).toBeVisible();
+      expect(screen.getByRole("img", {name:"Adfocate KOCmax"})).toBeVisible();
+      expect(screen.getByLabelText("電郵地址")).toBeVisible();
+      expect(screen.getByRole("region", {name:"用密碼登入"})).toBeVisible();
+      expect(screen.queryByRole("link", {name:"試用工作室"})).not.toBeInTheDocument();
+      expect(document.querySelector(".pastel-card")).toBeNull();
+    } finally { flags.studio = false; }
+  });
   it("uses the Adfocate brand and one email field across methods", () => {
     renderLogin();
     expect(screen.getByRole("heading", { name: "登入 Adfocate" })).toBeInTheDocument();

@@ -1,0 +1,169 @@
+import { ApiError } from "@/lib/api";
+import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
+import type { StudioReviewClient } from "@/lib/studio/review";
+import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
+import type { StudioCommand } from "@/lib/studio/queries";
+import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
+
+const now = () => new Date().toISOString();
+const id = () => crypto.randomUUID();
+const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
+
+function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean) {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const name = brand?.profile.name || tx("你的品牌", "your brand");
+  const subject = detail.thread.title.slice(0, 52);
+  const notes = detail.sources.filter(s => !s.revoked_at);
+  const preference = brand?.profile.memoryEnabled && brand.profile.memories[0];
+  const style = preference || brand?.profile.voice;
+  const direction = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
+  const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
+  if (mission && (!detail.messages.length || message.includes(mission.title))) return tx(
+    `**${mission.title}**\n\n${mission.description} 想先做哪一步？\n\nA. 整理拍攝清單\nB. 寫第一版文案\nC. 構思 30 秒短片腳本`,
+    `**${mission.title}**\n\nWhich part would you like to work on first?\n\nA. Plan the shots\nB. Write a caption\nC. Draft a 30-second script`,
+  );
+  if (/獎賞|reward|積分|points/i.test(message)) return tx(
+    "示例帳戶有 200 分。350 分的禮券還差 150 分，可以先看看合適的任務。",
+    "The sample account has 200 points. A 350-point voucher is 150 points away. Browse missions to plan your next step.",
+  );
+  if (/拍攝清單|plan the shots/i.test(message) && detail.messages.length) return tx(
+    "**拍攝清單**\n\n1. 環境全景\n2. 產品細節近鏡\n3. 真實體驗與合作披露\n4. 核對任務的交付格式",
+    "**Shot list**\n\n1. Establishing shot\n2. Product close-up\n3. Personal experience and sponsorship disclosure\n4. Check the required format",
+  );
+  if (!detail.messages.length || /換個角度|another angle/i.test(message)) {
+    if (detail.thread.topic === "missions") return tx(
+      "想試哪個示例任務？\n\nA. 咖啡店探訪，拍一段短片\nB. 新品試用，寫一篇 IG 貼文",
+      "Which sample mission would you like to try?\n\nA. Film a café visit\nB. Write an Instagram product review",
+    );
+    if (detail.thread.topic === "performance") return tx(
+      "想先改善哪一點？\n\nA. 加強首三秒的吸引力\nB. 改寫結尾，邀請觀眾留言",
+      "Which would you like to improve first?\n\nA. Strengthen the first three seconds\nB. End with a question to invite comments",
+    );
+    if (/咖啡|開張|coffee|café/i.test(subject)) return tx(
+      `${brand?.profile.name ? brand.profile.name + "的" : "這篇"}開張貼文，想從哪個角度開始？\n\nA. 用第一杯手沖咖啡的香氣做開場\nB. 介紹主理人的開店故事\nC. 帶大家找出店內最舒服的座位`,
+      `How would you introduce ${name}?\n\nA. Open with the first pour-over of the day\nB. Tell the founder’s story\nC. Show the best seat in the café`,
+    ) + direction;
+    return tx(
+      `「${subject}」可以從哪個方向開始？\n\nA. 寫三個貼文開場\nB. 做一段 30 秒短片腳本\nC. 整理一份拍攝清單`,
+      `Where should we start with “${subject}”?\n\nA. Write three opening lines\nB. Draft a 30-second video script\nC. Plan the shots`,
+    ) + direction;
+  }
+  const angle = /主理人|founder/i.test(message) ? tx("跟着店主推開店門，說說開店的第一天。", "Follow the founder through the door and share a first-day memory.")
+    : /座位|seat/i.test(message) ? tx("從窗邊的座位慢慢移到吧檯。", "Pan from a window seat to the counter.")
+    : /手沖|pour-over/i.test(message) ? tx("用水聲開場，近鏡拍下第一杯手沖。", "Open with the sound of water and a close-up of the first pour.")
+    : message.slice(0, 160);
+  const basis = notes.length ? tx(`\n\n參考 · ${notes[0].title}`, `\n\nSource · ${notes[0].title}`) : "";
+  if (/文案|貼文|caption|opening lines|Instagram/i.test(message)) return tx(
+    `**${name} · 貼文開場**\n\n1. 有沒有一個小細節，令你想試多一次？\n2. 第一次接觸${name}，我留意到的是這一刻。\n3. 如果只有一分鐘，你最想知道甚麼？\n\n創作方向 · ${subject}`,
+    `**${name} · Caption ideas**\n\n1. Which tiny detail makes you come back?\n2. Here’s the first thing I noticed about ${name}.\n3. If you had one minute, what would you want to know?\n\nDirection · ${subject}`,
+  ) + direction + basis;
+  return tx(
+    `**${name} · 30 秒短片**\n\n- **0–5 秒** ${angle}\n- **5–20 秒** 用兩個近鏡說明「${subject}」，配一句真實感受。\n- **20–30 秒** 以全景收尾，問觀眾最想試哪一樣。`,
+    `**${name} · 30-second reel**\n\n- **0–5s** ${angle}\n- **5–20s** Use two close-ups to explore “${subject}” and add a personal observation.\n- **20–30s** Pull back and ask what viewers would try first.`,
+  ) + direction + basis;
+}
+
+// One instance per tab load. No network fallback, storage, authentication or real writes.
+export function createReviewClient(): StudioReviewClient {
+  const profiles = new Map<string | null, StudioBrand>();
+  const conversations = new Map<string, StudioDetail>();
+
+  function command({action,payload}: StudioCommand) {
+    if (action === "create_thread") {
+      const brandId = typeof payload.brandId === "string" ? payload.brandId : null;
+      if (brandId && !profiles.has(brandId)) throw unavailable();
+      const thread: StudioThread = { id:id(), conversation_id:id(), brand_id:brandId, title:String(payload.title),
+        initial_prompt:String(payload.initialPrompt), topic:payload.topic as StudioThread["topic"],
+        mission_id:typeof payload.missionId === "string" ? payload.missionId : null, revision:0, created_at:now() };
+      conversations.set(thread.id,{thread,messages:[],sources:[],briefs:[],shares:[]});
+      return thread;
+    }
+    const detail = conversations.get(String(payload.threadId));
+    if (!detail || detail.thread.revision !== payload.revision) throw unavailable();
+    const thread_id = detail.thread.id;
+    if (action === "save_brief") {
+      const brief = { id:id(), thread_id, sections:structuredClone(payload.sections as StudioSection[]),
+        version:detail.briefs.length+1, created_at:now() };
+      detail.briefs.unshift(brief);
+      detail.thread.revision++;
+      return brief;
+    }
+    if (action === "add_source") {
+      const source = { ...payload, thread_id, id:id(), revoked_at:null, status:"unverified" } as StudioSource;
+      detail.sources.unshift(source);
+      detail.thread.revision++;
+      return source;
+    }
+    if (action === "revoke_source") {
+      const source = detail.sources.find(s => s.id === payload.sourceId);
+      if (!source) throw unavailable();
+      source.revoked_at = now();
+      detail.thread.revision++;
+      return source;
+    }
+    throw unavailable();
+  }
+
+  function dispatch(path: string, init: RequestInit) {
+    const route = new URL(path, "https://preview.invalid");
+    if (route.origin !== "https://preview.invalid") throw unavailable();
+    const method = init.method ?? "GET";
+    if (method === "GET") {
+      switch (route.pathname) {
+        case "/me": return { id:"studio-review",display_name:"",level:"L1",xp:800 };
+        case "/missions": return { missions:sampleMissions };
+        case "/missions/my": return { submissions:sampleWork };
+        case "/wallet/points": return {balance:200,available_to:null};
+        case "/studio/badges": return {badges:[{id:"first-mission"}]};
+        case "/redemption/gifts": return {gifts:[
+          {id:"pastry",name:"甜品券 · Dessert voucher",points_cost:150,stock_remaining:2,status:"available"},
+          {id:"coffee",name:"咖啡禮券 · Coffee voucher",points_cost:350,stock_remaining:5,status:"available"},
+        ]};
+        case "/notifications/unread-count": return {count:1};
+        case "/notifications": return {unread_count:1,items:[
+          {id:"invitation",type:"application_accepted",data:{mission_title:sampleMissions[0].title},read_at:null},
+        ]};
+        case "/studio/library": {
+          const page = Number(route.searchParams.get("page")) || 0;
+          const entries = [...conversations.values()].reverse()
+            .filter(d => d.thread.brand_id === route.searchParams.get("brand") && d.briefs.length)
+            .map(({thread,briefs})=>({id:thread.id,title:thread.title,version:briefs[0].version,savedAt:briefs[0].created_at}));
+          return {entries:entries.slice(page*30,(page+1)*30),nextPage:entries.length>(page+1)*30?page+1:null};
+        }
+        case "/studio/brands": return { brands:[...profiles.values()] };
+        case "/studio/threads": {
+          const page = Number(route.searchParams.get("page")) || 0;
+          const threads = [...conversations.values()].map(d => d.thread).reverse()
+            .filter(thread => thread.brand_id === route.searchParams.get("brand"));
+          return {threads:threads.slice(30*page,30*(page+1)),nextPage:threads.length>30*(page+1)?page+1:null};
+        }
+      }
+      if (route.pathname.startsWith("/studio/threads/")) {
+        const detail = conversations.get(route.pathname.slice("/studio/threads/".length));
+        if (detail) return detail;
+      }
+    }
+    if (method === "PUT" && path === "/studio/brands") {
+      const input = JSON.parse(String(init.body)) as StudioBrand;
+      const profile = parseBrandProfile(input.profile);
+      if (!profile || input.revision !== (profiles.get(input.id)?.revision ?? 0)) throw unavailable();
+      const brand = {id:input.id, revision:input.revision+1, profile};
+      profiles.set(brand.id,brand);
+      return brand;
+    }
+    if (method === "POST" && path === "/studio/commands") return {result:command(JSON.parse(String(init.body)))};
+    throw unavailable();
+  }
+  return {
+    examples: reviewExamples,
+    request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
+    reply: async body => {
+      const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
+      if (!detail) throw unavailable();
+      const answer = sampleReply(detail,body.message,profiles.get(detail.thread.brand_id ?? null),body.locale === "en");
+      const created_at = now();
+      detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});
+      return {persistence:"saved",answer,conversation_id:body.conversation_id,request_id:body.client_request_id ?? id()};
+    },
+  };
+}

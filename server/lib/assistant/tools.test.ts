@@ -42,7 +42,7 @@ describe("assistant tools", () => {
     };
     const from = vi.fn((table: string) => {
       const chain: Record<string, unknown> = {
-        select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
+        select: () => chain, eq: () => chain, is: () => chain, in: () => chain, order: () => chain, limit: () => chain,
         then: (res: (value: { data: unknown; error: null }) => unknown) => Promise.resolve({ data: tables[table], error: null }).then(res),
       };
       return chain;
