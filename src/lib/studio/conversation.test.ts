@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { brandContext, defaultBrand, parseBrandProfile } from "./brand";
+import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
 import { inferTopic, memoryCandidate, splitChoices } from "./conversation";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
@@ -35,4 +35,26 @@ it("bounds profile data and withholds paused memories from assistant context", (
   expect(parseBrandProfile({ ...draft, memories: ["a".repeat(241)] })).toBeNull();
   expect(parseBrandProfile({ ...draft, memories: Array(21).fill("a") })).toBeNull();
   expect(parseBrandProfile({ ...draft, name: 1 })).toBeNull();
+});
+
+it("keeps suggestion history in the profile without adding it to the assistant's brand context", () => {
+  const id = crypto.randomUUID();
+  const draft = { ...defaultBrand.profile, name: "茶店", memories: ["短句"], reviewedMessageIds: [id, id] };
+  const profile = parseBrandProfile(draft)!;
+  expect(profile).toMatchObject({ reviewedMessageIds: [id] });
+  expect(brandContext(profile)).toEqual({ name: "茶店", preferences: ["短句"] });
+  expect(brandContext({ ...profile, memoryEnabled: false })).toEqual({ name: "茶店" });
+  expect(parseBrandProfile({ ...draft, reviewedMessageIds: ["原始訊息"] })).toBeNull();
+  expect(parseBrandProfile({ ...draft, reviewedMessageIds: [null] })).toBeNull();
+  expect(parseBrandProfile({ ...draft, reviewedMessageIds: id })).toBeNull();
+  expect(parseBrandProfile({ ...draft, reviewedMessageIds: Array(MAX_MEMORIES + 1).fill(id) })).toBeNull();
+});
+
+it("keeps the newest suggestion review when the brand history is full", () => {
+  const previous = Array.from({ length: MAX_MEMORIES }, () => crypto.randomUUID());
+  const newest = crypto.randomUUID();
+  const updated = recordSuggestionReview({ ...defaultBrand.profile, reviewedMessageIds: previous }, newest);
+  const saved = parseBrandProfile(updated);
+  expect(saved?.reviewedMessageIds).toEqual([newest, ...previous.slice(0, -1)]);
+  expect(brandContext(saved!)).toEqual({});
 });
