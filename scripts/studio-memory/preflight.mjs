@@ -1,37 +1,11 @@
 // Offline only. Print a single metadata inspection for a separately verified connection.
 // This command has no database client, target argument, apply mode or approval output.
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { beginReview, historyHash, reviewedProposal, version } from "./reviewed-proposal.mjs";
 
 if (process.argv.length !== 2) throw new Error("The Studio preflight accepts no arguments");
-const read = async (file) => (await readFile(new URL(file, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-const version = "20261213001000";
-const filename = "supabase/proposals/studio-brand-profiles/" + version + "_studio_brand_profiles.sql";
-const proposal = JSON.parse(await read("../../supabase/proposals/studio-brand-profiles/manifest.json"));
-const active = JSON.parse(await read("../../supabase/release-manifest.json"));
-const hash = createHash("sha256")
-  .update(await read("../../" + filename))
-  .digest("hex");
-if (
-  proposal.status !== "proposed" ||
-  proposal.path !== filename ||
-  proposal.version !== version ||
-  hash !== proposal.sha256 ||
-  hash !== "4f09df12d14935446d273f1b54d71fc21c3da715dfd1085864ebf5c795512483" ||
-  active.migrations.some((m) => m.version === version)
-) {
-  throw new Error("The reviewed standalone Studio proposal changed. Stop for review.");
-}
-const prerequisites = (await read("./prerequisites.sql")).trim();
-if (prerequisites.includes(";")) throw new Error("Expected a single prerequisite query");
+const { hash, prerequisites } = await reviewedProposal();
 
-// The history pin includes the 17 previously reviewed entries plus four Instagram changes.
-// Only aggregate metadata leaves the database. A new entry requires a new comparison.
-const historyHash = "42fdefca7a467c5dcf54a263f959610a60a8c814e09171c08685e5eacb1acaae";
-process.stdout.write(`begin isolation level repeatable read read only;
-set local statement_timeout='15s';
-set local lock_timeout='2s';
-set local search_path=pg_catalog;
+process.stdout.write(`${beginReview}
 with schema_review as (
 ${prerequisites}
 ), ledger as (
