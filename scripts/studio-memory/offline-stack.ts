@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { boundedDeltaCommand, deltaChildEnvironment, deltaLocalDockerEndpoint } from "../release/delta-child-process";
 import { parseReleaseManifest, validateManifest } from "../release/manifest";
 import { openTransport } from "./transport";
+import { verifyRecovery } from "./restore";
 
 const images = {
   db: "postgres:17.12.0.006",
@@ -141,6 +142,27 @@ export async function createOfflineStack(root: string) {
     check(!result.code, "sql-" + state);
     return result.stdout.trim().split(/\r?\n/).filter(Boolean);
   }
+  async function recover(catalog: string, capabilities: string[]) {
+    const db = members[0];
+    const identity = await docker([
+      "inspect",
+      "--format",
+      '{{.HostConfig.NetworkMode}} {{index .Config.Labels "adfocate.studio-memory"}}',
+      db,
+    ]);
+    check(!identity.code && identity.stdout.trim() === "none " + runId, "recovery-owner");
+    return verifyRecovery(
+      async (stage, args, input) => {
+        const result = await docker(["exec", "-i", db, ...args], {}, input);
+        check(result.code === 0, "recovery-" + stage);
+        return result.stdout.trim().split(/\r?\n/).filter(Boolean);
+      },
+      sql,
+      catalog,
+      capabilities,
+    );
+  }
+
   async function close() {
     transport?.close();
     const inventory = async () => {
@@ -214,7 +236,7 @@ export async function createOfflineStack(root: string) {
     `);
     await sql(schema + "\nnotify pgrst,'reload schema';");
     transport = openTransport(daemon, env, storage, apiOrigin);
-    return { runId, apiOrigin, anonKey, serviceKey, sql, close };
+    return { runId, apiOrigin, anonKey, serviceKey, sql, recover, close };
   } catch (error) {
     await close();
     throw error;
