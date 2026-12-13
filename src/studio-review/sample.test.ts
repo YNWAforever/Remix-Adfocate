@@ -48,3 +48,22 @@ it("runs the interactive walkthrough in memory, keeps brands separate and never 
   expect(await createReviewClient().request("/studio/brands")).toEqual({brands:[]});
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
+  const { request, reply } = createReviewClient();
+  const { result } = await request<{result:StudioThread}>("/studio/commands", {
+    method:"POST", body:JSON.stringify({action:"create_thread",payload:{title:"Summer. I prefer brief replies.",topic:"creation"}}),
+  });
+  const body = {conversation_id:result.conversation_id,locale:"en"};
+  await reply({...body,message:"Summer"});
+  const answer = await reply({...body,message:"Use three bullet points\nTurn it into an IG caption\nMake a 30-second script\nMake a shot list"});
+  expect(answer.answer).toContain("Caption ideas");
+  expect(answer.answer).toContain("30-second reel");
+  expect(answer.answer).toContain("Shot list");
+  expect(answer.answer).not.toContain("voucher");
+  expect(answer.answer).not.toContain("I prefer");
+  expect(answer.answer).toContain("Direction · Summer");
+  const detail = await request<StudioDetail>("/studio/threads/"+result.id);
+  expect(detail.messages).toHaveLength(4);
+  expect(detail.messages.at(-1)?.content).toBe(answer.answer);
+});
