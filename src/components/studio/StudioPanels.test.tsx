@@ -9,7 +9,7 @@ import { StudioWorkspace } from "./StudioWorkspace";
 import type { StudioThread } from "@/lib/studio/types";
 import { extendDraft } from "./studioActions";
 
-const h=vi.hoisted(()=>({navigate:vi.fn()}));
+const h=vi.hoisted(()=>({navigate:vi.fn(), lang:"zh"}));
 vi.mock("@tanstack/react-router",()=>({
   useBlocker:()=>{},useNavigate:()=>h.navigate,
   Link:({children,to,search,onClick,...props}:{children:ReactNode;to:string;search?:{c?:string};onClick?:()=>void;activeOptions?:unknown})=>{
@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router",()=>({
     return <a {...props} href={to+(search?.c?"?c="+search.c:"")} onClick={onClick}>{children}</a>;
   },
 }));
-vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
+vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:h.lang,t:(key:string)=>key})}));
 vi.mock("@/lib/api", async original=>({
   ...await original<typeof import("@/lib/api")>(),
   apiFetch:async(path:string)=>{
@@ -36,6 +36,7 @@ const dialogs=HTMLDialogElement.prototype;
 const savedOpen=Object.getOwnPropertyDescriptor(dialogs,"showModal");
 const savedClose=Object.getOwnPropertyDescriptor(dialogs,"close");
 beforeEach(()=>{
+  h.lang="zh";
   h.navigate.mockReset();
   Object.defineProperties(dialogs,{
     showModal:{configurable:true,value(this:HTMLDialogElement){this.open=true;}},
@@ -161,6 +162,31 @@ describe("Creator Studio feature access",()=>{
 describe("Combining creative tools", () => {
   const tool = (name: string | RegExp) => panel().getByRole("button", {name});
   const search = (value: string) => fireEvent.change(panel().getByRole("searchbox"), {target:{value}});
+
+  it("distinguishes the two English review actions and inserts only after confirmation",async()=>{
+    h.lang="en";
+    const client=createReviewClient();
+    const send=vi.spyOn(client,"reply");
+    mount(client);
+    const draft=await screen.findByRole("textbox",{name:"What would you like to ask?"});
+    const openTools=()=>fireEvent.click(within(screen.getByRole("navigation",{name:"Creator tools"}))
+      .getByRole("button",{name:"Creative tools"}));
+    openTools();
+    expect(tool("Review a post")).toBeVisible();
+    expect(tool("Review post metrics")).toBeVisible();
+    fireEvent.click(tool("Combine"));
+    search("文案");
+    fireEvent.click(tool("Write the caption"));
+    search("brief");
+    fireEvent.click(tool("Turn an idea into a brief"));
+    expect(draft).toHaveValue("");
+    fireEvent.click(tool("Add to draft (2)"));
+    expect((draft as HTMLTextAreaElement).value).toMatch(/^Turn my description into a caption.*\n.*script/);
+    openTools();
+    fireEvent.click(tool("Review post metrics"));
+    expect((draft as HTMLTextAreaElement).value).toContain("Ask what metrics I have first.");
+    expect(send).not.toHaveBeenCalled();
+  });
 
   it("keeps the chosen order across bilingual searches and inserts once in the same thread", async () => {
     const client = createReviewClient();

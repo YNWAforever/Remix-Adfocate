@@ -165,6 +165,8 @@
 .hub-tool-footer .cs-chip { min-height:36px; font-size:13px; padding:5px 10px; }
 .hub-tool-footer > div { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
 @media (max-width:899px) {
+  /* Keep the search field in place when filtering a bottom sheet down to one result. */
+  .cs-dialog.hub-sheet > div:has(> .hub-tool-controls) { height:94dvh; }
   .hub-tool-controls { padding:12px 16px; }
   .cs-dialog .hub-tool-footer { padding-inline:14px; }
   .hub-tool-controls .hub-search input { font-size:16px; }

@@ -30,7 +30,9 @@ const growth: Record<TextSkill, Pick<Tool, "prompt" | "icon">> = {
   },
 };
 const skills = GROWTH_SKILLS.flatMap<Tool>(skill => skill.id === "image_diagnosis" ? [] : [{
-  id: skill.id, title: [skill.titleZh, skill.titleEn], ...growth[skill.id],
+  id: skill.id,
+  title: [skill.titleZh, skill.id === "post_review" ? "Review post metrics" : skill.titleEn],
+  ...growth[skill.id],
 }]);
 const image = GROWTH_SKILLS.find(skill => skill.id === "image_diagnosis");
 
