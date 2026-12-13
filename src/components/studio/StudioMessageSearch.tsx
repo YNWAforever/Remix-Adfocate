@@ -7,6 +7,16 @@ import "./message-search.css";
 
 type Speaker = "all" | StudioMessage["role"];
 
+// Preview common assistant formatting as plain text. Creator input stays literal.
+function previewText(message: StudioMessage) {
+  if (message.role === "user") return message.content;
+  return message.content
+    .replace(/^#{1,6}[ \t]+/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/^\s*[-*] +/gm, "• ")
+    .replace(/\s+/g, " ").trim();
+}
+
 function excerpt(text: string, index: number, size: number) {
   // Keep the match visible even when the reply starts with several paragraphs.
   const from = Math.max(0, index - 45);
@@ -39,8 +49,9 @@ export function StudioMessageSearch({ messages, onJump, onClose }: {
   const match = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu");
   const results = messages.flatMap(message => {
     if (speaker !== "all" && message.role !== speaker) return [];
-    const index = message.content.search(match);
-    return index < 0 ? [] : [{message, index}];
+    const text = previewText(message);
+    const index = text.search(match);
+    return index < 0 ? [] : [{message, index, text}];
   }).reverse();
 
   return <StudioDialog className="cs-find" title={tx("搜尋這段對話", "Find in chat")} onClose={onClose}>
@@ -68,10 +79,10 @@ export function StudioMessageSearch({ messages, onJump, onClose }: {
       ? tx(`共 ${results.length} 則訊息`, results.length === 1 ? "1 message" : `${results.length} messages`)
       : tx("沒有符合的訊息", "No matching messages")}</p>
     {results.length > 0 && <ol key={speaker + ":" + term}>
-      {results.map(({message, index}) => <li key={message.id}>
+      {results.map(({message, index, text}) => <li key={message.id}>
         <button type="button" onClick={() => onJump(message.id)}>
           <strong>{labels[message.role]}</strong>
-          <span>{excerpt(message.content, index, term.length)}</span>
+          <span>{excerpt(text, index, term.length)}</span>
           <ArrowUpRight aria-hidden="true"/>
         </button>
       </li>)}

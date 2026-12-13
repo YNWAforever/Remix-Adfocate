@@ -83,6 +83,8 @@ it("orders results newest first, filters by speaker and respects IME composition
   expect(results[0]).toHaveTextContent("New coffee angle");
   fireEvent.click(dialog().getByRole("button",{name:"Assistant"}));
   find("Caption ideas");
+  expect(dialog().getByRole("list")).not.toHaveTextContent("**");
+  expect(dialog().getByText("Caption ideas",{selector:"mark"})).toBeVisible();
   const input = dialog().getByRole("searchbox");
   fireEvent.keyDown(input,{key:"Enter",isComposing:true});
   expect(dialog().getByRole("searchbox")).toHaveFocus();
@@ -119,4 +121,20 @@ it("offers Traditional Chinese search controls and safely displays a literal sea
   expect(dialog().getByRole("searchbox",{name:"搜尋訊息"})).toBeVisible();
   find(".*");
   expect(dialog().getByRole("status")).toHaveTextContent("沒有符合的訊息");
+});
+
+it("keeps untrusted text inert and only simplifies assistant formatting in search previews", async()=>{
+  const { StudioMessageSearch } = await import("./StudioMessageSearch");
+  const content = "## Coffee **launch** <img src=x>";
+  render(<StudioMessageSearch messages={[
+    {id:"a", role:"user", content, created_at:"2026-12-14"},
+    {id:"b", role:"assistant", content, created_at:"2026-12-14"},
+  ]} onClose={vi.fn()} onJump={vi.fn()}/>);
+  find("Coffee launch");
+  expect(dialog().getByRole("status")).toHaveTextContent("1 message");
+  expect(dialog().getByRole("list")).toHaveTextContent("Coffee launch <img src=x>");
+  expect(dialog().queryByRole("img")).toBeNull();
+  find("**launch**");
+  expect(dialog().getByRole("status")).toHaveTextContent("1 message");
+  expect(dialog().getByRole("list")).toHaveTextContent("You");
 });
