@@ -139,3 +139,35 @@
   .cs-rail .cs-new { margin:4px 0 10px; }
   .cs-rail .hub-nav { padding-bottom:7px; margin-bottom:5px; }
 }
+
+.hub-tool-controls {
+  display:flex; gap:10px; align-items:center; padding:16px 24px 10px;
+}
+.hub-tool-controls .hub-search { flex:1; min-width:0; }
+.hub-tool-controls .hub-search input { min-width:0; }
+.hub-tool-controls .cs-action { flex-shrink:0; }
+.hub-tool-controls .cs-action[aria-pressed=true],
+.hub-tool-list .hub-row[aria-pressed=true] { background:#fff2f9; color:#9b005f; }
+.hub-tool-controls .cs-action[aria-pressed=true] { border-color:var(--a-magenta); }
+.hub-sheet .hub-body.hub-tool-list { padding-top:0; }
+.hub-tool-list .hub-tool-number {
+  display:grid; place-items:center; width:22px; height:22px; flex:none;
+  background:var(--a-magenta); color:white; border-radius:50%;
+}
+.cs-dialog .hub-tool-footer {
+  display:grid; grid-template-columns:minmax(0,1fr); flex:none; gap:10px;
+  padding-bottom:max(14px,env(safe-area-inset-bottom));
+}
+.hub-tool-footer ol {
+  display:flex; gap:6px; flex-wrap:wrap; overflow:auto; max-height:min(15dvh,124px);
+  list-style:none; padding:3px; margin:0;
+}
+.hub-tool-footer .cs-chip { min-height:36px; font-size:13px; padding:5px 10px; }
+.hub-tool-footer > div { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
+@media (max-width:899px) {
+  /* Keep the search field in place when filtering a bottom sheet down to one result. */
+  .cs-dialog.hub-sheet > div:has(> .hub-tool-controls) { height:94dvh; }
+  .hub-tool-controls { padding:12px 16px; }
+  .cs-dialog .hub-tool-footer { padding-inline:14px; }
+  .hub-tool-controls .hub-search input { font-size:16px; }
+}

@@ -9,7 +9,7 @@ import { StudioWorkspace } from "./StudioWorkspace";
 import type { StudioThread } from "@/lib/studio/types";
 import { extendDraft } from "./studioActions";
 
-const h=vi.hoisted(()=>({navigate:vi.fn()}));
+const h=vi.hoisted(()=>({navigate:vi.fn(), lang:"zh"}));
 vi.mock("@tanstack/react-router",()=>({
   useBlocker:()=>{},useNavigate:()=>h.navigate,
   Link:({children,to,search,onClick,...props}:{children:ReactNode;to:string;search?:{c?:string};onClick?:()=>void;activeOptions?:unknown})=>{
@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router",()=>({
     return <a {...props} href={to+(search?.c?"?c="+search.c:"")} onClick={onClick}>{children}</a>;
   },
 }));
-vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
+vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:h.lang,t:(key:string)=>key})}));
 vi.mock("@/lib/api", async original=>({
   ...await original<typeof import("@/lib/api")>(),
   apiFetch:async(path:string)=>{
@@ -36,6 +36,7 @@ const dialogs=HTMLDialogElement.prototype;
 const savedOpen=Object.getOwnPropertyDescriptor(dialogs,"showModal");
 const savedClose=Object.getOwnPropertyDescriptor(dialogs,"close");
 beforeEach(()=>{
+  h.lang="zh";
   h.navigate.mockReset();
   Object.defineProperties(dialogs,{
     showModal:{configurable:true,value(this:HTMLDialogElement){this.open=true;}},
@@ -155,5 +156,124 @@ describe("Creator Studio feature access",()=>{
     expect((draft as HTMLTextAreaElement).value).toContain("先試試\n幫我整理");
     expect(h.navigate).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("Combining creative tools", () => {
+  const tool = (name: string | RegExp) => panel().getByRole("button", {name});
+  const search = (value: string) => fireEvent.change(panel().getByRole("searchbox"), {target:{value}});
+
+  it("distinguishes the two English review actions and inserts only after confirmation",async()=>{
+    h.lang="en";
+    const client=createReviewClient();
+    const send=vi.spyOn(client,"reply");
+    mount(client);
+    const draft=await screen.findByRole("textbox",{name:"What would you like to ask?"});
+    const openTools=()=>fireEvent.click(within(screen.getByRole("navigation",{name:"Creator tools"}))
+      .getByRole("button",{name:"Creative tools"}));
+    openTools();
+    expect(tool("Review a post")).toBeVisible();
+    expect(tool("Review post metrics")).toBeVisible();
+    fireEvent.click(tool("Combine"));
+    search("文案");
+    fireEvent.click(tool("Write the caption"));
+    search("brief");
+    fireEvent.click(tool("Turn an idea into a brief"));
+    expect(draft).toHaveValue("");
+    fireEvent.click(tool("Add to draft (2)"));
+    expect((draft as HTMLTextAreaElement).value).toMatch(/^Turn my description into a caption.*\n.*script/);
+    openTools();
+    fireEvent.click(tool("Review post metrics"));
+    expect((draft as HTMLTextAreaElement).value).toContain("Ask what metrics I have first.");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("keeps the chosen order across bilingual searches and inserts once in the same thread", async () => {
+    const client = createReviewClient();
+    const {result}=await client.request<{result:StudioThread}>("/studio/commands",{method:"POST",body:JSON.stringify({
+      action:"create_thread",payload:{title:"Weekend",topic:"creation",initialPrompt:""},
+    })});
+    const send=vi.spyOn(client,"reply");
+    mount(client,result.id);
+    const draft=await screen.findByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"週末咖啡店"}});
+    open("創作工具");
+    fireEvent.click(tool("多選"));
+    expect(tool(/加入草稿/)).toBeDisabled();
+    search(" CAPTION ");
+    fireEvent.click(tool("寫下一篇文案"));
+    search("拍攝");
+    fireEvent.click(tool("把靈感變成拍攝簡報"));
+    search("沒有這個工具");
+    expect(panel().getByRole("status")).toHaveTextContent("沒有符合的工具");
+    expect(draft).toHaveValue("週末咖啡店");
+    fireEvent.click(tool(/加入草稿.*2/));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((draft as HTMLTextAreaElement).value).toMatch(/^週末咖啡店\n幫我把描述.*\n幫我整理/);
+    expect(send).not.toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it("removes individual selections, starts fresh after closing and preserves the mission", async () => {
+    const client=createReviewClient();
+    mount(client);
+    const draft=await screen.findByRole("textbox",{name:"想問甚麼？"});
+    const mission=screen.getByRole("combobox",{name:"任務（可選）"});
+    await within(mission).findByRole("option",{name:/Café visit/});
+    fireEvent.change(mission,{target:{value:"cafe"}});
+    expect(mission).toHaveValue("cafe");
+    fireEvent.change(draft,{target:{value:"保留我的草稿"}});
+    open("創作工具");
+    fireEvent.click(tool("多選"));
+    fireEvent.click(tool("寫下一篇文案"));
+    fireEvent.click(tool("提交前檢查一次"));
+    fireEvent.click(tool("移除寫下一篇文案"));
+    expect(tool("寫下一篇文案")).toHaveAttribute("aria-pressed","false");
+    expect(tool("提交前檢查一次")).toHaveAttribute("aria-pressed","true");
+    close();
+    expect(draft).toHaveValue("保留我的草稿");
+    open("創作工具");
+    expect(tool("多選")).toHaveAttribute("aria-pressed","false");
+    fireEvent.click(tool("寫下一篇文案"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(draft).toHaveValue("保留我的草稿\n幫我把描述整理成一篇貼文，保留我的語氣。");
+    expect(mission).toHaveValue("cafe");
+  });
+
+  it("keeps all selections on an overlength draft until the creator removes one and retries", async () => {
+    mount(createReviewClient());
+    const draft=await screen.findByRole("textbox",{name:"想問甚麼？"});
+    const original="字".repeat(3973);
+    fireEvent.change(draft,{target:{value:original}});
+    open("創作工具");
+    fireEvent.click(tool("多選"));
+    fireEvent.click(tool("寫下一篇文案"));
+    fireEvent.click(tool("提交前檢查一次"));
+    fireEvent.click(tool(/加入草稿.*2/));
+    expect(panel().getByRole("alert")).toBeVisible();
+    expect(draft).toHaveValue(original);
+    expect(tool("寫下一篇文案")).toHaveAttribute("aria-pressed","true");
+    fireEvent.click(tool("提交前檢查一次"));
+    expect(panel().queryByRole("alert")).toBeNull();
+    fireEvent.click(tool(/加入草稿.*1/));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(draft).toHaveValue(original+"\n幫我把描述整理成一篇貼文，保留我的語氣。");
+  });
+
+  it("keeps image handling separate and supports clearing a filtered selection",async()=>{
+    mount(createReviewClient());
+    await screen.findByRole("textbox",{name:"想問甚麼？"});
+    open("創作工具");
+    expect(tool("看懂圖片問題")).toBeVisible();
+    fireEvent.click(tool("多選"));
+    expect(panel().queryByRole("button",{name:"看懂圖片問題"})).toBeNull();
+    fireEvent.click(tool("寫下一篇文案"));
+    search("成長");
+    fireEvent.click(tool("清除選擇"));
+    expect(tool(/加入草稿/)).toBeDisabled();
+    search("");
+    expect(tool("寫下一篇文案")).toHaveAttribute("aria-pressed","false");
+    fireEvent.click(tool("多選"));
+    expect(tool("看懂圖片問題")).toBeVisible();
   });
 });
