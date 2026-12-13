@@ -1,9 +1,8 @@
 import { RefineReply } from "./RefineReply";
-import { useState, type ReactNode } from "react";
-import { Check, Copy, CopyPlus, FilePenLine } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import rehypeSanitize from "rehype-sanitize";
+import type { ReactNode } from "react";
+import { CopyPlus, FilePenLine } from "lucide-react";
+import { earlierReplies } from "@/lib/studio/revision";
+import { CompareReplies, CopyReply, ReplyText } from "./StudioReplyComparison";
 import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
 import { Sprout, useStudioText } from "./StudioPrimitives";
 
@@ -45,25 +44,15 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 
 type Refine = (request: string) => boolean;
 
-function Answer({ message, decision, onDraft, onRefine }: { onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+function Answer({ message, decision, onDraft, onRefine, earlier }: { earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
   const tx = useStudioText();
-  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
-    <div className="cs-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]}
-        skipHtml disallowedElements={["img"]} components={{
-          a: ({ href, children }) => href?.startsWith("https://")
-            ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
-        }}>{decision ?? message.content}</ReactMarkdown>
-    </div>
+    <ReplyText text={decision ?? message.content}/>
     <ToolSummary tools={message.tools} details={message.tool_details}/>
     {decision === undefined && <div className="cs-row">
-      <button className="cs-quiet" onClick={async () => {
-        try { await navigator.clipboard.writeText(message.content); setCopied("done"); }
-        catch { setCopied("failed"); }
-      }}>{copied === "done" ? <Check/> : <Copy/>}{copied === "done" ? tx("已複製", "Copied")
-        : copied === "failed" ? tx("請手動複製", "Copy manually") : tx("複製", "Copy")}</button>
+      <CopyReply text={message.content}/>
+      {earlier && <CompareReplies earlier={earlier} latest={message}/>}
       {onDraft && <button className="cs-quiet" onClick={() => onDraft(message.content)}>
         <FilePenLine/>{tx("編輯成簡報", "Edit as brief")}</button>}
       {onRefine && <RefineReply onAdd={onRefine}/>}
@@ -82,6 +71,7 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, on
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
       ? <Answer key={m.id} message={m} onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
+          earlier={i === messages.length-1 && onRefine && !busy && !unsaved.length && decision === undefined ? earlierReplies(messages) : undefined}
           decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
       : <div className="cs-prompt" key={m.id}>
           <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{m.content}</div>

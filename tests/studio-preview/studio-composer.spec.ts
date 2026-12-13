@@ -71,6 +71,29 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(draft).toBeFocused();
       await button(en ? "Undo addition" : "復原加入").click();
       await expect(draft).toHaveValue("Keep my opening.");
+      // Send one explicit refinement, then compare without submitting the next draft.
+      await refine.click();
+      await button(en ? "Shorter" : "精簡一點").click();
+      await button(en ? "End with a question" : "用問題收尾").click();
+      await button(en ? "Add to draft" : "加入草稿").click();
+      await draft.press("Enter");
+      const compare = button(en ? "Compare" : "比較版本");
+      await expect(compare).toBeVisible();
+      await draft.fill("Unsent note");
+      await compare.click();
+      const dialog = page.getByRole("dialog", { name: en ? "Compare replies" : "比較回覆" });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("region", { name: en ? "Earlier reply text" : "較早版本內容" }))
+        .toContainText(en ? "Caption ideas" : "貼文開場");
+      await expect(dialog.getByRole("region", { name: en ? "Latest reply text" : "最新版內容" }))
+        .toContainText(en ? "What would you like to see next?" : "下次你想看哪一部分？");
+      await expect(button(en ? "Copy original" : "複製原版")).toBeInViewport();
+      await expect(button(en ? "Copy latest" : "複製最新版")).toBeInViewport();
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(dialog).not.toBeVisible();
+      await expect(compare).toBeFocused();
+      await expect(draft).toHaveValue("Unsent note");
       expect(page.url()).toEqual(thread);
     });
   }
