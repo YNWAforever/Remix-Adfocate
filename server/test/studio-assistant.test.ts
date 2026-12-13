@@ -15,6 +15,34 @@ describe("studio conversation is read-only and continuous", () => {
     expect(JSON.stringify(request.messages)).toContain("一人份量");
     expect(JSON.stringify(request.messages)).toContain("方案 B：從味道開始");
   });
+  it.each(["zh", "en"])("keeps offer terms separate from voice, memories and earlier drafts (%s)", async locale => {
+    const chat = vi.fn().mockResolvedValue({ content: "Draft", toolCalls: [] });
+    const terms = locale === "en" ? "Confirmed: 10% off beans on Friday for members only." : "已確認：只限會員星期五買咖啡豆九折。";
+    const voice = "親切自然";
+    const preference = "Use a limited-time hook";
+    const earlier = "Free delivery all month";
+    await runAssistant({} as Parameters<typeof runAssistant>[0], {
+      query: terms,
+      locale,
+      workspace: "owned",
+      history: [{ role: "assistant", content: earlier }],
+      studioContext: { title: "Opening", topic: "creation", brand: { name: "Coffee", voice, preferences: [preference] }, sources: [] },
+    }, { provider: { chat, embed: vi.fn() } });
+
+    const [rules, previous, request] = chat.mock.calls[0][0].messages;
+    expect(rules.role).toBe("system");
+    expect(rules.content).toMatch(/promotions and product claims.*explicitly confirmed/i);
+    expect(rules.content).toMatch(/preserve.*conditions/i);
+    expect(rules.content).toMatch(/voice.*taste/i);
+    expect(rules.content).toMatch(/omit.*ask.*confirm/i);
+    expect(previous).toEqual({ role: "assistant", content: earlier });
+    expect(request.role).toBe("user");
+    for (const detail of [terms, voice, preference]) {
+      expect(request.content).toContain(detail);
+      expect(rules.content).not.toContain(detail);
+    }
+  });
+
   it("points unconnected workspace skills at the connection page", async () => {
     const chat = vi.fn().mockResolvedValue({ content: "請先連接 hasdata。", toolCalls: [] });
     await runAssistant({} as Parameters<typeof runAssistant>[0], { query: "用 hasdata 搵 TikTok", locale: "zh", workspace: "owned", history: [], studioContext: { title: "Test", topic: "performance", sources: [] }, unconnectedSkills: ["hasdata"] }, { provider: { chat, embed: vi.fn() } });
