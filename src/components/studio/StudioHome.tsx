@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
 import type { StudioThread } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
-import { inferTopic } from "@/lib/studio/conversation";
+import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
 import { StudioContinueCard } from "./StudioContinueCard";
@@ -105,7 +105,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   async function start() {
     if (!prompt.trim() || submitting.current || command.isPending || loginRequired) return;
     const initialPrompt = prompt.trim();
-    const title = selected?.title || initialPrompt.split(/[。！？\n]/, 1)[0].trim() || initialPrompt;
+    const title = selected?.title || conversationSubject(initialPrompt) || tx("新對話", "New chat");
     const payload = { title: [...title].slice(0, 72).join(""), initialPrompt,
       topic: STUDIO_TEMPLATES.find(t => t.id === appliedTemplate)?.topic ?? inferTopic(initialPrompt),
       missionId: missionId || null, ...(brandId ? { brandId } : {}) };

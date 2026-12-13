@@ -1,4 +1,4 @@
-import { inferTopic } from "@/lib/studio/conversation";
+import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
 import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
@@ -13,7 +13,7 @@ const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable i
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean) {
   const tx = (zh: string, english: string) => en ? english : zh;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
-  const subject = detail.thread.title.slice(0, 52);
+  const subject = conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
   const notes = detail.sources.filter(s => !s.revoked_at);
   const preference = brand?.profile.memoryEnabled && brand.profile.memories[0];
   const style = preference || brand?.profile.voice;
@@ -56,7 +56,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const angle = /主理人|founder/i.test(message) ? tx("跟着店主推開店門，說說開店的第一天。", "Follow the founder through the door and share a first-day memory.")
     : /座位|seat/i.test(message) ? tx("從窗邊的座位慢慢移到吧檯。", "Pan from a window seat to the counter.")
     : /手沖|pour-over/i.test(message) ? tx("用水聲開場，近鏡拍下第一杯手沖。", "Open with the sound of water and a close-up of the first pour.")
-    : message.slice(0, 160);
+    : tx("用一個跟主題有關的近鏡開場。", "Open on a detail that introduces the subject.");
   const basis = notes.length ? tx(`\n\n參考 · ${notes[0].title}`, `\n\nSource · ${notes[0].title}`) : "";
   if (caption) outputs.push(tx(
     `**${name} · 貼文開場**\n\n1. 有沒有一個小細節，令你想試多一次？\n2. 第一次接觸${name}，我留意到的是這一刻。\n3. 如果只有一分鐘，你最想知道甚麼？\n\n創作方向 · ${subject}`,

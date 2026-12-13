@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
-import { followUps, inferTopic, memoryCandidate, splitChoices } from "./conversation";
+import { conversationSubject, followUps, inferTopic, memoryCandidate, splitChoices } from "./conversation";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
 
@@ -81,4 +81,11 @@ it("offers only a lasting preference, not the adjacent task, opt-outs or a quest
   expect(memoryCandidate("I prefer terse copy. Don't remember this.")).toBeUndefined();
   expect(memoryCandidate("請記住：我喜歡短句。今次唔好記住。")).toBeUndefined();
   expect(memoryCandidate("我喜歡第二個選項")).toBeUndefined();
+});
+
+it("keeps preference sentences out of titles and preserves decimals", () => {
+  expect(conversationSubject("Plan a café launch. I prefer short sentences.")).toBe("Plan a café launch");
+  expect(conversationSubject("I prefer short sentences. Plan a 1.5 minute reel.")).toBe("Plan a 1.5 minute reel");
+  expect(conversationSubject("記住：用短句。幫我寫開場")).toBe("幫我寫開場");
+  expect(conversationSubject("I prefer short sentences.")).toBeUndefined();
 });

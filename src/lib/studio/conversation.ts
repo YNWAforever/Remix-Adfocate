@@ -47,10 +47,17 @@ export function splitChoices(answer: string) {
     ? { text: body.join("\n").trim(), options } : unchanged;
 }
 
+// English sentence breaks need whitespace so prices and names like example.com survive.
+const sentenceBreak = /[\n。！!]|[.](?=\s|$)|(?<=[?？])/;
+
+export function conversationSubject(text: string) {
+  return text.split(sentenceBreak).map(part => part.trim()).find(part => part && !memoryCandidate(part));
+}
+
 // Only propose a creator's own words. Nothing is retained until reviewed.
 export function memoryCandidate(text: string) {
   if (/唔好記|不要記|不用記|別記|毋須記|(?:do not|don['’]t|never)\s+(?:save|remember|store)|forget (?:this|that)/i.test(text)) return;
-  const line = text.split(/[\n。！!]|[.](?=\s|$)|(?<=[?？])/).map(s => s.trim()).find(s =>
+  const line = text.split(sentenceBreak).map(s => s.trim()).find(s =>
     !/[?？]|今次|這次|這篇|呢篇|(?:this|just) (?:once|time|post|draft|campaign)|\bfor now\b/i.test(s) &&
     !/^(?:我(?:哋)?(?:鍾意|喜歡)(?:第.{1,3}個|[ABC](?:選項)?$)|I (?:like|prefer) (?:the )?(?:option\b|first\b|second\b|third\b|[ABC]$))/i.test(s) &&
     /^(?:請|麻煩|幫我)?(?:以後|下次|之後都|記住|記低|我(?:哋)?(?:鍾意|喜歡|偏好|通常|習慣|想每次|的受眾|嘅受眾)|(?:please )?remember\b|i (?:prefer|always|usually|like)\b|my (?:audience|brand|tone)\b|from now on\b)/i.test(s));
