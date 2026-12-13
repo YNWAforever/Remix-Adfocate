@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Link, useBlocker } from "@tanstack/react-router";
 import { ArrowRight, ArrowUp, ChevronDown, ClipboardList, ImagePlus, ListChecks, Undo2 } from "lucide-react";
-import { extendDraft, useStudioActions } from "./studioActions";
+import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { useBalance, useMe, useMissions } from "@/lib/queries/kocmax";
 import { ApiError } from "@/lib/api";
 import { STUDIO_THREADS } from "@/lib/features";
@@ -19,7 +19,7 @@ import { StudioRecentThreads } from "./StudioRecentThreads";
 import { StudioRewardCard } from "./StudioRewardCard";
 import { StudioStats } from "./StudioStats";
 import { StudioTodayStep } from "./StudioTodayStep";
-import { Sprout, StudioError, StudioLoginRequired, useStudioText } from "./StudioPrimitives";
+import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, useStudioText } from "./StudioPrimitives";
 
 export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } = {}) {
   const tx = useStudioText(), me = useMe(), balance = useBalance();
@@ -77,11 +77,15 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   const [showAllTemplates, setShowAllTemplates] = useState(false);
   const [draft, setDraft] = useState("");
   const [picks, setPicks] = useState<{ id: string; text: string }[]>([]);
+  const [beforeAddition, setBeforeAddition] = useState<{
+    draft: string; picks: typeof picks; priorMission?: string;
+  } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   // Keep the original note intact. After a manual edit the whole text belongs to the creator.
   const prompt = [draft, ...picks.map(pick => pick.text)].filter(Boolean).join("\n");
   function edit(text: string) {
     setDraft(text);
+    setBeforeAddition(null);
     setPicks([]);
     setTooLong(false);
   }
@@ -98,6 +102,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       const linkedId = item.missionId ?? (item.missionSlug && missions.data?.find(m=>m.slug===item.missionSlug)?.id);
       if (item.missionSlug || item.missionId) setMissionId(linkedId ?? "");
       edit(next);
+      setBeforeAddition({ draft, picks, priorMission: item.missionSlug || item.missionId ? missionId : undefined });
       return true;
     },
   }));
@@ -143,6 +148,18 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
     questionRef.current?.focus();
     return adding;
   }
+  function undoAddition() {
+    if (picks.length) {
+      setPicks(picks.slice(0, -1));
+    } else if (beforeAddition) {
+      setDraft(beforeAddition.draft);
+      setPicks(beforeAddition.picks);
+      if (beforeAddition.priorMission !== undefined) setMissionId(beforeAddition.priorMission);
+      setBeforeAddition(null);
+    }
+    setTooLong(false);
+    questionRef.current?.focus();
+  }
   function chooseSkill(skillId: GrowthSkillId) {
     const prompts: Record<GrowthSkillId, [string, string]> = {
       image_diagnosis: [
@@ -172,6 +189,11 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
         value={prompt} maxLength={4000}
         onChange={event => edit(event.target.value)}
         onKeyDown={event => {
+          if (isToolShortcut(event) && actions && !command.isPending) {
+            event.preventDefault();
+            actions.show("tools");
+            return;
+          }
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault(); void start();
           }
@@ -181,18 +203,21 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       {tooLong && <p role="alert" className="cs-overflow">
         {tx("請先縮短草稿，再加入內容。原文已保留。", "Shorten your draft to add this idea. Your text is unchanged.")}
       </p>}
+      {prompt.length > 3600 && <small className="cs-count" aria-live="polite">{prompt.length}/4000</small>}
       <div className="cs-controls">
+        {actions && <StudioToolButton disabled={command.isPending} onOpen={() => actions.show("tools")}/>}
         {actions && <button type="button" className="cs-icon cs-image-launch" aria-label={tx("圖片與文案", "Image & caption")} title={tx("圖片與文案", "Image & caption")} onClick={() => actions.show("images")}><ImagePlus/></button>}
         <label className="cs-mission"><ClipboardList/><span>{selected?.title || tx("選擇任務", "Mission")}</span><ChevronDown/>
-          <select aria-label={tx("任務（可選）", "Mission (optional)")} value={missionId} disabled={command.isPending} onChange={event => setMissionId(event.target.value)}>
+          <select aria-label={tx("任務（可選）", "Mission (optional)")} value={missionId} disabled={command.isPending} onChange={event => {
+            setMissionId(event.target.value);
+            setBeforeAddition(current => current ? { ...current, priorMission: undefined } : null);
+          }}>
             <option value="">{tx("自由討論", "No mission")}</option>
             {missions.data?.map(mission => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
           </select>
         </label>
-        {picks.length > 0 && <button type="button" className="cs-quiet" disabled={command.isPending} onClick={() => {
-          setPicks(picks.slice(0, -1)); setTooLong(false); questionRef.current?.focus();
-        }}><Undo2/>{tx("還原", "Undo")}</button>}
-        {prompt.length > 3600 && <small aria-live="polite">{prompt.length}/4000</small>}
+        {(picks.length > 0 || beforeAddition) && <button type="button" className="cs-quiet"
+          disabled={command.isPending} onClick={undoAddition}><Undo2/>{tx("還原", "Undo")}</button>}
         <button className="cs-send" aria-label={tx("開始討論", "Start chatting")} disabled={!prompt.trim() || command.isPending}><ArrowUp/></button>
       </div>
     </form>

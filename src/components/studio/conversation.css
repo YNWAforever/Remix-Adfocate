@@ -121,6 +121,31 @@
 .cs-markdown :is(th,td) { border: 1px solid var(--s-line); padding: 6px; }
 .cs-markdown :is(h1,h2,h3) { font-size: 18px; }
 .cs-markdown pre { overflow-x: auto; background: var(--a-gray); padding: 10px; border-radius: 10px; }
+.cs-composer .cs-controls .cs-compose-tools {
+  flex: none; padding: 5px 10px; min-width: 38px; gap: 6px;
+  color: #94045f; background: #fff3fa; font-weight: 600; border-radius: 12px;
+}
+.cs-composer .cs-controls .cs-compose-tools svg { display: block; stroke-width: 2; }
+.cs-composer .cs-count {
+  display: block; text-align: end; color: var(--s-muted); font-variant-numeric: tabular-nums;
+  margin: -6px 6px 6px;
+}
+@media (hover: hover) {
+  .cs-composer .cs-controls .cs-compose-tools:hover:not(:disabled) { background: #fbe3f2; }
+}
+@media (max-width: 899px) {
+  .cs-composer .cs-controls .cs-compose-tools span { display: none; }
+  .cs-start .cs-controls .cs-mission { flex: 0 1 auto; min-width: 0; }
+  .cs-start .cs-composer .cs-controls { gap: 4px; flex-wrap: nowrap; }
+  .cs-start .cs-controls .cs-image-launch { width: 36px; }
+  .cs-start .cs-controls .cs-quiet { flex-shrink: 0; }
+}
+@media (max-width: 430px) {
+  .cs-thread .cs-controls .cs-tabs button:not([aria-selected=true]) span { display: none; }
+  .cs-thread .cs-controls .cs-tabs button { min-width: 36px; }
+  .cs-thread .cs-controls { gap: 4px; }
+  .cs-start .cs-controls .cs-mission > svg:first-child { display: none; }
+}
 .cs-guidance .cs-ideas { margin: 0; justify-content: flex-start; }
 .cs-suggestion { flex-wrap: wrap; background: var(--a-gray); border-radius: 16px; padding: 10px 14px; margin-top: 14px; }
 .cs-suggestion span { flex: 1 1 150px; overflow-wrap: anywhere; }

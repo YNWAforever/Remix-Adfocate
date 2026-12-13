@@ -16,8 +16,9 @@ if ((!supabaseUrl || !supabaseAnonKey) && !import.meta.env.STUDIO_SAMPLE_BUILD) 
 }
 
 export const supabase = createClient(
-  supabaseUrl ?? "https://placeholder.supabase.co",
-  supabaseAnonKey ?? "placeholder-anon-key",
+  // The disconnected preview accepts both omitted and explicitly empty settings.
+  supabaseUrl || "https://placeholder.supabase.co",
+  supabaseAnonKey || "placeholder-anon-key",
   {
     auth: {
       // Google + magic-link arrive as `?code=` (PKCE). The callback exchanges it

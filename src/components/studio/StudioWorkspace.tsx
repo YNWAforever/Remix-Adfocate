@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
-import { extendDraft, useStudioActions } from "./studioActions";
+import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
@@ -18,7 +18,7 @@ import { IntegrationSourcePanel } from "../integrations/IntegrationSourcePanel";
 import { GrowthImageWorkspaceEntry } from "./GrowthImageWorkspaceEntry";
 import { StudioSkillSummary } from "./StudioSkillSummary";
 import { StudioStarter } from "./StudioHome";
-import { Sprout, StudioError, StudioLoginRequired, StudioProgress, useStudioText } from "./StudioPrimitives";
+import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgress, useStudioText } from "./StudioPrimitives";
 
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
@@ -151,11 +151,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const targetMessage = useRef<string | null>(null);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[] } | null>(null);
-  const [beforeReuse, setBeforeReuse] = useState<{ input: string; selection: typeof selection } | null>(null);
+  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   function clearSuggestions() {
     setSelection(null);
-    setBeforeReuse(null);
+    setBeforeAddition(null);
     setTooLong(false);
   }
   const tx = useStudioText(), client = useQueryClient();
@@ -423,13 +423,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   const busy = chat.isPending || streaming;
   const actions = useStudioActions();
+  const canInsert = !busy && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
     find: () => setFinding(true),
     insert(item) {
-      const next = extendDraft(input, item.text);
-      if (busy || pendingChat || requestCheck || next === null) return false;
-      setInput(next); clearSuggestions(); setRetryMessage(null); setTab("chat");
+      if (!canInsert || !appendToDraft(item.text)) return false;
+      setTab("chat");
       return true;
     },
   }));
@@ -454,20 +454,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const next = items.length ? extendDraft(base, items.join("\n")) : base;
     setTooLong(next === null);
     if (next === null) return;
-    setBeforeReuse(null);
+    setBeforeAddition(null);
     setSelection(items.length ? {answer: lastAnswer.id, base, items} : null);
     setInput(next);
     setRetryMessage(null);
     composer.current?.focus();
   }
-  function reuse(text: string) {
+  function appendToDraft(text: string) {
     const next = extendDraft(input, text);
-    setTooLong(next === null);
-    if (next === null) return;
-    setBeforeReuse({ input, selection: active });
+    if (next === null) return false;
+    setBeforeAddition({ input, selection: active });
     setInput(next);
     setSelection(null);
+    setTooLong(false);
     setRetryMessage(null);
+    return true;
+  }
+
+  function reuse(text: string) {
+    if (!appendToDraft(text)) {
+      setTooLong(true);
+      return;
+    }
     composer.current?.focus({ preventScroll: true });
   }
   function jumpToMessage(id: string) {
@@ -497,7 +505,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const el = scrollArea.current;
     if (!el || !following || tab !== "chat") return;
     el.scrollTop = el.scrollHeight;
-  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection, following, beforeReuse]);
+  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection, following, beforeAddition]);
   useEffect(() => {
     if (tab !== "chat") panel.current?.scrollIntoView?.({ block: "start" });
   }, [tab]);
@@ -510,7 +518,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     }}>
       <div className="cs-column">
         <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
-          onReuse={ready && tab === "chat" && !requestCheck && proposalSaving === null ? reuse : undefined}
+          onReuse={ready && tab === "chat" && canInsert ? reuse : undefined}
           onDraft={ready && canDraft && !choices.length && tab === "chat" ? text => {
             const parts = text.match(/[\s\S]{1,2800}/gu) ?? [];
             applyProposal({ kind: "brief", sections: parts });
@@ -593,12 +601,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {tooLong && <p className="cs-overflow" role="alert">
         {tx("請先縮短草稿，再加入文字。原文已保留。", "Shorten your draft to add more text. Your draft is unchanged.")}
       </p>}
-      {beforeReuse !== null && <div className="cs-reused" role="status">
+      {beforeAddition !== null && <div className="cs-reused" role="status">
         <span>{tx("已加入草稿", "Added to draft")}</span>
         <button type="button" className="cs-quiet" onClick={() => {
-          setInput(beforeReuse.input);
-          setSelection(beforeReuse.selection);
-          setBeforeReuse(null);
+          setInput(beforeAddition.input);
+          setSelection(beforeAddition.selection);
+          setBeforeAddition(null);
           setTooLong(false);
           composer.current?.focus({ preventScroll: true });
         }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
@@ -607,13 +615,21 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onChange={e => { setInput(e.target.value); clearSuggestions(); setRetryMessage(null); }}
         onKeyDown={event => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (isToolShortcut(event) && actions && canInsert) {
+            event.preventDefault();
+            actions.show("tools");
+            return;
+          }
+          if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
             if (!requestCheck) void send();
           }
         }}
         placeholder={tx("繼續討論，或告訴我想改哪裡…", "Ask a follow-up or tell me what to change…")}/>
+      {input.length > 3600 && <small className="cs-count">{input.length}/4000</small>}
       <div className="cs-controls">
+        {actions && <StudioToolButton disabled={!canInsert} onOpen={() => actions.show("tools")}/>}
         <div className="cs-tabs" role="tablist" aria-label={tx("創作步驟", "Creation steps")}>
           {tabs.map(([id,zh,en,Icon]) => <button type="button" key={id} role="tab" tabIndex={tab===id?0:-1}
               onKeyDown={event => {
@@ -625,7 +641,6 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
               <Icon/><span>{id === "skill" ? tx("圖片", "Images") : id === "evidence" ? tx("來源", "Sources") : id === "brief" ? tx("簡報", "Brief") : tx(zh,en)}</span>
             </button>)}
         </div>
-        {input.length > 3600 && <small>{input.length}/4000</small>}
         <button className="cs-send" aria-label={busy ? tx("等待回覆…", "Waiting…") : tx("送出", "Send")}
           disabled={!input.trim() || busy || !!requestCheck || proposalSaving !== null}>
           <ArrowUp/></button>

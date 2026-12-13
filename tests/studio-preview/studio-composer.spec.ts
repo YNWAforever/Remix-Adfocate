@@ -1,0 +1,61 @@
+import { test, expect } from "@playwright/test";
+
+for (const width of [320, 375, 768, 1280]) {
+  for (const lang of ["zh", "en"]) {
+    test(lang + " tools and undo at " + width, async ({ page, baseURL }) => {
+      const en = lang === "en";
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/")
+          ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const opener = button(en ? "Add tools to chat" : "在對話中加入工具");
+      const start = page.getByRole("textbox", { name: en ? "What would you like to ask?" : "想問甚麼？" });
+
+      async function checkLayout() {
+        const controls = page.locator(".cs-composer .cs-controls");
+        await expect(opener.locator("svg")).toBeVisible();
+        const layout = await controls.evaluate(el => {
+          const rects = Array.from(el.children, child => child.getBoundingClientRect()).filter(r => r.width);
+          const top = rects.map(r => r.top);
+          return { overflow: el.scrollWidth - el.clientWidth, spread: Math.max(...top) - Math.min(...top) };
+        });
+        expect(layout.overflow).toBeLessThanOrEqual(1);
+        expect(layout.spread).toBeLessThan(15);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+
+      await start.fill("Weekend café");
+      await opener.click();
+      await button(en ? "Combine" : "多選").click();
+      await button(en ? "Write the caption" : "寫下一篇文案").click();
+      await button(en ? "Check before submitting" : "提交前檢查一次").click();
+      await button(en ? "Add to draft (2)" : "加入草稿 (2)").click();
+      await expect(start).toHaveValue(/^Weekend café\n[^\n]+\n[^\n]+$/);
+      await checkLayout();
+      await button(en ? "Undo" : "還原").click();
+      await expect(start).toHaveValue("Weekend café");
+      await start.press("Enter");
+
+      const draft = page.getByRole("textbox", { name: en ? "Continue the conversation" : "繼續討論" });
+      await expect(draft).toBeVisible();
+      const thread = page.url();
+      await checkLayout();
+      await draft.fill("a".repeat(3970));
+      await checkLayout();
+      await draft.fill("Keep this note");
+      await draft.press("Control+/");
+      await button(en ? "Write the caption" : "寫下一篇文案").click();
+      await expect(draft).toHaveValue(/^Keep this note\n.+/);
+      await button(en ? "Undo addition" : "復原加入").click();
+      await expect(draft).toHaveValue("Keep this note");
+      await expect(draft).toBeFocused();
+      expect(page.url()).toEqual(thread);
+    });
+  }
+}
