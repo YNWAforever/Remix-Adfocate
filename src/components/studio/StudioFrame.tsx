@@ -13,7 +13,8 @@ import { StudioLogo, useStudioText } from "./StudioPrimitives";
 import { destinationGroups } from "./StudioShell";
 import { StudioDialog } from "./StudioBrandSettings";
 import { GrowthImageWorkspaceEntry } from "./GrowthImageWorkspaceEntry";
-import { activeWork, StudioMissions, StudioWork, StudioLibrary, StudioRewards, StudioTools, StudioInbox } from "./StudioPanels";
+import { activeWork, StudioMissions, StudioWork, StudioLibrary, StudioRewards, StudioInbox } from "./StudioPanels";
+import { StudioTools } from "./StudioTools";
 import { StudioActions, type StudioComposer, type StudioPanel, type StudioInsert } from "./studioActions";
 import "./conversation.css";
 import "./studio-panels.css";
@@ -218,7 +219,8 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
           if (screen==="images" && imageDirty.current && !window.confirm(tx("放棄圖片草稿？","Discard the image draft?"))) return;
           setNote("");setScreens(items=>items.slice(0,-1));
         }:undefined}>
-        <div className="hub-body">
+        {screen === "tools" ? <StudioTools onInsert={insert} onImages={() => show("images")}
+          onSelectionChange={() => setNote("")}/> : <div className="hub-body">
           {screen==="history" && <div className="hub-history">
             <Link className="cs-new" to="/creator" search={search} onClick={close}><Plus/>{tx("新對話","New chat")}</Link>
             {history}
@@ -228,7 +230,6 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
           {screen==="work" && <StudioWork mine={mine} {...panelProps}/>}
           {screen==="library" && <StudioLibrary brandId={brandId} owner={me?.id ?? ""} onClose={close} {...panelProps}/>}
           {screen==="progress" && <StudioRewards me={me} balance={points} {...panelProps}/>}
-          {screen==="tools" && <StudioTools {...panelProps}/>}
           {screen==="notifications" && <StudioInbox {...panelProps}/>}
           {screen==="images" && <GrowthImageWorkspaceEntry threadId="unsent" identityKey={me?.id ?? "pending"} skillId="image_diagnosis"
             onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined}
@@ -239,7 +240,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
             {sample.prompt && <button className="cs-action cs-primary" onClick={()=>insert({text:tx(...sample.prompt!)})}>
               <MessageSquarePlus/>{tx("帶入對話","Plan in chat")}</button>}
           </>}
-        </div>
+        </div>}
         {note && <div role="alert" className="hub-alert">{note}</div>}
       </StudioDialog>}
     </div>

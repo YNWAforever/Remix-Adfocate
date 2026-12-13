@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Coins, Copy, FileText, FolderOpen, Gift, ImagePlus, ListChecks, MessageSquarePlus, Search, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Award, BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Coins, Copy, FileText, FolderOpen, Gift, ListChecks, MessageSquarePlus, Search, Wallet } from "lucide-react";
 import { apiFetch, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { LEVELS, levelIndex, progressToNext } from "@/lib/levels";
@@ -10,8 +10,6 @@ import { useGifts, useMissions, useNotifications, type Me, type Mission, type My
 import { useStudioReview } from "@/lib/studio/review";
 import { useStudioThread } from "@/lib/studio/queries";
 import { inspectSavedBrief } from "@/lib/studio/savedOutputs";
-import { STUDIO_TEMPLATES } from "@/lib/studio/templates";
-import { GROWTH_SKILLS } from "@/lib/creatorGrowth/skillManifest";
 import type { StudioLibraryPage } from "@/lib/studio/types";
 import { StudioError, useStudioText } from "./StudioPrimitives";
 import type { StudioInsert, StudioPanel } from "./studioActions";
@@ -183,28 +181,6 @@ export function StudioInbox({onShow,onLoginRequired}:PanelProps) {
     {!inbox.data?.items.length && <p className="hub-empty">{tx("沒有新通知","You're up to date")}</p>}
     {!review && <Link to="/creator/notifications" className="cs-action">{tx("管理通知","Manage notifications")}<ArrowUpRight/></Link>}
   </PanelRead>;
-}
-
-export function StudioTools({onShow,onInsert}:PanelProps) {
-  const tx = useStudioText();
-  const prompts = {
-    post_review:tx("幫我檢討這篇貼文，先問我有哪些成效數據。","Review my post. Ask what metrics I have first."),
-    next_caption:tx("幫我把描述整理成一篇貼文，保留我的語氣。","Turn my description into a caption in my own voice."),
-    next_growth_step:tx("根據已確認的檢討，安排下一步可以實行的成長行動。","Turn the confirmed review into one practical next step."),
-  };
-  return <>
-    {GROWTH_SKILLS.map(skill=><button className="hub-row" key={skill.id} onClick={()=>{
-      if(skill.id==="image_diagnosis") onShow("images");
-      else onInsert({text:prompts[skill.id]});
-    }}>
-      {skill.id==="image_diagnosis"?<ImagePlus/>:<MessageSquarePlus/>}
-      <span>{tx(skill.titleZh,skill.titleEn)}</span><ChevronRight/>
-    </button>)}
-    <h3>{tx("提問靈感","Prompt ideas")}</h3>
-    {STUDIO_TEMPLATES.map(item=><button key={item.id} className="hub-row" onClick={()=>onInsert({text:tx(...item.prompt)})}>
-      <item.icon/><span>{tx(...item.title)}</span><MessageSquarePlus/>
-    </button>)}
-  </>;
 }
 
 export function StudioLibrary({brandId,owner,onLoginRequired,onInsert,onClose}:PanelProps & {
