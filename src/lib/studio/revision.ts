@@ -1,3 +1,8 @@
+import { splitChoices } from "./conversation";
+import type { StudioMessage } from "./types";
+
+const revisionPrefixes = ["請調整上一則回覆，", "Revise the previous reply. Please "] as const;
+
 export const revisionOptions = [
   { key: "short", label: ["精簡一點", "Shorter"], instruction: ["精簡內容", "make it shorter"] },
   { key: "natural", label: ["更口語", "More conversational"], instruction: ["改用口語", "use a conversational tone"] },
@@ -17,7 +22,21 @@ export function revisionRequest(selected: readonly Revision[], tx: Localize) {
   });
   const instructions = parts.length > 2 ? parts.slice(0, -1).join(", ") + ", and " + parts.at(-1) : parts.join(" and ");
   return tx(
-    `請調整上一則回覆，${parts.join("、")}。保留已確認的事實，不要新增產品聲稱或優惠。`,
-    `Revise the previous reply. Please ${instructions}. Keep confirmed facts and add no product claims or offers.`,
+    `${revisionPrefixes[0]}${parts.join("、")}。保留已確認的事實，不要新增產品聲稱或優惠。`,
+    `${revisionPrefixes[1]}${instructions}. Keep confirmed facts and add no product claims or offers.`,
   );
+}
+
+// Only follow consecutive Refine turns. Stop at unrelated requests, missing
+// messages or an A/B question. Never stitch together separate conversations.
+export function earlierReplies(messages: readonly StudioMessage[]) {
+  const versions: StudioMessage[] = [];
+  for (let i = messages.length - 1; i >= 2; i -= 2) {
+    const request = messages[i - 1], earlier = messages[i - 2];
+    if (messages[i].role !== "assistant" || request.role !== "user" || earlier.role !== "assistant") break;
+    if (!request.content.split("\n").some(line => revisionPrefixes.some(prefix => line.trimStart().startsWith(prefix)))) break;
+    if (!earlier.content.trim() || splitChoices(earlier.content).options.length) break;
+    versions.push(earlier);
+  }
+  return versions.reverse();
 }

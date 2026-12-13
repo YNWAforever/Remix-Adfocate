@@ -1,0 +1,29 @@
+.cs-dialog.cs-compare { width: min(920px, 94vw); max-width: 94vw; }
+.cs-compare-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 0; gap: 14px; padding: 0 22px 22px;
+}
+.cs-version {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  border: 1px solid var(--s-line); border-radius: 16px; overflow: hidden;
+}
+.cs-version-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 8px 6px 16px; font-size: 14px; background: #f8f8f7; flex: none;
+}
+.cs-latest .cs-version-actions { background: #fff2f9; color: #94045f; }
+.cs-version-actions select {
+  min-width: 0; max-width: 65%; padding: 6px; margin-left: -6px;
+  background: transparent; border: 0; font: inherit; font-weight: 600;
+}
+.cs-version-content {
+  overflow: auto; min-height: 0; padding: 16px; font-size: 15px;
+  line-height: 1.65; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.cs-version-content:focus-visible { outline: 2px solid var(--a-magenta); outline-offset: -3px; }
+@media (max-width: 660px) {
+  .cs-compare-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 12px 12px; }
+  .cs-version-content { padding: 12px; }
+  .cs-version-actions { padding-block: 0; }
+  .cs-version-actions select { font-size: 16px; }
+}
