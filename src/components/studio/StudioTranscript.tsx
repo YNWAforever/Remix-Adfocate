@@ -45,7 +45,7 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 function Answer({ message, decision, onDraft }: { message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
   const tx = useStudioText();
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
-  return <article className="cs-answer">
+  return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
     <div className="cs-markdown">
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]}
@@ -78,7 +78,7 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, de
     {messages.map((m, i) => m.role === "assistant"
       ? <Answer key={m.id} message={m} decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
       : <div className="cs-prompt" key={m.id}>
-          <div className="cs-user" id={`cs-prompt-${m.id}`}>{m.content}</div>
+          <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{m.content}</div>
           {onReuse && <button type="button" className="cs-icon cs-reuse"
             aria-describedby={`cs-prompt-${m.id}`}
             aria-label={tx("重用這則訊息", "Reuse this message")}

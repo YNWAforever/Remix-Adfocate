@@ -5,6 +5,7 @@ export type StudioPanel = "missions" | "work" | "library" | "progress" | "menu" 
 export type StudioInsert = { text: string; missionId?: string; missionSlug?: string };
 export type StudioComposer = {
   insert: (item: StudioInsert) => boolean;
+  find?: () => void;
   open?: (tab: "chat" | "brief" | "skill") => void;
 };
 
