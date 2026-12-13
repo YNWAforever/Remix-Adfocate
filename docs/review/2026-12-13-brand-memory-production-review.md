@@ -2,7 +2,7 @@
 
 **13 December 2026 · Singapore time · HOLD for production**
 
-**Requested decision** — approve the scope of the brand-only change and preparation of its protected deployment workflow. No production migration has run. Approval of this review does not authorize a database write.
+**Review scope** — the release candidate and [manual deployment workflow](2026-12-13-studio-protected-workflow.md). No production migration has run. Approval of this review does not authorize a database write.
 
 ## What creators will see
 
@@ -46,7 +46,7 @@ Standalone preflight and postflight must run on read-only connections with no bl
 
 ## Before requesting final execution approval
 
-1. **Protected path.** Review the candidate independently. The existing production workflow covers a reviewed source range and an XP-only delta. Neither applies this proposal. Prepare an isolated, manual, main-only path with the production reviewer gate and existing release concurrency group. No new workflow or credentials were installed during preparation.
+1. **Protected path.** Review the candidate independently. The existing production workflow covers a reviewed source range and an XP-only delta. Neither applies this proposal. Verify the separate manual workflow, its production reviewer gate and its shared release concurrency group. No credentials were installed during preparation.
 2. **Target and evidence.** Verify the project binding and database connection inside the protected environment. At review time the GitHub environment had one required reviewer and a main-only policy. No database URL secret or project binding was listed at the repository or production-environment level. Do not send credentials in chat.
 3. **Operator decision.** Record a change window, named operator, recovery owner, accepted recovery time and data loss limits, and the verified private recovery reference. Recheck backup freshness, active writes, CI, deployed application, API target and the [read-only preflight](2026-12-13-studio-brand-release.md) immediately before the approved window. Refresh evidence if anything changed.
 4. **Approval.** Bind the actual protected workflow revision, target, tests, recovery evidence, scope and expiry into the reviewed evidence digest. Seek explicit final approval for that digest. A general approval of this document is insufficient.

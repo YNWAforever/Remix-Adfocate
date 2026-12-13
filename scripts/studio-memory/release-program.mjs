@@ -13,6 +13,7 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 function inspection(name) {
   const script = fileURLToPath(new URL("./" + name + ".mjs", import.meta.url));
   const text = execFileSync(process.execPath, [script], {
+    env: process.platform === "win32" ? { SystemRoot: process.env.SystemRoot } : {},
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).replace(/\r\n/g, "\n");
@@ -42,8 +43,7 @@ function invariant(query, phase, hash, entries) {
 }
 
 // A reviewable transaction body, with neither a live adapter nor a commit.
-// Only disposable tests choose a transaction ending. A later protected runner
-// would have to bind the target, current evidence, owner and approval separately.
+// The protected runner binds the target, evidence and approval before it can commit.
 export async function brandReleaseReview() {
   if (arguments.length) throw new Error("Brand release review accepts no arguments");
   const { hash } = await reviewedProposal();
@@ -119,5 +119,6 @@ $studio_program$;
     programSha256: digest(program),
     commitIncluded: false,
   };
-  return Object.freeze({ review: Object.freeze(review), program });
+  const wrap = (query) => beginReview + "\n" + query + ";\nrollback;\n";
+  return Object.freeze({ review: Object.freeze(review), program, preflight: wrap(before), postflight: wrap(after) });
 }
