@@ -519,6 +519,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       <div className="cs-column">
         <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
           onReuse={ready && tab === "chat" && canInsert ? reuse : undefined}
+          onRefine={ready && tab === "chat" && canInsert && !choices.length && !partialContinuation ? request => {
+            if (!appendToDraft(request)) return false;
+            composer.current?.focus({ preventScroll: true });
+            return true;
+          } : undefined}
           onDraft={ready && canDraft && !choices.length && tab === "chat" ? text => {
             const parts = text.match(/[\s\S]{1,2800}/gu) ?? [];
             applyProposal({ kind: "brief", sections: parts });
