@@ -26,6 +26,7 @@ import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { useI18n } from "@/lib/i18n";
+import { replySections } from "@/lib/studio/revision";
 import { followUps, memoryCandidate, splitChoices } from "@/lib/studio/conversation";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
@@ -403,6 +404,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const sourceIds = activeSources.slice(0, 12).map(source => source.id);
     setSections(proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds })));
     setCopiedFromVersion(null); setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
+    setPendingCopyId(null); setSavedCopy(null); confirmedKey.current = "";
     setConfirmed(false);
     setPendingProposals([]);
     setTab("brief");
@@ -524,9 +526,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             composer.current?.focus({ preventScroll: true });
             return true;
           } : undefined}
-          onDraft={ready && canDraft && !choices.length && tab === "chat" ? text => {
-            const parts = text.match(/[\s\S]{1,2800}/gu) ?? [];
-            applyProposal({ kind: "brief", sections: parts });
+          onDraft={ready && canDraft && canInsert && !choices.length && !partialContinuation && tab === "chat" ? text => {
+            const parts = replySections(text);
+            if (parts) applyProposal({ kind: "brief", sections: parts });
           } : undefined}>
           {busy && <div className="cs-pending" role="status" aria-live="polite">
             <span className="s-typing" aria-hidden="true"><i/><i/><i/></span>

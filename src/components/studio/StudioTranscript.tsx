@@ -1,8 +1,8 @@
 import { RefineReply } from "./RefineReply";
 import type { ReactNode } from "react";
-import { CopyPlus, FilePenLine } from "lucide-react";
+import { CopyPlus } from "lucide-react";
 import { earlierReplies } from "@/lib/studio/revision";
-import { CompareReplies, CopyReply, ReplyText } from "./StudioReplyComparison";
+import { BriefAction, CompareReplies, CopyReply, ReplyText } from "./StudioReplyComparison";
 import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
 import { Sprout, useStudioText } from "./StudioPrimitives";
 
@@ -45,16 +45,14 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 type Refine = (request: string) => boolean;
 
 function Answer({ message, decision, onDraft, onRefine, earlier }: { earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
-  const tx = useStudioText();
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
     <ReplyText text={decision ?? message.content}/>
     <ToolSummary tools={message.tools} details={message.tool_details}/>
     {decision === undefined && <div className="cs-row">
       <CopyReply text={message.content}/>
-      {earlier && <CompareReplies earlier={earlier} latest={message}/>}
-      {onDraft && <button className="cs-quiet" onClick={() => onDraft(message.content)}>
-        <FilePenLine/>{tx("編輯成簡報", "Edit as brief")}</button>}
+      {earlier && <CompareReplies earlier={earlier} latest={message} onDraft={onDraft}/>}
+      {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
       {onRefine && <RefineReply onAdd={onRefine}/>}
     </div>}
   </article>;

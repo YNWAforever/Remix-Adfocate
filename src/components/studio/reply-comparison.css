@@ -27,3 +27,18 @@
   .cs-version-actions { padding-block: 0; }
   .cs-version-actions select { font-size: 16px; }
 }
+
+.cs-version .cs-version-edit {
+  flex: none; margin: auto 12px 12px; min-height: 42px; color: #920459;
+  border-color: #e8bfd7; border-radius: 12px; font-weight: 600;
+}
+.cs-brief-unavailable { color: var(--s-muted); padding: 8px 12px; font-size: 13px; }
+.cs-version .cs-brief-unavailable { margin-top: auto; text-align: center; }
+@media (max-width: 660px) {
+  .cs-compare .cs-compare-grid { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .cs-version .cs-version-edit { margin: auto 8px 8px; }
+}
+@media (max-height: 520px) {
+  .cs-compare .cs-compare-grid { grid-template-rows: auto; overflow-y: auto; }
+  .cs-compare-grid .cs-version { min-height: 205px; }
+}

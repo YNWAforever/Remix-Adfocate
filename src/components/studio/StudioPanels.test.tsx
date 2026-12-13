@@ -373,3 +373,39 @@ describe("Combining creative tools", () => {
     expect(tool("看懂圖片問題")).toBeVisible();
   });
 });
+
+it("opens the chosen reply as a private draft, keeps the note and respects a cancelled replacement",async()=>{
+  const client=createReviewClient();
+  const {result}=await client.request<{result:StudioThread}>("/studio/commands",{method:"POST",body:JSON.stringify({
+    action:"create_thread",payload:{title:"咖啡店",topic:"creation",initialPrompt:""},
+  })});
+  const send=(message:string)=>client.reply({conversation_id:result.conversation_id,message,locale:"zh-HK"});
+  await send("咖啡店");
+  const original=await send("幫我寫文案");
+  const revised=await send("請調整上一則回覆，精簡內容。");
+  const reply=vi.spyOn(client,"reply");
+  const requests=vi.spyOn(client,"request");
+  mount(client,result.id);
+  const note=await screen.findByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(note,{target:{value:"下一則訊息"}});
+  fireEvent.click(screen.getByRole("button",{name:"比較版本"}));
+  fireEvent.click(panel().getByRole("button",{name:"用原版編輯簡報"}));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("heading",{name:"你的拍攝簡報"})).toHaveFocus();
+  const field=screen.getByRole("textbox",{name:"段落 1"});
+  expect(field).toHaveValue(original.answer);
+  expect(note).toHaveValue("下一則訊息");
+  fireEvent.change(field,{target:{value:"未保存的修改"}});
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole("button",{name:"比較版本"}));
+  fireEvent.click(panel().getByRole("button",{name:"用最新版編輯簡報"}));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  fireEvent.click(panel().getByRole("button",{name:"用最新版編輯簡報"}));
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue(revised.answer);
+  expect(note).toHaveValue("下一則訊息");
+  expect(reply).not.toHaveBeenCalled();
+  expect(h.navigate).not.toHaveBeenCalled();
+  expect(requests.mock.calls.some(([,options])=>options?.method==="POST")).toBe(false);
+});
