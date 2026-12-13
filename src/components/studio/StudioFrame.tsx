@@ -194,6 +194,9 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
           <div className="cs-title">{thread?<h1 title={thread.title}>{thread.title}</h1>:tx("新對話","New chat")}</div>
           </div>
           <div className="cs-account">
+            {thread && <button type="button" className="cs-icon cs-find-open"
+              aria-label={tx("搜尋這段對話", "Find in chat")} title={tx("搜尋這段對話", "Find in chat")}
+              onClick={() => composer.current?.find?.()}><Search aria-hidden="true"/></button>}
             <Link className={`cs-icon ${collapsed ? "" : "cs-mobile"}`} to="/creator" search={search} aria-label={tx("新對話","New chat")}><SquarePen/></Link>
             {hasBrands && <button className="cs-icon cs-desktop" aria-label={tx("設定","Settings")} disabled={!activeBrand && !brandError} onClick={settings}><Settings2/></button>}
             <LangToggle className="cs-lang"/>

@@ -21,6 +21,7 @@ import { StudioStarter } from "./StudioHome";
 import { Sprout, StudioError, StudioLoginRequired, StudioProgress, useStudioText } from "./StudioPrimitives";
 
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
+import { StudioMessageSearch } from "./StudioMessageSearch";
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
@@ -146,6 +147,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const scrollArea = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const [finding, setFinding] = useState(false);
+  const targetMessage = useRef<string | null>(null);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[] } | null>(null);
   const [beforeReuse, setBeforeReuse] = useState<{ input: string; selection: typeof selection } | null>(null);
@@ -422,6 +425,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const actions = useStudioActions();
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
+    find: () => setFinding(true),
     insert(item) {
       const next = extendDraft(input, item.text);
       if (busy || pendingChat || requestCheck || next === null) return false;
@@ -466,6 +470,24 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setRetryMessage(null);
     composer.current?.focus({ preventScroll: true });
   }
+  function jumpToMessage(id: string) {
+    targetMessage.current = id;
+    setFollowing(false);
+    setTab("chat");
+    setFinding(false);
+  }
+  useEffect(() => {
+    const area = scrollArea.current;
+    if (finding || !area || !targetMessage.current) return;
+    const target = Array.from(area.querySelectorAll<HTMLElement>("[data-chat-message]"))
+      .find(el => el.dataset.chatMessage === targetMessage.current);
+    targetMessage.current = null;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "start" });
+    setFollowing(area.scrollHeight - area.scrollTop - area.clientHeight < 96);
+  }, [finding]);
+
   function jumpToLatest() {
     const el = scrollArea.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -481,6 +503,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }, [tab]);
 
   return <div className="cs-thread">
+    {finding && <StudioMessageSearch messages={detail.messages} onClose={() => setFinding(false)} onJump={jumpToMessage}/>}
     <div className="cs-scroll" ref={scrollArea} onScroll={event => {
       const el = event.currentTarget;
       if (tab === "chat") setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
