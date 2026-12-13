@@ -127,6 +127,25 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(second).toHaveValue(originalText);
       await expect(draft).toHaveValue("Unsent note");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole("tab", { name: en ? "Chat" : "討論", exact: true }).click();
+      await compare.click();
+      await (useOriginal ? latest : original).click();
+      const add = button(en ? "Add to end of brief" : "加入簡報末段");
+      await expect(add).toBeInViewport();
+      await page.keyboard.press("Escape");
+      await expect(add).not.toBeVisible();
+      await expect(dialog).toBeVisible();
+      await (useOriginal ? latest : original).click();
+      await add.click();
+      const third = page.getByRole("textbox", { name: en ? "Section 3" : "段落 3", exact: true });
+      await expect(third).toBeFocused();
+      await expect(third).toHaveValue(useOriginal
+        ? (en ? /What would you like to see next/ : /下次你想看哪一部分/)
+        : (en ? /Caption ideas/ : /貼文開場/));
+      await expect(section).toHaveValue("Opening scene");
+      await expect(second).toHaveValue(originalText);
+      await expect(draft).toHaveValue("Unsent note");
+      expect(page.url()).toEqual(thread);
       await button(en ? "Save private brief" : "保存私人簡報").click();
       await expect(page.getByText(en ? "Saved in this preview." : "已儲存到此預覽。")).toBeVisible();
       await expect(undo).not.toBeVisible();

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
 import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
@@ -106,13 +106,7 @@ it("keeps a failed preference suggestion and retires only its original turn afte
   ]};
   const apiFetch=vi.spyOn(api,"apiFetch").mockRejectedValueOnce(new ApiError(503,"busy","retry"))
     .mockResolvedValueOnce({id:null,revision:1,profile:{memories:["用簡短廣東話"]}});
-  const prototype=HTMLDialogElement.prototype;
-  const show=Object.getOwnPropertyDescriptor(prototype,"showModal");
-  const close=Object.getOwnPropertyDescriptor(prototype,"close");
-  Object.defineProperties(prototype,{
-    showModal:{configurable:true,value(this:HTMLDialogElement){this.open=true;}},
-    close:{configurable:true,value(this:HTMLDialogElement){this.open=false;}},
-  });
+  const restoreDialog = mockStudioDialog();
   try {
     const view=render(<StudioWorkspace threadId="thread"/>);
     const suggestion=() => screen.queryByRole("button",{name:"記住這個偏好"});
@@ -156,8 +150,7 @@ it("keeps a failed preference suggestion and retires only its original turn afte
     reopened.rerender(<StudioWorkspace threadId="thread"/>);
     expect(suggestion()).toBeVisible();
   } finally {
-    if(show) Object.defineProperty(prototype,"showModal",show); else Reflect.deleteProperty(prototype,"showModal");
-    if(close) Object.defineProperty(prototype,"close",close); else Reflect.deleteProperty(prototype,"close");
+    restoreDialog();
   }
 });
 it("keeps the current chat usable without offering unavailable brand writes",()=>{
@@ -517,7 +510,7 @@ it("shows tools saved with an earlier reply after reload",()=>{
   expect(screen.getByText("為什麼這個答案？")).toBeVisible();
 });
 it("retains the transcript and source restrictions when turning a reply into a private draft",async()=>{
-  h.detail={...h.detail!,messages:[
+  h.detail={...h.detail!,briefs:[],messages:[
     {id:"m1",role:"user",content:"先給我一個例子",created_at:"2026-11-09"},
     {id:"m2",role:"assistant",content:"先拍手沖，再影店主。",created_at:"2026-11-09"},
   ]};
@@ -879,4 +872,75 @@ it("keeps an outstanding save retry bound to the same order and prevents a secon
   await waitFor(()=>expect(h.mutate).toHaveBeenCalledTimes(2));
   expect(h.mutate.mock.calls[1][0]).toEqual(h.mutate.mock.calls[0][0]);
   await waitFor(()=>expect(button("下移段落 1")).toBeEnabled());
+});
+
+function mockStudioDialog() {
+  const prototype = HTMLDialogElement.prototype;
+  const show = Object.getOwnPropertyDescriptor(prototype, "showModal");
+  const close = Object.getOwnPropertyDescriptor(prototype, "close");
+  Object.defineProperties(prototype, {
+    showModal: {configurable:true, value(this:HTMLDialogElement) { this.open = true; }},
+    close: {configurable:true, value(this:HTMLDialogElement) { this.open = false; }},
+  });
+  return () => {
+    if (show) Object.defineProperty(prototype,"showModal",show); else Reflect.deleteProperty(prototype,"showModal");
+    if (close) Object.defineProperty(prototype,"close",close); else Reflect.deleteProperty(prototype,"close");
+  };
+}
+
+describe("combining replies with a brief", () => {
+  beforeEach(() => {
+    h.detail = {...h.detail!, messages:[
+      {id:"m1",role:"user",content:"先給我一個例子",created_at:"2026-11-09"},
+      {id:"m2",role:"assistant",content:"先拍手沖，再影店主。",created_at:"2026-11-09"},
+    ]};
+    return mockStudioDialog();
+  });
+  const button = (name:string) => screen.getByRole("button",{name});
+  const field = (n:number) => screen.getByRole("textbox",{name:"段落 "+n});
+  it("appends after edits without replacing text, source restrictions or the chat note", async () => {
+    render(<StudioWorkspace threadId="thread"/>);
+    const note = screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(note,{target:{value:"先不要送出"}});
+    fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+    fireEvent.change(field(1),{target:{value:"我的修改"}});
+    fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+    fireEvent.click(button("編輯成簡報"));
+    fireEvent.click(button("加入簡報末段"));
+    expect(field(1)).toHaveValue("我的修改");
+    expect(field(2)).toHaveValue("My own idea");
+    expect(field(3)).toHaveValue("先拍手沖，再影店主。");
+    expect(field(3)).toHaveFocus();
+    expect(note).toHaveValue("先不要送出");
+    expect(h.chat).not.toHaveBeenCalled();
+    expect(h.mutate).not.toHaveBeenCalled();
+    fireEvent.click(button("保存私人簡報"));
+    await waitFor(()=>expect(h.mutate).toHaveBeenCalledOnce());
+    expect(h.mutate.mock.calls[0][0].payload.sections).toEqual([
+      {id:"private-section",text:"我的修改",sourceIds:["private"]},
+      {id:"own",text:"My own idea",sourceIds:[]},
+      {id:expect.any(String),text:"先拍手沖，再影店主。",sourceIds:["private"]},
+    ]);
+  });
+  it("never truncates a reply to fit and cancellation leaves a saved brief alone", () => {
+    h.detail!.briefs[0].sections = Array.from({length:11},(_,i)=>({id:"s"+i,text:"keep "+i,sourceIds:[]}));
+    h.detail!.messages[1].content = "茶".repeat(3001);
+    render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.click(button("編輯成簡報"));
+    expect(button("加入簡報末段")).toBeDisabled();
+    fireEvent.click(button("取消"));
+    fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+    expect(field(11)).toHaveValue("keep 10");
+    expect(button("保存私人簡報")).toBeDisabled();
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+  it("withdraws the choice if a source is revoked before confirmation", () => {
+    const view = render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.click(button("編輯成簡報"));
+    expect(button("加入簡報末段")).toBeEnabled();
+    h.detail!.sources[0].revoked_at = "2026-11-09";
+    view.rerender(<StudioWorkspace threadId="thread"/>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
 });

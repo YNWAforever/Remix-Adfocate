@@ -1,11 +1,11 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import { ArrowDown, ArrowUp, LockKeyhole, Paperclip, Plus, Trash2, Undo2 } from "lucide-react";
 import type { StudioSection, StudioSource } from "@/lib/studio/types";
+import { maxBriefSections as maxSections } from "@/lib/studio/revision";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-sections.css";
 
 export type RemovedSection = { section: StudioSection; index: number; revision: number };
-const maxSections = 12;
 
 export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked, canSave, onSave }: {
   sections: StudioSection[];
