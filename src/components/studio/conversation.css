@@ -267,3 +267,21 @@
   display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
   font-size: 12px; font-weight: 650; color: white; background: var(--a-magenta);
 }
+
+.cs-answer > .cs-row { flex-wrap: wrap; gap: 4px; }
+.cs-answer .cs-quiet[aria-expanded=true] { background: #fff2f9; color: #950059; }
+.cs-refine {
+  flex: 1 0 calc(100% - 8px); min-width: 0; margin: 6px 0 0 8px; padding: 14px;
+  background: #f8f8f7; border-radius: 18px; font-size: 14px; line-height: 1.55;
+}
+.cs-refine-options, .cs-refine-actions { display:flex; gap: 8px; flex-wrap: wrap; }
+.cs-refine-options .cs-chip { font-size: 13px; padding-inline: 12px; min-width: 0; }
+.cs-refine-options .cs-chip[aria-pressed=true] { background: #fff2f9; }
+.cs-refine p { margin: 12px 2px; overflow-wrap: anywhere; }
+.cs-refine p[role=alert] { color: #963a28; }
+.cs-refine-actions { justify-content:flex-end; margin-top: 12px; }
+@media (max-width: 420px) {
+  .cs-answer > .cs-row > .cs-quiet { padding-inline: 7px; gap: 5px; }
+  .cs-refine { padding: 10px; }
+  .cs-refine-options .cs-chip { padding-inline: 10px; }
+}

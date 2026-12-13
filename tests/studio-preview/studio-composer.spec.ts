@@ -55,6 +55,22 @@ for (const width of [320, 375, 768, 1280]) {
       await button(en ? "Undo addition" : "復原加入").click();
       await expect(draft).toHaveValue("Keep this note");
       await expect(draft).toBeFocused();
+      await draft.fill(en ? "Write a caption" : "幫我寫文案");
+      await draft.press("Enter");
+      const refine = button(en ? "Refine" : "調整回覆");
+      await expect(refine).toBeVisible();
+      await draft.fill("Keep my opening.");
+      await refine.click();
+      await button(en ? "Shorter" : "精簡一點").click();
+      await button(en ? "End with a question" : "用問題收尾").click();
+      const options = page.getByRole("group", { name: en ? "Refinement options" : "調整選項" });
+      expect(await options.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(draft).toHaveValue("Keep my opening.");
+      await button(en ? "Add to draft" : "加入草稿").click();
+      await expect(draft).toHaveValue(en ? /^Keep my opening\.\nRevise.*shorter.*question/ : /^Keep my opening\.\n請調整.*精簡.*問題/);
+      await expect(draft).toBeFocused();
+      await button(en ? "Undo addition" : "復原加入").click();
+      await expect(draft).toHaveValue("Keep my opening.");
       expect(page.url()).toEqual(thread);
     });
   }

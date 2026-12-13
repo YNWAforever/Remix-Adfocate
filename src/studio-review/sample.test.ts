@@ -1,3 +1,4 @@
+import { revisionRequest } from "@/lib/studio/revision";
 import {afterEach,expect,it,vi} from "vitest";
 import {studioReviewEnabled} from "../../scripts/studio-review-mode";
 import {defaultBrand, type StudioBrand} from "@/lib/studio/brand";
@@ -79,4 +80,21 @@ it.each(["en", "zh-HK"])("keeps creative starter order on the first sample reply
   const {answer} = await reply({conversation_id:result.conversation_id,locale,message});
   expect(answer).toContain(title);
   expect(answer).toMatch(en ? /Three post ideas[\s\S]+30-second reel script/ : /短片腳本[\s\S]+三個貼文點子/);
+});
+
+it.each(["en","zh-HK"])("previews edits without changing the earlier answer or profile (%s)",async locale=>{
+  const {request,reply}=createReviewClient();
+  const {result}=await request<{result:StudioThread}>("/studio/commands",{method:"POST",
+    body:JSON.stringify({action:"create_thread",payload:{title:"Coffee",topic:"creation",initialPrompt:"Coffee"}})});
+  const body={conversation_id:result.conversation_id,locale};
+  await reply({...body,message:"Coffee"});
+  const original=await reply({...body,message:"Write a caption"});
+  const message=revisionRequest(["short","natural","question"],(zh,en)=>locale==="en"?en:zh);
+  const revised=await reply({...body,message});
+  expect(revised.answer).toContain("Coffee");
+  expect(revised.answer).toMatch(locale==="en" ? /Let’s.*next\?$/ : /一齊.*部分？$/);
+  expect(revised.answer!.length).toBeLessThan(original.answer!.length);
+  const detail=await request<StudioDetail>("/studio/threads/"+result.id);
+  expect(detail.messages.at(-3)?.content).toEqual(original.answer);
+  expect(await request("/studio/brands")).toEqual({brands:[]});
 });

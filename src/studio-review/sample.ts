@@ -1,3 +1,4 @@
+import { revisionOptions, type Revision } from "@/lib/studio/revision";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
 import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
@@ -18,6 +19,33 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const preference = brand?.profile.memoryEnabled && brand.profile.memories[0];
   const style = preference || brand?.profile.voice;
   const direction = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
+  // In the sample only, show a deterministic example of revising the latest output.
+  // No text is read from another thread and the original message stays in history.
+  const previous = detail.messages.at(-1);
+  if (previous?.role === "assistant" && /請調整上一則回覆|Revise the previous reply/i.test(message)) {
+    const selected = (key: Revision) => {
+      const {instruction} = revisionOptions.find(option => option.key === key)!;
+      return instruction.some(phrase => message.toLowerCase().includes(phrase.toLowerCase()));
+    };
+    const short = selected("short");
+    const casual = selected("natural");
+    const hook = selected("hook");
+    const question = selected("question");
+    const opening = hook
+      ? tx("只看這個細節，你猜到是甚麼嗎？", "One close-up. Can you guess what it is?")
+      : casual ? tx("一齊睇吓「" + subject + "」！", "Let’s take a look at " + subject + ".")
+        : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + ".");
+    const ending = question
+      ? tx("下次你想看哪一部分？", "What would you like to see next?")
+      : casual ? tx("下次再一齊睇！", "See you next time!") : tx("留意下一篇。", "Follow along for the next post.");
+    const middle = casual
+      ? tx("拉遠少少，就會見到全貌。", "Take a step back and you’ll see the whole picture.")
+      : tx("拉遠鏡頭，展示完整畫面。", "Pull back to reveal the full scene.");
+    const reel = /30 秒短片|30-second reel/i.test(previous.content);
+    const title = reel ? tx("30 秒短片", "30-second reel") : tx("貼文文案", "Caption");
+    const lines = [opening, ...(short ? [] : [middle]), ending];
+    return "**" + name + " · " + title + "**\n\n" + lines.join(reel ? "\n\n" : tx("", " ")) + direction;
+  }
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
   const ideas = /貼文點子|post ideas/i.exec(message);
   const reel = /短片腳本|reel script/i.exec(message);

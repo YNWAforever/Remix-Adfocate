@@ -712,3 +712,80 @@ it("restores an active choice on undo so switching answers still works",()=>{
   expect(input).toHaveValue("公園");
   expect(h.chat).not.toHaveBeenCalled();
 });
+
+it("combines refinements into one editable request and restores the existing draft on undo", async () => {
+  const input = renderFollowUps("原本的答案：保留這段內容");
+  fireEvent.change(input, {target:{value:"請用廣東話"}});
+  const refine = screen.getByRole("button",{name:"調整回覆"});
+  fireEvent.click(refine);
+  expect(refine).toHaveAttribute("aria-expanded","true");
+  const add=screen.getByRole("button",{name:"加入草稿"});
+  expect(add).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"精簡一點"}));
+  fireEvent.click(screen.getByRole("button",{name:"更口語"}));
+  expect(input).toHaveValue("請用廣東話");
+  fireEvent.click(add);
+  const request=(input as HTMLTextAreaElement).value;
+  expect(request).toMatch(/^請用廣東話\n.*上一則回覆.*精簡.*口語/);
+  expect(request).not.toContain("原本的答案");
+  expect(input).toHaveFocus();
+  expect(refine).toHaveAttribute("aria-expanded","false");
+  expect(h.chat).not.toHaveBeenCalled();
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+  expect(input).toHaveValue("請用廣東話");
+  expect(screen.getByText("原本的答案：保留這段內容")).toBeVisible();
+});
+
+it("lets the creator deselect and edit revisions before explicitly sending in the same thread", async () => {
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"revision",answer:"好"});
+  const input=renderFollowUps("原稿");
+  fireEvent.click(screen.getByRole("button",{name:"調整回覆"}));
+  const shorter=screen.getByRole("button",{name:"精簡一點"});
+  fireEvent.click(shorter);
+  fireEvent.click(screen.getByRole("button",{name:"用問題收尾"}));
+  fireEvent.click(shorter);
+  fireEvent.click(screen.getByRole("button",{name:"加入草稿"}));
+  const value=(input as HTMLTextAreaElement).value;
+  expect(value).toContain("用問題收尾");
+  expect(value).not.toContain("精簡");
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.change(input,{target:{value:value+" 保留第一句。"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  expect(h.chat.mock.calls[0][0]).toMatchObject({message:value+" 保留第一句。",conversation_id:"conversation"});
+});
+
+it("retains refinement selections and the full draft after overflow, and supports keyboard dismissal",()=>{
+  const input=renderFollowUps("原稿");
+  const draft="字".repeat(3998);
+  fireEvent.change(input,{target:{value:draft}});
+  const trigger=screen.getByRole("button",{name:"調整回覆"});
+  fireEvent.click(trigger);
+  const option=screen.getByRole("button",{name:"加強開場"});
+  fireEvent.click(option);
+  fireEvent.click(screen.getByRole("button",{name:"加入草稿"}));
+  expect(input).toHaveValue(draft);
+  expect(screen.getByRole("alert")).toHaveTextContent("請先縮短草稿");
+  expect(option).toHaveAttribute("aria-pressed","true");
+  fireEvent.keyDown(option,{key:"Escape"});
+  expect(trigger).toHaveFocus();
+  expect(trigger).toHaveAttribute("aria-expanded","false");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(h.chat).not.toHaveBeenCalled();
+});
+
+it("does not offer refinements for an unresolved choice or older responses",()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"a",role:"assistant",content:"舊回答",created_at:"2026-12-10"},
+    {id:"b",role:"user",content:"新問題",created_at:"2026-12-10"},
+    {id:"c",role:"assistant",content:"選一個\nA. 海邊\nB. 公園",created_at:"2026-12-10"},
+  ]};
+  const view=render(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"調整回覆"})).toBeNull();
+  h.detail.messages[2]={...h.detail.messages[2],content:"最新回覆"};
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.getAllByRole("button",{name:"調整回覆"})).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab",{name:"證據"}));
+  expect(screen.queryByRole("button",{name:"調整回覆"})).toBeNull();
+});

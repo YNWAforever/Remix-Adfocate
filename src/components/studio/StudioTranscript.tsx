@@ -1,3 +1,4 @@
+import { RefineReply } from "./RefineReply";
 import { useState, type ReactNode } from "react";
 import { Check, Copy, CopyPlus, FilePenLine } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -42,7 +43,9 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
   </div>;
 }
 
-function Answer({ message, decision, onDraft }: { message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+type Refine = (request: string) => boolean;
+
+function Answer({ message, decision, onDraft, onRefine }: { onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
   const tx = useStudioText();
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
@@ -63,20 +66,23 @@ function Answer({ message, decision, onDraft }: { message: StudioMessage; decisi
         : copied === "failed" ? tx("請手動複製", "Copy manually") : tx("複製", "Copy")}</button>
       {onDraft && <button className="cs-quiet" onClick={() => onDraft(message.content)}>
         <FilePenLine/>{tx("編輯成簡報", "Edit as brief")}</button>}
+      {onRefine && <RefineReply onAdd={onRefine}/>}
     </div>}
   </article>;
 }
 
-export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, decision, children }: {
+export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, onRefine, decision, children }: {
   messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
+  onRefine?: Refine;
   unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
 }) {
   const tx = useStudioText();
   return <section className="s-chat cs-log" aria-label={tx("對話紀錄", "Messages")} aria-busy={busy}>
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
-      ? <Answer key={m.id} message={m} decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
+      ? <Answer key={m.id} message={m} onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
+          decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
       : <div className="cs-prompt" key={m.id}>
           <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{m.content}</div>
           {onReuse && <button type="button" className="cs-icon cs-reuse"
