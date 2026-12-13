@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from
 import { extendDraft, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Plus, Sparkles, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { apiFetch as liveRequest, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
@@ -146,11 +146,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const scrollArea = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
+  const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[] } | null>(null);
+  const [beforeReuse, setBeforeReuse] = useState<{ input: string; selection: typeof selection } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   function clearSuggestions() {
     setSelection(null);
+    setBeforeReuse(null);
     setTooLong(false);
   }
   const tx = useStudioText(), client = useQueryClient();
@@ -322,7 +324,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
-    follow.current = true;
+    setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback(""); setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
     setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
@@ -448,28 +450,44 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const next = items.length ? extendDraft(base, items.join("\n")) : base;
     setTooLong(next === null);
     if (next === null) return;
+    setBeforeReuse(null);
     setSelection(items.length ? {answer: lastAnswer.id, base, items} : null);
     setInput(next);
     setRetryMessage(null);
     composer.current?.focus();
   }
+  function reuse(text: string) {
+    const next = extendDraft(input, text);
+    setTooLong(next === null);
+    if (next === null) return;
+    setBeforeReuse({ input, selection: active });
+    setInput(next);
+    setSelection(null);
+    setRetryMessage(null);
+    composer.current?.focus({ preventScroll: true });
+  }
+  function jumpToLatest() {
+    const el = scrollArea.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setFollowing(true);
+  }
   useEffect(() => {
     const el = scrollArea.current;
-    if (!el || !follow.current || tab !== "chat") return;
+    if (!el || !following || tab !== "chat") return;
     el.scrollTop = el.scrollHeight;
-  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection]);
+  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection, following, beforeReuse]);
   useEffect(() => {
     if (tab !== "chat") panel.current?.scrollIntoView?.({ block: "start" });
-    else follow.current = true;
   }, [tab]);
 
   return <div className="cs-thread">
     <div className="cs-scroll" ref={scrollArea} onScroll={event => {
       const el = event.currentTarget;
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
+      if (tab === "chat") setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
     }}>
       <div className="cs-column">
         <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
+          onReuse={ready && tab === "chat" && !requestCheck && proposalSaving === null ? reuse : undefined}
           onDraft={ready && canDraft && !choices.length && tab === "chat" ? text => {
             const parts = text.match(/[\s\S]{1,2800}/gu) ?? [];
             applyProposal({ kind: "brief", sections: parts });
@@ -501,9 +519,6 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
                 </button>;
               })}
             </div>
-            {tooLong && <p className="cs-overflow" role="alert">
-              {tx("請先縮短草稿，再加入建議。原文已保留。", "Shorten your draft to add this suggestion. Your text is unchanged.")}
-            </p>}
             {mayRemember &&
               <div className="cs-suggestion"><Brain/><span>{candidate}</span>
                 <button className="cs-action" onClick={() => remember(candidate, lastUser.id)}>{tx("記住這個偏好", "Remember this")}</button>
@@ -549,6 +564,22 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       </div>
     </div>
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+      {tab === "chat" && !following && <button type="button" className="cs-action cs-jump" onClick={jumpToLatest}>
+        <ArrowDown aria-hidden="true"/>{tx("回到最新訊息", "Jump to latest")}
+      </button>}
+      {tooLong && <p className="cs-overflow" role="alert">
+        {tx("請先縮短草稿，再加入文字。原文已保留。", "Shorten your draft to add more text. Your draft is unchanged.")}
+      </p>}
+      {beforeReuse !== null && <div className="cs-reused" role="status">
+        <span>{tx("已加入草稿", "Added to draft")}</span>
+        <button type="button" className="cs-quiet" onClick={() => {
+          setInput(beforeReuse.input);
+          setSelection(beforeReuse.selection);
+          setBeforeReuse(null);
+          setTooLong(false);
+          composer.current?.focus({ preventScroll: true });
+        }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
+      </div>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onChange={e => { setInput(e.target.value); clearSuggestions(); setRetryMessage(null); }}
