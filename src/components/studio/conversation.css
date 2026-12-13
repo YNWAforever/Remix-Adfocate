@@ -235,3 +235,10 @@
 @media (hover: hover) {
   .cs-frame .cs-jump:hover { background: #fff4fa; border-color: #df9dc6; }
 }
+
+.cs-start .cs-controls { flex-wrap: wrap; }
+.cs-start .cs-chip[aria-pressed=true] { background: #fff4fa; }
+.cs-pick-order {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  font-size: 12px; font-weight: 650; color: white; background: var(--a-magenta);
+}

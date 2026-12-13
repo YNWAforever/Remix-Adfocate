@@ -73,10 +73,18 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   const actions = useStudioActions();
   const tx = useStudioText(), missions = useMissions(undefined, review?.request);
   const { lang } = useI18n();
-  const [prompt, setPrompt] = useState(""), [missionId, setMissionId] = useState("");
+  const [missionId, setMissionId] = useState("");
   const [showAllTemplates, setShowAllTemplates] = useState(false);
-  const [appliedTemplate, setAppliedTemplate] = useState<string | null>(null);
-  const draftBeforeTemplate = useRef<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [picks, setPicks] = useState<{ id: string; text: string }[]>([]);
+  const [tooLong, setTooLong] = useState(false);
+  // Keep the original note intact. After a manual edit the whole text belongs to the creator.
+  const prompt = [draft, ...picks.map(pick => pick.text)].filter(Boolean).join("\n");
+  function edit(text: string) {
+    setDraft(text);
+    setPicks([]);
+    setTooLong(false);
+  }
   const command = useStudioCommand<StudioThread>();
   const intent = useRef<{ fingerprint: string; id: string } | null>(null);
   const submitting = useRef(false);
@@ -89,9 +97,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       if (next === null || command.isPending) return false;
       const linkedId = item.missionId ?? (item.missionSlug && missions.data?.find(m=>m.slug===item.missionSlug)?.id);
       if (item.missionSlug || item.missionId) setMissionId(linkedId ?? "");
-      setAppliedTemplate(null);
-      draftBeforeTemplate.current = null;
-      setPrompt(next);
+      edit(next);
       return true;
     },
   }));
@@ -107,7 +113,9 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
     const initialPrompt = prompt.trim();
     const title = selected?.title || conversationSubject(initialPrompt) || tx("新對話", "New chat");
     const payload = { title: [...title].slice(0, 72).join(""), initialPrompt,
-      topic: STUDIO_TEMPLATES.find(t => t.id === appliedTemplate)?.topic ?? inferTopic(initialPrompt),
+      topic: !draft.trim() && picks.length === 1
+        ? STUDIO_TEMPLATES.find(t => t.id === picks[0].id)?.topic ?? inferTopic(initialPrompt)
+        : inferTopic(initialPrompt),
       missionId: missionId || null, ...(brandId ? { brandId } : {}) };
     const fingerprint = JSON.stringify(payload);
     if (intent.current?.fingerprint !== fingerprint) intent.current = { fingerprint, id: crypto.randomUUID() };
@@ -123,10 +131,17 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       submitting.current = false;
     }
   }
-  function fill(text: string, id: string) {
-    draftBeforeTemplate.current ??= prompt;
-    setPrompt(text); setAppliedTemplate(id);
+  function toggle(text: string, id: string) {
+    const adding = !picks.some(pick => pick.id === id);
+    if (adding && prompt.length + (prompt ? 1 : 0) + text.length > 4000) {
+      setTooLong(true);
+      questionRef.current?.focus();
+      return false;
+    }
+    setTooLong(false);
+    setPicks(adding ? [...picks, { id, text }] : picks.filter(pick => pick.id !== id));
     questionRef.current?.focus();
+    return adding;
   }
   function chooseSkill(skillId: GrowthSkillId) {
     const prompts: Record<GrowthSkillId, [string, string]> = {
@@ -147,7 +162,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
         "Turn confirmed findings into one practical next growth step.",
       ],
     };
-    fill(tx(...prompts[skillId]), skillId);
+    toggle(tx(...prompts[skillId]), skillId);
   }
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
@@ -155,7 +170,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
       <textarea id="studio-question" ref={questionRef} rows={3}
         aria-label={tx("想問甚麼？", "What would you like to ask?")} disabled={command.isPending}
         value={prompt} maxLength={4000}
-        onChange={event => { setPrompt(event.target.value); setAppliedTemplate(null); draftBeforeTemplate.current = null; }}
+        onChange={event => edit(event.target.value)}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault(); void start();
@@ -163,6 +178,9 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
         }}
         placeholder={tx("講講你的想法，例如幫我寫一段新店開張的 IG 文案…", "Describe your idea, like an Instagram post for a new café…")}
       />
+      {tooLong && <p role="alert" className="cs-overflow">
+        {tx("請先縮短草稿，再加入內容。原文已保留。", "Shorten your draft to add this idea. Your text is unchanged.")}
+      </p>}
       <div className="cs-controls">
         {actions && <button type="button" className="cs-icon cs-image-launch" aria-label={tx("圖片與文案", "Image & caption")} title={tx("圖片與文案", "Image & caption")} onClick={() => actions.show("images")}><ImagePlus/></button>}
         <label className="cs-mission"><ClipboardList/><span>{selected?.title || tx("選擇任務", "Mission")}</span><ChevronDown/>
@@ -171,8 +189,8 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
             {missions.data?.map(mission => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
           </select>
         </label>
-        {appliedTemplate && <button type="button" className="cs-quiet" disabled={command.isPending} onClick={() => {
-          setPrompt(draftBeforeTemplate.current ?? ""); setAppliedTemplate(null); draftBeforeTemplate.current = null; questionRef.current?.focus();
+        {picks.length > 0 && <button type="button" className="cs-quiet" disabled={command.isPending} onClick={() => {
+          setPicks(picks.slice(0, -1)); setTooLong(false); questionRef.current?.focus();
         }}><Undo2/>{tx("還原", "Undo")}</button>}
         {prompt.length > 3600 && <small aria-live="polite">{prompt.length}/4000</small>}
         <button className="cs-send" aria-label={tx("開始討論", "Start chatting")} disabled={!prompt.trim() || command.isPending}><ArrowUp/></button>
@@ -180,21 +198,26 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
     </form>
     {command.isPending && <p role="status">{tx("正在建立對話…", "Starting your chat…")}</p>}
     {command.isError && command.error instanceof ApiError && command.error.code === "studio_disabled" ? <StudioError>{tx("工作室對話尚未開放，你的文字已保留。你仍可照常完成任務。", "Studio chat isn't open yet. Your text is kept, and missions work as usual.")}</StudioError> : command.isError && <StudioError>{tx("未能建立對話，文字已保留。再按送出即可重試。", "Could not start your chat. Your draft is safe. Send again to retry.")}</StudioError>}
-    <div className="cs-ideas">
-      {STUDIO_TEMPLATES.slice(0, showAllTemplates ? STUDIO_TEMPLATES.length : 4).map((card, index) => (
-        <button className="cs-chip" key={card.id} aria-pressed={appliedTemplate === card.id} disabled={command.isPending}
-          aria-label={tx(...card.title)} onClick={() => {
-            fill(tx(...card.prompt), card.id);
-            if (!review) trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
+    <div className="cs-ideas" role="group" aria-label={tx("加入創作靈感，可多選", "Add one or more ideas")}>
+      {STUDIO_TEMPLATES.slice(0, showAllTemplates ? STUDIO_TEMPLATES.length : 4).map(card => {
+        const order = picks.findIndex(pick => pick.id === card.id);
+        const label = tx(...(card.starterLabel ?? card.title));
+        return <button type="button" className="cs-chip" key={card.id} aria-pressed={order >= 0} disabled={command.isPending}
+          aria-label={card.starterLabel ? label + " · " + tx(...card.title) : label}
+          onClick={() => {
+            if (toggle(tx(...card.prompt), card.id) && !review) {
+              trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
+            }
           }}>
-          <card.icon/>{[tx("推薦任務", "Suggest missions"), tx("寫短片腳本", "Script a reel"), tx("想貼文點子", "Brainstorm posts"), tx("分析成效", "Review results")][index] ?? tx(...card.title)}
-        </button>
-      ))}
+          {order >= 0 ? <span className="cs-pick-order" aria-hidden="true">{order + 1}</span> : <card.icon aria-hidden="true"/>}
+          {label}
+        </button>;
+      })}
       <button type="button" className="cs-quiet" aria-expanded={showAllTemplates} onClick={() => setShowAllTemplates(value => !value)}>
         {showAllTemplates ? tx("收起靈感", "Show fewer") : tx("更多", "More")}<ChevronDown/>
       </button>
     </div>
-    {showAllTemplates && <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={null} disabled={command.isPending}/>}
+    {showAllTemplates && <GrowthSkillCards onChooseSkill={chooseSkill} selectedIds={picks.map(pick => pick.id)} disabled={command.isPending}/>}
     {!showAllTemplates && actions?.resume && <button className="hub-resume" onClick={()=>actions.show("work")}>
       <span className="hub-resume-icon"><ListChecks/></span>
       <span><small>{tx("繼續任務","Continue working")}</small><strong>{actions.resume.missions.title}</strong></span>

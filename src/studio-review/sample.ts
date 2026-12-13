@@ -19,6 +19,22 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const style = preference || brand?.profile.voice;
   const direction = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
+  const ideas = /貼文點子|post ideas/i.exec(message);
+  const reel = /短片腳本|reel script/i.exec(message);
+  // Let the sample walk through both creative starters in the order selected.
+  // The real assistant receives the original, editable message without this fixture.
+  if (!detail.messages.length && ideas && reel) {
+    const topic = mission?.title ?? (subject.includes(ideas[0]) || subject.includes(reel[0]) ? name : subject);
+    const posts = tx(
+      "**三個貼文點子**\n\n1. 第一次接觸「" + topic + "」之前，你最想知道甚麼？\n2. 用一張近照，請大家猜猜背後的故事。\n3. 收集留言，選一條問題拍成下一段短片。\n\n先確認受眾實際問過哪些問題，再引用原話。",
+      "**Three post ideas**\n\n1. Ask what people want to know about " + topic + " before trying it.\n2. Show a close-up and invite guesses about its story.\n3. Turn a question from the comments into the next reel.\n\nCheck actual audience questions before quoting anyone.",
+    );
+    const video = tx(
+      "**30 秒短片腳本**\n\n- **0–5 秒** 拍一個細節，問「你猜這是甚麼？」\n- **5–20 秒** 拉遠鏡頭，介紹「" + topic + "」，示範一個可見的步驟。\n- **20–30 秒** 回到開場畫面，問「下一次想看哪部分？」\n\n**拍攝清單** · 細節近鏡、環境全景、步驟示範。",
+      "**30-second reel script**\n\n- **0–5s** Show a detail. Ask “Can you guess what this is?”\n- **5–20s** Pull back to introduce " + topic + " and show one visible step.\n- **20–30s** Return to the opening shot. Ask “Which part should we show next?”\n\n**Shot list** · close-up, wide shot, demonstration.",
+    );
+    return (ideas.index < reel.index ? [posts, video] : [video, posts]).join("\n\n") + direction;
+  }
   if (mission && (!detail.messages.length || message.includes(mission.title))) return tx(
     `**${mission.title}**\n\n${mission.description} 想先做哪一步？\n\nA. 整理拍攝清單\nB. 寫第一版文案\nC. 構思 30 秒短片腳本`,
     `**${mission.title}**\n\nWhich part would you like to work on first?\n\nA. Plan the shots\nB. Write a caption\nC. Draft a 30-second script`,

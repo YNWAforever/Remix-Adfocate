@@ -477,9 +477,9 @@ it("invalidates sharing when the saved brief is edited",()=>{
 it("keeps the composer before the four growth cards on the empty Studio entry",()=>{
   render(<StudioWorkspace/>);
   const composer=screen.getByRole("textbox",{name:"想問甚麼？"});
-  expect(screen.queryByRole("heading",{name:"挑一個成長技能"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading",{name:"加入成長技能"})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:"更多"}));
-  const growthHeading=screen.getByRole("heading",{name:"挑一個成長技能"});
+  const growthHeading=screen.getByRole("heading",{name:"加入成長技能"});
   expect(composer.compareDocumentPosition(growthHeading)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(document.querySelectorAll("[data-skill]")).toHaveLength(4);
 });
