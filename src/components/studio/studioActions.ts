@@ -1,4 +1,4 @@
-import { createContext, useContext, type RefObject } from "react";
+import { createContext, useContext, type KeyboardEvent, type RefObject } from "react";
 import type { MyMission } from "@/lib/queries/kocmax";
 
 export type StudioPanel = "missions" | "work" | "library" | "progress" | "menu" | "history" | "tools" | "images" | "notifications" | "profile";
@@ -19,4 +19,9 @@ export const useStudioActions = () => useContext(StudioActions);
 export function extendDraft(draft: string, addition: string) {
   const value = draft.trim() ? draft.trimEnd() + "\n" + addition : addition;
   return value.length <= 4000 ? value : null;
+}
+
+export function isToolShortcut(event: KeyboardEvent<HTMLTextAreaElement>) {
+  return event.key === "/" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+    !event.repeat && !event.nativeEvent.isComposing && event.keyCode !== 229;
 }

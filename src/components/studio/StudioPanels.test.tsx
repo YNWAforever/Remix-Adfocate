@@ -136,6 +136,102 @@ describe("Creator Studio feature access",()=>{
     expect(h.navigate).not.toHaveBeenCalled();
   });
 
+  it("opens tools from the composer and undoes an insertion without losing a selected reply",async()=>{
+    const client=createReviewClient();
+    const {result}=await client.request<{result:StudioThread}>("/studio/commands",{method:"POST",body:JSON.stringify({
+      action:"create_thread",payload:{title:"咖啡店開張",topic:"creation",initialPrompt:""},
+    })});
+    await client.reply({conversation_id:result.conversation_id,message:"咖啡店開張",locale:"zh-HK"});
+    const send=vi.spyOn(client,"reply");
+    mount(client,result.id);
+    const draft=await screen.findByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"週末開幕"}});
+    const angle=screen.getByRole("button",{name:/B 介紹主理人/});
+    fireEvent.click(angle);
+    const before=(draft as HTMLTextAreaElement).value;
+    const tools=screen.getByRole("button",{name:"在對話中加入工具"});
+    expect(tools).toHaveAttribute("aria-haspopup","dialog");
+    fireEvent.click(tools);
+    fireEvent.click(panel().getByRole("button",{name:"寫下一篇文案"}));
+    expect(draft).toHaveValue(before+"\n幫我把描述整理成一篇貼文，保留我的語氣。");
+    fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+    expect(draft).toHaveValue(before);
+    expect(screen.queryByRole("button",{name:"復原加入"})).toBeNull();
+    expect(draft).toHaveFocus();
+    expect(angle).toHaveAttribute("aria-pressed","true");
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("only opens the tools shortcut deliberately, and stops offering undo once edited",async()=>{
+    const client=createReviewClient();
+    const {result}=await client.request<{result:StudioThread}>("/studio/commands",{method:"POST",body:JSON.stringify({
+      action:"create_thread",payload:{title:"My chat",topic:"creation",initialPrompt:""},
+    })});
+    const send=vi.spyOn(client,"reply");
+    mount(client,result.id);
+    const draft=await screen.findByRole("textbox",{name:"繼續討論"});
+    fireEvent.keyDown(draft,{key:"/"});
+    fireEvent.keyDown(draft,{key:"/",ctrlKey:true,isComposing:true});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(draft,{key:"/",metaKey:true});
+    expect(panel().getByRole("heading",{name:"創作工具"})).toBeVisible();
+    close();
+    expect(draft).toHaveValue("");
+    fireEvent.keyDown(draft,{key:"/",ctrlKey:true});
+    fireEvent.click(panel().getByRole("button",{name:"寫下一篇文案"}));
+    expect(screen.getByRole("button",{name:"復原加入"})).toBeVisible();
+    fireEvent.change(draft,{target:{value:"改為英文"}});
+    expect(screen.queryByRole("button",{name:"復原加入"})).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps a new chat's original note, numbered starters and mission when a combined insertion is undone",async()=>{
+    const client=createReviewClient();
+    mount(client);
+    const draft=await screen.findByRole("textbox",{name:"想問甚麼？"});
+    const mission=screen.getByRole("combobox",{name:"任務（可選）"});
+    await within(mission).findByRole("option",{name:/Café visit/});
+    fireEvent.change(mission,{target:{value:"cafe"}});
+    fireEvent.change(draft,{target:{value:"週末開幕"}});
+    const starter=screen.getByRole("button",{name:/想貼文點子/});
+    fireEvent.click(starter);
+    const initial=(draft as HTMLTextAreaElement).value;
+    fireEvent.click(screen.getByRole("button",{name:"在對話中加入工具"}));
+    fireEvent.click(panel().getByRole("button",{name:"多選"}));
+    fireEvent.click(panel().getByRole("button",{name:"寫下一篇文案"}));
+    fireEvent.click(panel().getByRole("button",{name:"提交前檢查一次"}));
+    fireEvent.click(panel().getByRole("button",{name:"加入草稿 (2)"}));
+    expect((draft as HTMLTextAreaElement).value).toBe(initial+"\n幫我把描述整理成一篇貼文，保留我的語氣。\n對照任務要求，幫我找出作品還欠甚麼。");
+    fireEvent.click(screen.getByRole("button",{name:"還原"}));
+    expect(draft).toHaveValue(initial);
+    expect(starter).toHaveAttribute("aria-pressed","true");
+    expect(mission).toHaveValue("cafe");
+    fireEvent.click(screen.getByRole("button",{name:"還原"}));
+    expect(draft).toHaveValue("週末開幕");
+    expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps a later mission choice when undoing a tool and clears undo after typing",async()=>{
+    mount(createReviewClient());
+    const draft=await screen.findByRole("textbox",{name:"想問甚麼？"});
+    fireEvent.change(draft,{target:{value:"第一版"}});
+    fireEvent.keyDown(draft,{key:"/",ctrlKey:true});
+    fireEvent.click(panel().getByRole("button",{name:"寫下一篇文案"}));
+    const mission=screen.getByRole("combobox",{name:"任務（可選）"});
+    await within(mission).findByRole("option",{name:/Café visit/});
+    fireEvent.change(mission,{target:{value:"cafe"}});
+    fireEvent.click(screen.getByRole("button",{name:"還原"}));
+    expect(mission).toHaveValue("cafe");
+    expect(draft).toHaveValue("第一版");
+    fireEvent.click(screen.getByRole("button",{name:"在對話中加入工具"}));
+    fireEvent.click(panel().getByRole("button",{name:"提交前檢查一次"}));
+    fireEvent.change(draft,{target:{value:"我的修改"}});
+    expect(screen.queryByRole("button",{name:"還原"})).toBeNull();
+    expect(draft).toHaveValue("我的修改");
+  });
+
   it("will not truncate a draft to make a tool fit",()=>{
     expect(extendDraft("x".repeat(3998),"ab")).toBeNull();
     expect(extendDraft("x".repeat(3997),"ab")).toHaveLength(4000);

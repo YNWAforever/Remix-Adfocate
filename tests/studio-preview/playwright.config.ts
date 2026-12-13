@@ -1,0 +1,27 @@
+// Run from the repository root with npx playwright test -c tests/studio-preview/playwright.config.ts
+import { defineConfig } from "@playwright/test";
+import process from "node:process";
+
+const baseURL = "http://127.0.0.1:4296";
+const vite = `"${process.execPath}" node_modules/vite/bin/vite.js`;
+const dist = ".codex-tmp/studio-composer-sample";
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "studio-composer.spec.ts",
+  outputDir: "../../.codex-tmp/studio-composer-results",
+  workers: 1,
+  timeout: 45000,
+  expect: { timeout: 15000 },
+  use: { baseURL, channel: process.platform === "win32" ? "msedge" : "chromium", locale: "zh-HK" },
+  webServer: {
+    command: `${vite} build --outDir ${dist} && ${vite} preview --outDir ${dist} --host 127.0.0.1 --port 4296 --strictPort`,
+    cwd: "../..",
+    env: {
+      VERCEL_ENV: "preview", VITE_STUDIO_REVIEW: "true",
+      VITE_STUDIO_SHELL: "true", VITE_STUDIO_THREADS: "true",
+      VITE_SUPABASE_URL: "", VITE_SUPABASE_ANON_KEY: "",
+    },
+    url: baseURL, reuseExistingServer: false, timeout: 120000,
+  },
+});
