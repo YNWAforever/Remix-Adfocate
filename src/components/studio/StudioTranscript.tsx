@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Copy, FilePenLine } from "lucide-react";
+import { Check, Copy, CopyPlus, FilePenLine } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
@@ -67,8 +67,9 @@ function Answer({ message, decision, onDraft }: { message: StudioMessage; decisi
   </article>;
 }
 
-export function StudioTranscript({ messages, unsaved, busy, onDraft, decision, children }: {
+export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, decision, children }: {
   messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
+  onReuse?: (text: string) => void;
   unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
 }) {
   const tx = useStudioText();
@@ -76,7 +77,16 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, decision, c
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
       ? <Answer key={m.id} message={m} decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
-      : <div className="cs-user" key={m.id}>{m.content}</div>)}
+      : <div className="cs-prompt" key={m.id}>
+          <div className="cs-user" id={`cs-prompt-${m.id}`}>{m.content}</div>
+          {onReuse && <button type="button" className="cs-icon cs-reuse"
+            aria-describedby={`cs-prompt-${m.id}`}
+            aria-label={tx("重用這則訊息", "Reuse this message")}
+            title={tx("加入草稿再修改", "Add to draft and edit")}
+            onClick={() => onReuse(m.content)}>
+            <CopyPlus aria-hidden="true"/>
+          </button>}
+        </div>)}
     {unsaved.map(m => <div className={m.role === "user" ? "cs-user" : "cs-answer"} key={m.id}>
       {m.content}
       {m.role === "assistant" && <small>{tx("未保存 · 建議內容", "Not saved · proposal")}</small>}

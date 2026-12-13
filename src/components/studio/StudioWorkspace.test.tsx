@@ -640,3 +640,75 @@ it("refuses to truncate a suggestion and preserves edits at the draft limit",()=
   expect(screen.getByText(/請先縮短草稿/)).toBeVisible();
   expect(h.chat).not.toHaveBeenCalled();
 });
+
+it("reuses a saved creator message without changing the original or sending it", async () => {
+  const input = renderFollowUps("這是回答", "原本的提問");
+  fireEvent.change(input,{target:{value:"保留草稿"}});
+  const reuse = screen.getByRole("button",{name:/重用這則訊息/});
+  fireEvent.click(reuse);
+  expect(input).toHaveValue("保留草稿\n原本的提問");
+  expect(input).toHaveFocus();
+  expect(screen.getByText("原本的提問")).toBeVisible();
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+  expect(input).toHaveValue("保留草稿");
+  fireEvent.click(reuse);
+  fireEvent.change(input,{target:{value:"修改後的提問"}});
+  expect(screen.queryByRole("button",{name:"復原加入"})).toBeNull();
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"copy",answer:"好"});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  expect(h.chat.mock.calls[0][0]).toMatchObject({message:"修改後的提問",conversation_id:"conversation"});
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("protects full drafts when reusing a long prompt and hides reuse outside chat",()=>{
+  const input=renderFollowUps("答案", "原本的提問");
+  const draft="字".repeat(3999);
+  fireEvent.change(input,{target:{value:draft}});
+  fireEvent.click(screen.getByRole("button",{name:/重用這則訊息/}));
+  expect(input).toHaveValue(draft);
+  expect(screen.getByText(/請先縮短草稿/)).toBeVisible();
+  expect(screen.queryByRole("button",{name:"復原加入"})).toBeNull();
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  expect(screen.queryByRole("button",{name:/重用這則訊息/})).toBeNull();
+});
+
+it("lets the creator return to the latest reply after reading older messages",()=>{
+  const input=renderFollowUps("答案");
+  const area=screen.getByRole("region",{name:"對話紀錄"}).closest(".cs-scroll")!;
+  Object.defineProperties(area,{scrollHeight:{value:1600},clientHeight:{value:600}});
+  fireEvent.change(input,{target:{value:"還未完成"}});
+  fireEvent.scroll(area,{target:{scrollTop:900}});
+  const jump=screen.getByRole("button",{name:"回到最新訊息"});
+  fireEvent.click(jump);
+  expect(area.scrollTop).toBeGreaterThanOrEqual(1000);
+  expect(input).toHaveValue("還未完成");
+  expect(screen.queryByRole("button",{name:"回到最新訊息"})).toBeNull();
+  fireEvent.scroll(area,{target:{scrollTop:980}});
+  expect(screen.queryByRole("button",{name:"回到最新訊息"})).toBeNull();
+  expect(h.chat).not.toHaveBeenCalled();
+});
+
+it("does not offer reuse from an unresolved request or an unsaved response", async () => {
+  h.chat.mockResolvedValue({request_id:"waiting",persistence:"failed",answer:"尚未保存的回答"});
+  const input=renderFollowUps("舊回答", "已保存的要求");
+  expect(screen.getByRole("button",{name:"重用這則訊息"})).toHaveAccessibleDescription("已保存的要求");
+  fireEvent.change(input,{target:{value:"新問題"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await screen.findByText("尚未保存的回答");
+  expect(screen.queryByRole("button",{name:"重用這則訊息"})).toBeNull();
+  expect(input).toHaveValue("新問題");
+});
+
+it("restores an active choice on undo so switching answers still works",()=>{
+  const input=renderFollowUps("選一個\nA. 海邊\nB. 公園");
+  fireEvent.click(screen.getByRole("button",{name:/A 海邊/}));
+  fireEvent.click(screen.getByRole("button",{name:"重用這則訊息"}));
+  fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+  expect(screen.getByRole("button",{name:/A 海邊/})).toHaveAttribute("aria-pressed","true");
+  fireEvent.click(screen.getByRole("button",{name:/B 公園/}));
+  expect(input).toHaveValue("公園");
+  expect(h.chat).not.toHaveBeenCalled();
+});
