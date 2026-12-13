@@ -94,6 +94,21 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(dialog).not.toBeVisible();
       await expect(compare).toBeFocused();
       await expect(draft).toHaveValue("Unsent note");
+      await compare.click();
+      const original = button(en ? "Edit original as a brief" : "用原版編輯簡報");
+      const latest = button(en ? "Edit latest as a brief" : "用最新版編輯簡報");
+      await expect(original).toBeInViewport();
+      await expect(latest).toBeInViewport();
+      const useOriginal = width === 320 || width === 768;
+      await (useOriginal ? original : latest).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(page.getByRole("heading", { name: en ? "Your shooting brief" : "你的拍攝簡報" })).toBeFocused();
+      const section = page.getByRole("textbox", { name: en ? "Section 1" : "段落 1", exact: true });
+      await expect(section).toHaveValue(useOriginal
+        ? (en ? /Caption ideas/ : /貼文開場/)
+        : (en ? /What would you like to see next/ : /下次你想看哪一部分/));
+      await expect(draft).toHaveValue("Unsent note");
+      await expect(button(en ? "Save private brief" : "保存私人簡報")).toBeEnabled();
       expect(page.url()).toEqual(thread);
     });
   }

@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { Check, Columns2, Copy } from "lucide-react";
+import { Check, Columns2, Copy, FilePenLine } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
+import { replySections } from "@/lib/studio/revision";
 import type { StudioMessage } from "@/lib/studio/types";
 import { StudioDialog } from "./StudioBrandSettings";
 import { useStudioText } from "./StudioPrimitives";
@@ -38,7 +39,27 @@ function ScrollableReply({label, text}: {label: string; text: string}) {
   </div>;
 }
 
-export function CompareReplies({ earlier, latest }: { earlier: StudioMessage[]; latest: StudioMessage }) {
+type EditBrief = (text: string) => void;
+
+export function BriefAction({ text, onDraft, version }: {
+  text: string; onDraft: EditBrief; version?: string;
+}) {
+  const tx = useStudioText();
+  const label = version
+    ? tx(`用${version}編輯簡報`, `Edit ${version.toLowerCase()} as a brief`)
+    : tx("編輯成簡報", "Edit as brief");
+  if (!replySections(text)) {
+    return <small className="cs-brief-unavailable">{tx("內容過長，無法轉為簡報", "Too long for a brief")}</small>;
+  }
+  return <button type="button" className={version ? "cs-action cs-version-edit" : "cs-quiet"}
+    aria-label={label} onClick={() => onDraft(text)}>
+    <FilePenLine aria-hidden="true"/>{tx("編輯成簡報", "Edit as brief")}
+  </button>;
+}
+
+export function CompareReplies({ earlier, latest, onDraft }: {
+  earlier: StudioMessage[]; latest: StudioMessage; onDraft?: EditBrief;
+}) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -68,6 +89,7 @@ export function CompareReplies({ earlier, latest }: { earlier: StudioMessage[]; 
               ? tx("複製原版", "Copy original") : tx("複製較早版本", "Copy earlier version")}/>
           </div>
           <ScrollableReply key={current.id} label={tx("較早版本內容", "Earlier reply text")} text={current.content}/>
+          {onDraft && <BriefAction text={current.content} onDraft={onDraft} version={label(earlier.indexOf(current))}/>}
         </section>
         <section className="cs-version cs-latest" aria-label={tx("最新版本", "Latest version")}>
           <div className="cs-version-actions">
@@ -75,6 +97,7 @@ export function CompareReplies({ earlier, latest }: { earlier: StudioMessage[]; 
             <CopyReply text={latest.content} label={tx("複製最新版", "Copy latest")}/>
           </div>
           <ScrollableReply label={tx("最新版內容", "Latest reply text")} text={latest.content}/>
+          {onDraft && <BriefAction text={latest.content} onDraft={onDraft} version={tx("最新版", "Latest")}/>}
         </section>
       </div>
     </StudioDialog>}

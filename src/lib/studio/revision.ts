@@ -40,3 +40,20 @@ export function earlierReplies(messages: readonly StudioMessage[]) {
   }
   return versions.reverse();
 }
+
+// Textareas count UTF-16 code units. Keep whole characters and preserve the
+// exact text across at most 12 editable sections, with no silent truncation.
+export function replySections(text: string): string[] | null {
+  if (!text.trim() || text.length > 12 * 3000) return null;
+  const sections: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + 3000, text.length);
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    const part = text.slice(start, end);
+    if (sections.length === 12 || !part.trim()) return null;
+    sections.push(part);
+    start = end;
+  }
+  return sections;
+}

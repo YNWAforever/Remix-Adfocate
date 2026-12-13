@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { revisionRequest } from "@/lib/studio/revision";
+import { replySections, revisionRequest } from "@/lib/studio/revision";
 import type { StudioMessage } from "@/lib/studio/types";
 import { StudioTranscript } from "./StudioTranscript";
 
@@ -104,4 +104,55 @@ it("drops an open comparison when the active response changes",()=>{
   view.rerender(transcript([turn("assistant","Different chat")]));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByText("Second draft")).toBeNull();
+});
+
+it("passes only the chosen version to the brief editor without touching the clipboard",()=>{
+  const edit=vi.fn();
+  render(<StudioTranscript messages={history} busy={false} unsaved={[]} onDraft={edit} onRefine={change}>{null}</StudioTranscript>);
+  fireEvent.click(button("Compare"));
+  const modal=within(screen.getByRole("dialog"));
+  expect(edit).not.toHaveBeenCalled();
+  fireEvent.click(modal.getByRole("button",{name:"Edit revision 1 as a brief"}));
+  expect(edit).toHaveBeenLastCalledWith("Second draft");
+  fireEvent.change(modal.getByRole("combobox"),{target:{value:history[2].id}});
+  fireEvent.click(modal.getByRole("button",{name:"Edit original as a brief"}));
+  expect(edit).toHaveBeenLastCalledWith("**Original caption**");
+  fireEvent.click(modal.getByRole("button",{name:"Edit latest as a brief"}));
+  expect(edit).toHaveBeenLastCalledWith("Final version");
+  expect(edit).toHaveBeenCalledTimes(3);
+  expect(copy).not.toHaveBeenCalled();
+  expect(change).not.toHaveBeenCalled();
+});
+
+it("keeps comparison read-only when the parent disallows drafting",()=>{
+  render(<StudioTranscript messages={history} busy={false} unsaved={[]} onRefine={change}>{null}</StudioTranscript>);
+  fireEvent.click(button("Compare"));
+  const modal=within(screen.getByRole("dialog"));
+  expect(modal.getByRole("button",{name:"Copy latest"})).toBeVisible();
+  expect(modal.queryByRole("button",{name:/brief/i})).toBeNull();
+});
+
+it("leaves a too-long reply available to copy and the other version available to edit",()=>{
+  const edit=vi.fn();
+  const pair=[turn("assistant","字".repeat(36001)),revise(),turn("assistant","Short version")];
+  render(<StudioTranscript messages={pair} busy={false} unsaved={[]} onDraft={edit} onRefine={change}>{null}</StudioTranscript>);
+  fireEvent.click(button("Compare"));
+  const modal=within(screen.getByRole("dialog"));
+  expect(modal.getByText("Too long for a brief")).toBeVisible();
+  expect(modal.getByRole("button",{name:"Copy original"})).toBeEnabled();
+  expect(modal.queryByRole("button",{name:"Edit original as a brief"})).toBeNull();
+  fireEvent.click(modal.getByRole("button",{name:"Edit latest as a brief"}));
+  expect(edit).toHaveBeenCalledOnce();
+  expect(edit).toHaveBeenCalledWith("Short version");
+});
+
+it("round-trips emoji, paragraphs and the 12-section boundary without clipping",()=>{
+  const text="字".repeat(2999)+"🌱"+"\n下一段"+"x".repeat(2998);
+  const parts=replySections(text)!;
+  expect(parts.join("")).toBe(text);
+  expect(parts[1].startsWith("🌱")).toBe(true);
+  expect(parts.every(section=>section.length<=3000)).toBe(true);
+  expect(replySections("字".repeat(36000))).toHaveLength(12);
+  expect(replySections("字".repeat(36001))).toBeNull();
+  expect(replySections("    ")).toBeNull();
 });
