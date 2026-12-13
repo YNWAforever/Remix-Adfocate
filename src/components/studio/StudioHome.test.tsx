@@ -223,3 +223,85 @@ it("shows a quiet notice instead of an error when studio chat is switched off on
   expect(screen.getByText("工作室對話尚未開放，你仍可照常完成任務。")).toBeVisible();
   expect(screen.queryByText("暫時讀取不到資料，已保存的內容不受影響。")).not.toBeInTheDocument();
 });
+
+it("combines starters with typed context, removes one and sends only the reviewed draft",async()=>{
+  const onCreate=vi.fn();
+  h.mutate.mockResolvedValue({result:{id:"combined"}});
+  render(<StudioStarter brandId="brand-a" onCreate={onCreate}/>);
+  const box=screen.getByRole("textbox",{name:"想問甚麼？"});
+  fireEvent.change(box,{target:{value:"主題是週末咖啡店"}});
+  const script=screen.getByRole("button",{name:/寫短片腳本/});
+  const ideas=screen.getByRole("button",{name:/想貼文點子/});
+  fireEvent.click(script);
+  fireEvent.click(ideas);
+  expect(script).toHaveAttribute("aria-pressed","true");
+  expect(ideas).toHaveAttribute("aria-pressed","true");
+  expect((box as HTMLTextAreaElement).value).toMatch(/^主題是週末咖啡店\n.*腳本.*\n.*貼文點子/);
+  fireEvent.click(script);
+  expect(script).toHaveAttribute("aria-pressed","false");
+  expect((box as HTMLTextAreaElement).value).not.toContain("腳本");
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.click(script);
+  const initialPrompt=(box as HTMLTextAreaElement).value;
+  fireEvent.click(screen.getByRole("button",{name:"開始討論"}));
+  await waitFor(()=>expect(onCreate).toHaveBeenCalledOnce());
+  expect(h.mutate).toHaveBeenCalledOnce();
+  expect(h.mutate.mock.calls[0][0].payload).toMatchObject({brandId:"brand-a",title:"主題是週末咖啡店",initialPrompt});
+});
+
+it("keeps individual growth selections and undoes them one by one across the More toggle",()=>{
+  render(<StudioStarter/>);
+  const box=screen.getByRole("textbox",{name:"想問甚麼？"});
+  fireEvent.change(box,{target:{value:"我的草稿"}});
+  fireEvent.click(screen.getByRole("button",{name:"更多"}));
+  fireEvent.click(screen.getByRole("button",{name:/檢討貼文表現/}));
+  const before=(box as HTMLTextAreaElement).value;
+  fireEvent.click(screen.getByRole("button",{name:/安排成長下一步/}));
+  fireEvent.click(screen.getByRole("button",{name:"收起靈感"}));
+  fireEvent.click(screen.getByRole("button",{name:"更多"}));
+  for (const name of [/檢討貼文表現/,/安排成長下一步/]) {
+    expect(screen.getByRole("button",{name})).toHaveAttribute("aria-pressed","true");
+  }
+  fireEvent.click(screen.getByRole("button",{name:"還原"}));
+  expect(box).toHaveValue(before);
+  fireEvent.click(screen.getByRole("button",{name:"還原"}));
+  expect(box).toHaveValue("我的草稿");
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("rejects overflowing additions without truncating, sending or tracking a selection",()=>{
+  render(<StudioStarter/>);
+  const box=screen.getByRole("textbox",{name:"想問甚麼？"});
+  const full="字".repeat(3999);
+  fireEvent.change(box,{target:{value:full}});
+  const chip=screen.getByRole("button",{name:/挑一個適合我的任務/});
+  fireEvent.click(chip);
+  expect(screen.getByRole("alert")).toHaveTextContent(/縮短草稿/);
+  expect(box).toHaveValue(full);
+  expect(chip).toHaveAttribute("aria-pressed","false");
+  expect(h.track).toEqual([]);
+  fireEvent.change(box,{target:{value:"短文"}});
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(chip);
+  fireEvent.click(chip);
+  expect(box).toHaveValue("短文");
+  expect(h.track).toHaveLength(1);
+});
+
+it("keeps edits, mission and language context when starting a mixed request",async()=>{
+  h.lang="en";
+  h.missions=[{id:"mission-a",title:"Coffee week"}];
+  h.mutate.mockResolvedValue({result:{id:"first"}});
+  render(<StudioStarter/>);
+  const box=screen.getByRole("textbox",{name:"What would you like to ask?"});
+  fireEvent.change(screen.getByRole("combobox",{name:"Mission (optional)"}),{target:{value:"mission-a"}});
+  fireEvent.click(screen.getByRole("button",{name:/Script a reel/}));
+  expect((box as HTMLTextAreaElement).value).toMatch(/script/i);
+  fireEvent.change(box,{target:{value:"Keep the hook. Use plain English."}});
+  fireEvent.click(screen.getByRole("button",{name:/Brainstorm posts/}));
+  const prompt=(box as HTMLTextAreaElement).value;
+  expect(prompt).toMatch(/^Keep the hook. Use plain English.\n.*post ideas/);
+  fireEvent.keyDown(box,{key:"Enter"});
+  await waitFor(()=>expect(h.mutate).toHaveBeenCalledOnce());
+  expect(h.mutate.mock.calls[0][0].payload).toMatchObject({missionId:"mission-a",title:"Coffee week",initialPrompt:prompt});
+});
