@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { createClient } from "@supabase/supabase-js";
 import { createOfflineStack, type OfflineStack } from "./offline-stack";
 import { installProviderNetworkGuard } from "../release/delta-provider-network";
-import { defaultBrand, type StudioBrand } from "../../src/lib/studio/brand";
+import { defaultBrand, recordSuggestionReview, type StudioBrand } from "../../src/lib/studio/brand";
 import type { StudioThread, StudioDetail, StudioLibraryPage } from "../../src/lib/studio/types";
 import type { Env } from "../../server/app";
 import type { AssistantProvider } from "../../server/lib/assistant/chat";
@@ -36,6 +36,7 @@ export async function rehearse(root: string) {
       sql.trimEnd().endsWith("commit;"),
     "proposal-pin",
   );
+  const checks = await readFile(join(root, "scripts/studio-memory/prerequisites.sql"), "utf8");
   const catalog = await readFile(join(root, "scripts/studio-memory/catalog.sql"), "utf8");
   ensure(Array.isArray(proposal.capabilities) && new Set(proposal.capabilities).size === 30, "proposal-contract");
   log({ stage: "starting-offline", proposalSha256: proposal.sha256 });
@@ -52,7 +53,7 @@ export async function rehearse(root: string) {
         SUPABASE_SERVICE_KEY: stack.serviceKey,
         STUDIO_THREADS: "true",
       });
-      await checkFlow(stack, sql, catalog, proposal.capabilities);
+      await checkFlow(stack, sql, catalog, proposal.capabilities, checks);
       ensure(guard.blockedRequests() === 0, "unexpected-request");
       log({ stage: "verified", outboundNonLocalRequests: guard.blockedRequests(), releaseApproved: false });
     } finally {
@@ -65,7 +66,13 @@ export async function rehearse(root: string) {
   }
 }
 
-async function checkFlow(stack: OfflineStack, sql: string, catalog: string, expectedCapabilities: string[]) {
+async function checkFlow(
+  stack: OfflineStack,
+  sql: string,
+  catalog: string,
+  expectedCapabilities: string[],
+  checks: string,
+) {
   const { workspaceAuth } = await import("../../server/middleware/workspace");
   const { studioRoutes } = await import("../../server/routes/studio");
   const { assistantRoutes } = await import("../../server/routes/assistant");
@@ -173,14 +180,21 @@ async function checkFlow(stack: OfflineStack, sql: string, catalog: string, expe
   };
   const has = (input: unknown, key: string) => JSON.stringify(input).includes(key);
 
-  const fingerprint = await stack.sql(`select json_build_object(
-    'schema', n.nspname, 'name', p.proname,
-    'sha256', encode(sha256(convert_to(replace(p.prosrc,chr(13),''),'utf8')),'hex'))
-    from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-    where (n.nspname,p.proname) in (('public','studio_command'),('private','studio_command_stage3'),('private','studio_account_cleanup'))
-    order by n.nspname,p.proname;`);
-  ensure(fingerprint.length === 3, "studio-dependencies");
-  log({ stage: "predecessors", bodies: fingerprint.map((row) => JSON.parse(row)) });
+  // Validate dependencies and name collisions without requiring a hosted migration ledger.
+  async function preflight() {
+    const rows = await stack.sql(
+      "begin isolation level repeatable read read only; set local search_path=pg_catalog;\n" +
+        checks +
+        ";\nrollback;",
+    );
+    ensure(rows.length === 1, "preflight-output");
+    const blockers: string[] = JSON.parse(rows[0]);
+    ensure(Array.isArray(blockers), "preflight-format");
+    return blockers;
+  }
+  const before = await preflight();
+  if (before.length) log({ stage: "dependencies", blockers: before });
+  ensure(!before.length, "studio-dependencies");
 
   const oldCommand = create("Personal topic");
   const old = await start(oldCommand);
@@ -196,7 +210,9 @@ async function checkFlow(stack: OfflineStack, sql: string, catalog: string, expe
     "select to_regclass('public.studio_brand_profiles') is null and not exists (select 1 from information_schema.columns where table_schema='public' and table_name='studio_threads' and column_name='brand_id');",
   );
   ensure(rollback[0] === "t" && (await start(oldCommand)).id === old.id, "rollback");
+  ensure(!(await preflight()).length, "rollback-dependencies");
   await stack.sql(sql + "\nnotify pgrst, 'reload schema';");
+  ensure((await preflight()).includes("brand-relations-present"), "duplicate-install-not-blocked");
   const capabilities = await stack.sql(catalog);
   ensure([...capabilities].sort().join("\n") === [...expectedCapabilities].sort().join("\n"), "catalog");
   for (let i = 0; i < 30; i++) {
@@ -292,15 +308,21 @@ async function checkFlow(stack: OfflineStack, sql: string, catalog: string, expe
     "first-turn",
   );
   const newVoice = "用簡短廣東話開場，唔好加標籤";
-  const edited = await save({ ...a, profile: { ...a.profile, memories: [newVoice] } });
+  const conversation = await owner.call<StudioDetail>("/studio/threads/" + coffee.id);
+  const sourceMessage = conversation.messages.find((message) => message.role === "user");
+  ensure(sourceMessage, "missing-origin");
+  const reviewed = recordSuggestionReview({ ...a.profile, memories: [newVoice] }, sourceMessage.id);
+  const edited = await save({ ...a, profile: reviewed });
   await owner.signInAgain();
   const reopened = await owner.call<{ brands: StudioBrand[] }>("/studio/brands");
   const restored = reopened.brands.find((x) => x.id === a.id);
   ensure(restored?.revision === edited.revision && restored.profile.memories[0] === newVoice, "profile-reopened");
+  ensure(restored.profile.reviewedMessageIds?.includes(sourceMessage.id), "review-not-restored");
   await save({ ...a, profile: { ...a.profile, memories: ["stale"] } }, 409);
   const second = history.threads.find((t) => t.id !== coffee.id)!;
   const updated = await ask(second);
   ensure(updated.includes(newVoice) && !updated.includes("coffee-style"), "cross-thread-update");
+  ensure(!updated.includes(sourceMessage.id) && !updated.includes("reviewedMessageIds"), "review-metadata-exposed");
   const paused = await save({ ...edited, profile: { ...edited.profile, memoryEnabled: false } });
   const muted = await ask(coffee);
   ensure(!muted.includes(newVoice) && muted.includes("Island Coffee"), "pause");
@@ -355,6 +377,26 @@ async function checkFlow(stack: OfflineStack, sql: string, catalog: string, expe
   log({ stage: "concurrency", oneRevisionWinner: true, namedLimit: 20, personalIndependent: true });
   const peerBrand = makeBrand(null, "Separate owner", "separate-style");
   await peer.call("/studio/brands", "PUT", peerBrand);
+  const detail = await owner.call<StudioDetail>("/studio/threads/" + coffee.id);
+  await owner.call("/studio/commands", "POST", {
+    action: "add_source",
+    requestId: randomUUID(),
+    payload: {
+      threadId: coffee.id,
+      revision: detail.thread.revision,
+      kind: "private",
+      shareable: false,
+      title: "Local note",
+      content: "Test source",
+      question: "What changed?",
+      platform: "manual",
+      language: "zh-Hant",
+      region: "HK",
+      observed_at: new Date().toISOString(),
+    },
+  });
+  const recovery = await stack.recover(catalog, expectedCapabilities);
+  log({ stage: "restored-offline-copy", ...recovery });
   const exported = await owner.call("/me/export");
   ensure(
     has(exported, "tea-style") &&
