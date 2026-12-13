@@ -67,3 +67,16 @@ it("previews combined editable follow-ups as a single turn in the same conversat
   expect(detail.messages).toHaveLength(4);
   expect(detail.messages.at(-1)?.content).toBe(answer.answer);
 });
+
+it.each(["en", "zh-HK"])("keeps creative starter order on the first sample reply (%s)", async locale => {
+  const { request, reply } = createReviewClient();
+  const en = locale === "en";
+  const title = en ? "Weekend café" : "週末咖啡店";
+  const message = title + (en ? "\nSuggest three post ideas.\nWrite a reel script." : "\n寫短片腳本。\n想三個貼文點子。");
+  const {result} = await request<{result:StudioThread}>("/studio/commands",{
+    method:"POST",body:JSON.stringify({action:"create_thread",payload:{title,initialPrompt:message,topic:"creation"}}),
+  });
+  const {answer} = await reply({conversation_id:result.conversation_id,locale,message});
+  expect(answer).toContain(title);
+  expect(answer).toMatch(en ? /Three post ideas[\s\S]+30-second reel script/ : /短片腳本[\s\S]+三個貼文點子/);
+});
