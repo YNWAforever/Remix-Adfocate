@@ -1,0 +1,25 @@
+.cs-section-tools, .cs-section-undo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cs-section-tools { margin: -8px -6px 0 0; }
+.cs-section-tools label { margin-right: auto; font-weight: 600; font-size: 14px; }
+.cs-section-tools .cs-icon:disabled { opacity: .32; }
+.cs-section-tools .cs-section-remove { margin-left: 4px; color: #963a28; }
+.cs-section-undo {
+  justify-content: space-between;
+  border-radius: 14px;
+  background: #fff2f9;
+  padding: 4px 8px 4px 14px;
+  font-size: 14px;
+}
+.cs-section-undo .cs-quiet { color: #94045f; font-weight: 600; }
+.cs-thread .s-brief-section { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.cs-thread .s-brief-section textarea { scroll-margin-block: 66px; }
+.cs-thread .s-brief-section .s-tag { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 420px) {
+  .cs-thread .s-brief-section { padding: 12px; }
+  .cs-section-tools { margin-top: -4px; }
+}

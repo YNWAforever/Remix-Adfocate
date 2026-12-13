@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { apiFetch as liveRequest, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
@@ -22,6 +22,7 @@ import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgr
 
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
+import { BriefSections, type RemovedSection } from "./BriefSections";
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
@@ -165,6 +166,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const [sections, setSections] = useState<StudioSection[]>(latest?.sections ?? []);
+  const [removedSection, setRemovedSection] = useState<RemovedSection | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [confirmed, setConfirmed] = useState(false), [feedback, setFeedback] = useState("");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
@@ -226,6 +228,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try {
       if (!brief) throw new Error("BRIEF_UNAVAILABLE");
       const copy = copySavedBrief(brief, detail.thread.id, detail.sources, () => crypto.randomUUID());
+      setRemovedSection(null);
       setSections(copy); setCopiedFromVersion(brief.version); setSavedCopy(null);
       setSelected([]); setConfirmed(false); confirmedKey.current = "";
       setSubmissionId(""); setWorkItemId(""); setReceipt(null); setPendingCopyId(null);
@@ -367,6 +370,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }, [autoSend, chat.isPending, streaming, detail.messages.length, detail.thread.initial_prompt]);
 
   function generate() {
+    setRemovedSection(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
     setSections([
@@ -384,6 +388,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       const saved = await apiFetch<{result?: StudioBrief}>("/studio/proposals/execute", { method: "POST", body: JSON.stringify({ token: proposal.token, sections: proposal.sections }) });
       setPendingProposals([]);
       if (saved.result?.sections && !dirty) {
+        setRemovedSection(null);
         setSections(saved.result.sections); setSelected([]); setConfirmed(false); setReceipt(null);
         localRevision.current = detail.thread.revision + 1;
       }
@@ -402,6 +407,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (dirty && !window.confirm(tx("用這個建議取代未保存的簡報？", "Replace the unsaved brief with this suggestion?"))) return;
     if (pendingCommand.current) return;
     const sourceIds = activeSources.slice(0, 12).map(source => source.id);
+    setRemovedSection(null);
     setSections(proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds })));
     setCopiedFromVersion(null); setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
     setPendingCopyId(null); setSavedCopy(null); confirmedKey.current = "";
@@ -415,7 +421,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (command.isPending) return;
     setFeedback("");
     const revision = localRevision.current;
-    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
+    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
   async function share() {
@@ -576,8 +582,21 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         </div>
       {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);localRevision.current=detail.thread.revision+1;}}/>}
         {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
-        {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}<button className="s-btn s-primary" onClick={generate}>{tx("從這些來源整理簡報", "Build a brief from these sources")}</button></section>}
-      {tab==="brief" && <section id="studio-panel-brief" role="tabpanel" aria-labelledby="studio-tab-brief" className="s-stack"><div className="s-between"><h2 ref={briefHeading} tabIndex={-1}>{tx("你的拍攝簡報", "Your shooting brief")}</h2><span className="s-tag">{copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}</span></div><p className="s-muted">{tx("內容可編輯。來源標記跟隨整段文字；移除來源須重建相關段落。", "Edit freely. Sources stay attached to each paragraph; removing a source requires rebuilding that paragraph.")}</p>{sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}{sections.map((section,i)=><div className="s-brief-section" key={section.id}><label htmlFor={`brief-${section.id}`}>{tx("段落", "Section")} {i+1}</label><textarea id={`brief-${section.id}`} maxLength={3000} value={section.text} onChange={e=>{setSections(current=>current.map(s=>s.id===section.id?{...s,text:e.target.value}:s));setConfirmed(false);}}/><div className="s-row">{section.sourceIds.length?section.sourceIds.map(id=><span className="s-tag ghost" key={id}><Paperclip size={13} aria-hidden/> {detail.sources.find(s=>s.id===id)?.title ?? tx("來源未提供", "Source unavailable")}</span>):<small>{tx("創作者自訂內容／構思，並非已驗證數據", "Creator-authored idea, not verified data")}</small>}</div><button className="s-btn" onClick={()=>{setSections(current=>current.filter(s=>s.id!==section.id));setConfirmed(false);}}>{tx("移除此段", "Remove section")}</button></div>)}<div className="s-safe-actions"><button className="s-btn" disabled={sections.length>=12} onClick={()=>setSections(current=>[...current,{id:crypto.randomUUID(),text:"",sourceIds:[]}])}>＋ {tx("加入自己的構思", "Add my own idea")}</button><button className="s-btn s-primary" disabled={!sections.length || sections.some(s=>!s.text.trim()) || command.isPending || !dirty} onClick={()=>void save()}><LockKeyhole size={15}/>{tx("保存私人簡報", "Save private brief")}</button></div>
+        {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}<button className="s-btn s-primary" onClick={generate}>{tx("從這些來源整理簡報", "Build a brief from these sources")}</button></section>}
+      {tab==="brief" && <section id="studio-panel-brief" role="tabpanel" aria-labelledby="studio-tab-brief" className="s-stack"><div className="s-between"><h2 ref={briefHeading} tabIndex={-1}>{tx("你的拍攝簡報", "Your shooting brief")}</h2><span className="s-tag">{copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}</span></div><p className="s-muted">{tx("內容可編輯。來源標記跟隨整段文字；移除來源須重建相關段落。", "Edit freely. Sources stay attached to each paragraph; removing a source requires rebuilding that paragraph.")}</p>{sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
+        <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
+          revision={detail.thread.revision} removed={removedSection}
+          locked={command.isPending || commandOutstanding || proposalSaving !== null}
+          canSave={dirty && !command.isPending && proposalSaving === null}
+          onSave={() => void save()}
+          onChange={(next, removed) => {
+            setSections(next);
+            setRemovedSection(removed);
+            setSelected([]);
+            setConfirmed(false);
+            confirmedKey.current = "";
+            setReceipt(null);
+          }}/>
         {detail.thread.revision!==localRevision.current && <div className="s-note">{tx("記錄已有更新。編輯內容仍保留，先核對最新版本再保存。", "The record changed. Your draft is retained; review the latest version before saving.")}<button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>{if(pendingCommand.current)return;localRevision.current=detail.thread.revision;setFeedback(tx("已確認最新記錄；你可保存目前的編輯版本。", "Latest record acknowledged; you may save your current edit."));}}>{tx("已核對最新版本", "I reviewed the latest version")}</button></div>}
         {!review && latest && <div className="s-card lilac s-stack"><h2>{tx("只把你選的內容送到任務", "Transfer only what you choose")}</h2><p className="s-muted">{tx("接收對象：這個任務的審核工作人員。這一步會更新原有任務草稿；提交仍需在任務頁確認。", "Recipient: this mission's reviewers. This updates the original task draft; submission is confirmed on the mission page.")}</p>{dirty && <span className="s-tag peach">{tx("先保存修改，再確認分享", "Save changes before confirming")}</span>}{latest.sections.map((section,i)=><label className="s-check" key={section.id}><input type="checkbox" checked={selected.includes(section.id)} disabled={dirty} onChange={e=>{setSelected(current=>e.target.checked?[...current,section.id]:current.filter(id=>id!==section.id));setConfirmed(false);}}/><span>{tx("段落", "Section")} {i+1} · {section.text.slice(0,100)}</span></label>)}
           <label>{tx("選擇已接任務", "Choose an accepted mission")}<select value={submissionId} onChange={e=>{setSubmissionId(e.target.value);setWorkItemId("");setConfirmed(false);}}><option value="">{tx("請選擇", "Choose a mission")}</option>{my.data?.filter(m=>m.creator_workflow_mode==="active_workspace" || m.missions.creator_workflow_mode==="active_workspace").map(m=><option key={m.id} value={m.id}>{m.missions.title}</option>)}</select></label>
