@@ -109,6 +109,27 @@ for (const width of [320, 375, 768, 1280]) {
         : (en ? /What would you like to see next/ : /下次你想看哪一部分/));
       await expect(draft).toHaveValue("Unsent note");
       await expect(button(en ? "Save private brief" : "保存私人簡報")).toBeEnabled();
+      const originalText = await section.inputValue();
+      const second = page.getByRole("textbox", { name: en ? "Section 2" : "段落 2", exact: true });
+      await button(en ? "Add my own idea" : "加入自己的構思").click();
+      await expect(second).toBeFocused();
+      await second.fill("Opening scene");
+      await button(en ? "Move section 2 up" : "上移段落 2").click();
+      await expect(section).toHaveValue("Opening scene");
+      await expect(second).toHaveValue(originalText);
+      await button(en ? "Remove section 1" : "移除段落 1").click();
+      const undo = button(en ? "Undo removal" : "復原移除");
+      await expect(undo).toBeFocused();
+      await expect(section).toHaveValue(originalText);
+      await undo.click();
+      await expect(section).toBeFocused();
+      await expect(section).toHaveValue("Opening scene");
+      await expect(second).toHaveValue(originalText);
+      await expect(draft).toHaveValue("Unsent note");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await button(en ? "Save private brief" : "保存私人簡報").click();
+      await expect(page.getByText(en ? "Saved in this preview." : "已儲存到此預覽。")).toBeVisible();
+      await expect(undo).not.toBeVisible();
       expect(page.url()).toEqual(thread);
     });
   }

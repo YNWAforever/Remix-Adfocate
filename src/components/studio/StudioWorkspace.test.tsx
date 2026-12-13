@@ -789,3 +789,94 @@ it("does not offer refinements for an unresolved choice or older responses",()=>
   fireEvent.click(screen.getByRole("tab",{name:"證據"}));
   expect(screen.queryByRole("button",{name:"調整回覆"})).toBeNull();
 });
+
+it("moves an edited section together with its identity and source links and saves only on request", async()=>{
+  prepare();
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  expect(button("上移段落 1")).toBeDisabled();
+  expect(button("下移段落 2")).toBeDisabled();
+  fireEvent.change(field(1),{target:{value:"保留私人來源"}});
+  fireEvent.click(button("下移段落 1"));
+  expect(field(2)).toHaveValue("保留私人來源");
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(field(1)).toHaveValue("My own idea");
+  expect(field(2).closest(".s-brief-section")).toHaveTextContent("Private note");
+  expect(field(1).closest(".s-brief-section")).not.toHaveTextContent("Private note");
+  expect(h.detail!.briefs[0].sections[0].text).toBe("Private observation");
+  expect(h.mutate).not.toHaveBeenCalled();
+  h.mutate.mockResolvedValue({result:{id:"new",version:2,sections:[]}});
+  fireEvent.click(button("保存私人簡報"));
+  await waitFor(()=>expect(h.mutate).toHaveBeenCalledOnce());
+  expect(h.mutate.mock.calls[0][0].payload.sections).toEqual([
+    {id:"own",sourceIds:[],text:"My own idea"},
+    {id:"private-section",sourceIds:["private"],text:"保留私人來源"},
+  ]);
+});
+
+it("undoes removal in place without discarding edits or restoring transfer consent",()=>{
+  prepare();
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const field=(i:number)=>screen.getByRole("textbox",{name:"段落 "+i});
+  fireEvent.click(screen.getByRole("checkbox",{name:/段落 2/}));
+  fireEvent.click(screen.getByRole("checkbox",{name:/我已檢查所選內容/}));
+  expect(button("存入原任務草稿")).toBeEnabled();
+  fireEvent.click(button("移除段落 1"));
+  expect(field(1)).toHaveValue("My own idea");
+  expect(button("復原移除")).toHaveFocus();
+  fireEvent.change(field(1),{target:{value:"仍在修改"}});
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(button("復原移除"));
+  expect(field(1)).toHaveValue("Private observation");
+  expect(field(1)).toHaveFocus();
+  expect(field(2)).toHaveValue("仍在修改");
+  expect(screen.getByRole("checkbox",{name:/段落 2/})).not.toBeChecked();
+  expect(button("存入原任務草稿")).toBeDisabled();
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("does not let undo bring back content after the source or thread changes",()=>{
+  const view=prepare();
+  fireEvent.click(screen.getByRole("button",{name:"移除段落 1"}));
+  expect(screen.getByRole("button",{name:"復原移除"})).toBeVisible();
+  h.detail!.sources[0].revoked_at="2026-12-14";
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原移除"})).toBeNull();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("My own idea");
+  fireEvent.click(screen.getByRole("button",{name:"移除段落 1"}));
+  expect(screen.getByRole("button",{name:"復原移除"})).toBeVisible();
+  h.detail!.thread.revision++;
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原移除"})).toBeNull();
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("clears undo after a successful save, and focuses newly added sections",async()=>{
+  prepare();
+  fireEvent.click(screen.getByRole("button",{name:"移除段落 2"}));
+  expect(screen.getByRole("button",{name:"復原移除"})).toBeVisible();
+  h.mutate.mockResolvedValue({result:{sections:h.detail!.briefs[0].sections.slice(0,1)}});
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
+  await waitFor(()=>expect(screen.queryByRole("button",{name:"復原移除"})).toBeNull());
+  fireEvent.click(screen.getByRole("button",{name:/加入自己的構思/}));
+  expect(screen.getByRole("textbox",{name:"段落 2"})).toHaveFocus();
+  expect(screen.getByRole("button",{name:"保存私人簡報"})).toBeDisabled();
+});
+
+it("keeps an outstanding save retry bound to the same order and prevents a second structural edit",async()=>{
+  h.mutate.mockRejectedValueOnce(new ApiError(503,"busy","retry"))
+    .mockResolvedValueOnce({result:{sections:h.detail!.briefs[0].sections.slice().reverse()}});
+  prepare();
+  const button=(name:string)=>screen.getByRole("button",{name});
+  fireEvent.click(button("上移段落 2"));
+  fireEvent.click(button("保存私人簡報"));
+  await screen.findByText(/未能保存，草稿仍在/);
+  expect(button("下移段落 1")).toBeDisabled();
+  expect(button("移除段落 1")).toBeDisabled();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveAttribute("readonly");
+  fireEvent.click(button("保存私人簡報"));
+  await waitFor(()=>expect(h.mutate).toHaveBeenCalledTimes(2));
+  expect(h.mutate.mock.calls[1][0]).toEqual(h.mutate.mock.calls[0][0]);
+  await waitFor(()=>expect(button("下移段落 1")).toBeEnabled());
+});
