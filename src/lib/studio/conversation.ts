@@ -1,13 +1,34 @@
-import type { StudioTopic } from "./types";
+import type { StudioMessage, StudioTopic } from "./types";
 import { MEMORY_LENGTH } from "./brand";
 
-// A topic is only a history label. The assistant chooses its own combination of
-// available tools from the entire request, on every turn.
+// These signals guide the UI only. Keep the original request intact for the assistant.
+function topicSignals(text: string): StudioTopic[] {
+  const topics: StudioTopic[] = [];
+  const account = text.replace(/\b(?:bullet|key|talking|main|pain|selling|data)\s+points?\b/gi, "");
+  if (/積分|獎賞|兌換|收益|錢包|\b(?:points|point history|rewards?|redeem|earnings?|wallet)\b/i.test(account)) topics.push("rewards");
+  if (/成效|表現|觸及|互動率|檢討|分析|analytics|performance|engagement|review my post/i.test(text)) topics.push("performance");
+  if (/任務|退修|接單|交稿|\b(?:missions?|deliverables?|submissions?)\b/i.test(text)) topics.push("missions");
+  if (/文案|腳本|短片|開場|拍攝清單|改寫|\b(?:captions?|scripts?|reels?|hooks?|shot list|rewrite)\b/i.test(text)) topics.push("creation");
+  return topics;
+}
+
 export function inferTopic(text: string): StudioTopic {
-  if (/積分|獎賞|兌換|收益|錢包|points?|reward|redeem|earning|wallet/i.test(text)) return "rewards";
-  if (/成效|表現|觸及|互動率|檢討|分析|analytics|performance|engagement|review my post/i.test(text)) return "performance";
-  if (/任務|退修|接單|交稿|mission|deliverable|submission/i.test(text)) return "missions";
-  return "creation";
+  return topicSignals(text)[0] ?? "creation";
+}
+
+// A short reply like "yes" or an option label shouldn't reset the conversation.
+// Only inspect the creator's turns. A new explicit goal supersedes the previous one.
+export function followUps(messages: readonly Pick<StudioMessage, "role" | "content">[], fallback: StudioTopic, tx: Localize) {
+  let topics: StudioTopic[] = [];
+  for (const turn of messages.slice(-8).reverse()) {
+    if (turn.role !== "user") continue;
+    topics = topicSignals(turn.content);
+    if (topics.length) break;
+  }
+  if (!topics.length) topics = [fallback];
+  const groups = topics.map(topic => nextSteps(topic, tx));
+  // Give each goal a turn before offering a second suggestion for the same goal.
+  return [...groups.map(group => group[0]), ...groups[0].slice(1)].slice(0, 3);
 }
 
 export function splitChoices(answer: string) {
@@ -28,7 +49,10 @@ export function splitChoices(answer: string) {
 
 // Only propose a creator's own words. Nothing is retained until reviewed.
 export function memoryCandidate(text: string) {
-  const line = text.split(/[\n。！!？?]/).map(s => s.trim()).find(s =>
+  if (/唔好記|不要記|不用記|別記|毋須記|(?:do not|don['’]t|never)\s+(?:save|remember|store)|forget (?:this|that)/i.test(text)) return;
+  const line = text.split(/[\n。！!]|[.](?=\s|$)|(?<=[?？])/).map(s => s.trim()).find(s =>
+    !/[?？]|今次|這次|這篇|呢篇|(?:this|just) (?:once|time|post|draft|campaign)|\bfor now\b/i.test(s) &&
+    !/^(?:我(?:哋)?(?:鍾意|喜歡)(?:第.{1,3}個|[ABC](?:選項)?$)|I (?:like|prefer) (?:the )?(?:option\b|first\b|second\b|third\b|[ABC]$))/i.test(s) &&
     /^(?:請|麻煩|幫我)?(?:以後|下次|之後都|記住|記低|我(?:哋)?(?:鍾意|喜歡|偏好|通常|習慣|想每次|的受眾|嘅受眾)|(?:please )?remember\b|i (?:prefer|always|usually|like)\b|my (?:audience|brand|tone)\b|from now on\b)/i.test(s));
   const candidate = line?.replace(/^(?:(?:請|麻煩|幫我)?(?:記住|記低)|(?:please )?remember(?: that)?\b)[,，:：\s]*/i, "").trim();
   return candidate && candidate.length <= MEMORY_LENGTH ? candidate : undefined;

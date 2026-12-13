@@ -31,6 +31,7 @@ describe("studio conversation is read-only and continuous", () => {
 
     const [rules, previous, request] = chat.mock.calls[0][0].messages;
     expect(rules.role).toBe("system");
+    expect(rules.content).toMatch(/each compatible part in order.*independent creative work/i);
     expect(rules.content).toMatch(/promotions and product claims.*explicitly confirmed/i);
     expect(rules.content).toMatch(/preserve.*conditions/i);
     expect(rules.content).toMatch(/voice.*taste/i);

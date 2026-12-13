@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
-import { inferTopic, memoryCandidate, splitChoices } from "./conversation";
+import { followUps, inferTopic, memoryCandidate, splitChoices } from "./conversation";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
 
@@ -57,4 +57,28 @@ it("keeps the newest suggestion review when the brand history is full", () => {
   const saved = parseBrandProfile(updated);
   expect(saved?.reviewedMessageIds).toEqual([newest, ...previous.slice(0, -1)]);
   expect(brandContext(saved!)).toEqual({});
+});
+
+it("keeps follow-ups relevant across short replies and blends goals without routing bullet points to rewards", () => {
+  const en = (_zh: string, text: string) => text;
+  const suggestions = (content: string, prior = "") => followUps([
+    {role:"user",content:prior}, {role:"assistant",content:"Check your points"}, {role:"user",content},
+  ], "creation", en);
+  expect(suggestions("Yes, please", "Review engagement")).toContain("What should I change?");
+  expect(suggestions("Write a caption", "Review engagement")).not.toContain("What should I change?");
+  expect(suggestions("Check my points and find a mission")).toEqual(expect.arrayContaining(["Check point history","Compare effort and requirements"]));
+  expect(suggestions("分析成效再寫文案")).toEqual(expect.arrayContaining(["What should I change?", "Try another angle"]));
+  expect(suggestions("Turn the key points into a caption")).not.toContain("Check point history");
+  expect(inferTopic("Three bullet points for my caption")).toBe("creation");
+  expect(inferTopic("Check my points")).toBe("rewards");
+});
+
+it("offers only a lasting preference, not the adjacent task, opt-outs or a question", () => {
+  expect(memoryCandidate("Draft a post. I prefer short sentences. Write three captions.")).toBe("I prefer short sentences");
+  expect(memoryCandidate("Remember that I like 1.5 second cuts. Plan the shots.")).toBe("I like 1.5 second cuts");
+  expect(memoryCandidate("I like the second option for this post only.")).toBeUndefined();
+  expect(memoryCandidate("My audience is changing?")).toBeUndefined();
+  expect(memoryCandidate("I prefer terse copy. Don't remember this.")).toBeUndefined();
+  expect(memoryCandidate("請記住：我喜歡短句。今次唔好記住。")).toBeUndefined();
+  expect(memoryCandidate("我喜歡第二個選項")).toBeUndefined();
 });

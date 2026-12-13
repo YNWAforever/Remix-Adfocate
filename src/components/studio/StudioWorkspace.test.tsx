@@ -143,6 +143,13 @@ it("keeps a failed preference suggestion and retires only its original turn afte
     const reopened = render(<StudioWorkspace threadId="thread"/>);
     expect(screen.getByText("記住：我喜歡廣東話。")).toBeVisible();
     expect(suggestion()).toBeNull();
+    const composer = screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(composer,{target:{value:"還未完成"}});
+    fireEvent.click(screen.getByRole("button",{name:"品牌記憶 · 1"}));
+    expect(screen.getByRole("textbox",{name:"偏好 1"})).toHaveValue("用簡短廣東話");
+    fireEvent.click(screen.getByRole("button",{name:"取消"}));
+    expect(composer).toHaveValue("還未完成");
+    expect(apiFetch).toHaveBeenCalledTimes(2);
 
     // The same words in a later message can still prompt a fresh decision.
     h.detail!.messages[0] = { ...h.detail!.messages[0], id: crypto.randomUUID() };
@@ -161,6 +168,7 @@ it("keeps the current chat usable without offering unavailable brand writes",()=
   ]};
   render(<StudioWorkspace threadId="thread"/>);
   expect(screen.queryByRole("combobox",{name:"目前品牌"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:/品牌記憶/})).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"記住這個偏好"})).not.toBeInTheDocument();
   expect(screen.queryByRole("button",{name:"設定 · 我的品牌"})).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button",{name:/B 故事/}));
@@ -580,4 +588,55 @@ it("keeps the thread-local growth draft across existing Studio tabs",async()=>{
   fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
   fireEvent.click(screen.getByRole("tab",{name:"討論"}));
   expect(screen.getByLabelText("下一篇貼文草稿")).toHaveValue("Keep this local draft");
+});
+
+function renderFollowUps(answer: string, question = "幫我想文案") {
+  h.detail = {...h.detail!,messages:[
+    {id:"m1", role:"user", content:question, created_at:"2026-12-13"},
+    {id:"m2", role:"assistant", content:answer, created_at:"2026-12-13"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  return screen.getByRole("textbox",{name:"繼續討論"});
+}
+
+it("swaps exclusive options without replacing the creator's draft and toggles back to it",()=>{
+  const input = renderFollowUps("想試哪個？\nA. 手沖特寫\nB. 店主故事");
+  fireEvent.change(input,{target:{value:"請保留結尾"}});
+  const a = screen.getByRole("button",{name:/A 手沖特寫/});
+  const b = screen.getByRole("button",{name:/B 店主故事/});
+  fireEvent.click(a);
+  fireEvent.click(b);
+  expect(input).toHaveValue("請保留結尾\n店主故事");
+  expect(a).toHaveAttribute("aria-pressed","false");
+  expect(b).toHaveAttribute("aria-pressed","true");
+  fireEvent.click(b);
+  expect(input).toHaveValue("請保留結尾");
+  expect(h.chat).not.toHaveBeenCalled();
+});
+
+it("combines suggestions into one editable request in the original conversation",async()=>{
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"mixed",answer:"好"});
+  const input = renderFollowUps("建議", "分析成效再寫文案");
+  const first = screen.getByRole("button",{name:"下次可以怎樣改？"});
+  const second = screen.getByRole("button",{name:"換個角度"});
+  fireEvent.click(first);
+  fireEvent.click(second);
+  expect(input).toHaveValue("下次可以怎樣改？\n換個角度");
+  fireEvent.click(first);
+  expect(input).toHaveValue("換個角度");
+  fireEvent.click(first);
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:"Enter"});
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  expect(h.chat.mock.calls[0][0]).toMatchObject({message:"換個角度\n下次可以怎樣改？",conversation_id:"conversation"});
+});
+
+it("refuses to truncate a suggestion and preserves edits at the draft limit",()=>{
+  const input=renderFollowUps("建議");
+  const draft="字".repeat(3999);
+  fireEvent.change(input,{target:{value:draft}});
+  fireEvent.click(screen.getByRole("button",{name:"換個角度"}));
+  expect(input).toHaveValue(draft);
+  expect(screen.getByText(/請先縮短草稿/)).toBeVisible();
+  expect(h.chat).not.toHaveBeenCalled();
 });

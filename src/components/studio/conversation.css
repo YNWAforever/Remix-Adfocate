@@ -196,3 +196,24 @@
 @media (prefers-reduced-motion: reduce) {
   .cs-frame :is(button,a):active:not(:disabled) { scale: none; }
 }
+
+.cs-followup-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 4px 12px; margin-bottom: 6px; min-height: 36px; color: var(--s-muted); font-size: 13px;
+}
+.cs-followup-head > span { font-weight: 600; }
+.cs-guidance .cs-chip { min-width: 0; max-width: 100%; gap: 8px; }
+.cs-guidance .cs-chip span { min-width: 0; }
+.cs-guidance .cs-chip[aria-pressed=true] { background: #fff4fa; }
+.cs-options { display: grid; gap: 8px; }
+.cs-options .cs-chip {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; justify-content: stretch; padding: 10px 14px 10px 10px; border-radius: 15px;
+  line-height: 1.45;
+}
+.cs-options b {
+  display: grid; place-items: center; width: 28px; height: 28px; background: #f9edf4;
+  border-radius: 9px; font-size: 13px;
+}
+.cs-options .cs-chip[aria-pressed=true] b { background: var(--a-magenta); color: white; }
+.cs-overflow { margin: 8px 0 0; font-size: 14px; color: #963a28; }

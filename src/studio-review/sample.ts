@@ -1,3 +1,4 @@
+import { inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
 import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
@@ -22,15 +23,19 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     `**${mission.title}**\n\n${mission.description} 想先做哪一步？\n\nA. 整理拍攝清單\nB. 寫第一版文案\nC. 構思 30 秒短片腳本`,
     `**${mission.title}**\n\nWhich part would you like to work on first?\n\nA. Plan the shots\nB. Write a caption\nC. Draft a 30-second script`,
   );
-  if (/獎賞|reward|積分|points/i.test(message)) return tx(
+  // The disconnected preview can demonstrate a combined request without a model or data access.
+  const outputs: string[] = [];
+  const caption = /文案|貼文|caption|opening lines|Instagram/i.test(message);
+  const script = /腳本|短片|\b(?:scripts?|reels?)\b/i.test(message);
+  if (inferTopic(message) === "rewards") outputs.push(tx(
     "示例帳戶有 200 分。350 分的禮券還差 150 分，可以先看看合適的任務。",
     "The sample account has 200 points. A 350-point voucher is 150 points away. Browse missions to plan your next step.",
-  );
-  if (/拍攝清單|plan the shots/i.test(message) && detail.messages.length) return tx(
+  ));
+  if (/拍攝清單|plan the shots|shot list/i.test(message) && detail.messages.length) outputs.push(tx(
     "**拍攝清單**\n\n1. 環境全景\n2. 產品細節近鏡\n3. 真實體驗與合作披露\n4. 核對任務的交付格式",
     "**Shot list**\n\n1. Establishing shot\n2. Product close-up\n3. Personal experience and sponsorship disclosure\n4. Check the required format",
-  );
-  if (!detail.messages.length || /換個角度|another angle/i.test(message)) {
+  ));
+  if (!outputs.length && (!detail.messages.length || (!caption && !script && /換個角度|another angle/i.test(message)))) {
     if (detail.thread.topic === "missions") return tx(
       "想試哪個示例任務？\n\nA. 咖啡店探訪，拍一段短片\nB. 新品試用，寫一篇 IG 貼文",
       "Which sample mission would you like to try?\n\nA. Film a café visit\nB. Write an Instagram product review",
@@ -53,14 +58,15 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     : /手沖|pour-over/i.test(message) ? tx("用水聲開場，近鏡拍下第一杯手沖。", "Open with the sound of water and a close-up of the first pour.")
     : message.slice(0, 160);
   const basis = notes.length ? tx(`\n\n參考 · ${notes[0].title}`, `\n\nSource · ${notes[0].title}`) : "";
-  if (/文案|貼文|caption|opening lines|Instagram/i.test(message)) return tx(
+  if (caption) outputs.push(tx(
     `**${name} · 貼文開場**\n\n1. 有沒有一個小細節，令你想試多一次？\n2. 第一次接觸${name}，我留意到的是這一刻。\n3. 如果只有一分鐘，你最想知道甚麼？\n\n創作方向 · ${subject}`,
     `**${name} · Caption ideas**\n\n1. Which tiny detail makes you come back?\n2. Here’s the first thing I noticed about ${name}.\n3. If you had one minute, what would you want to know?\n\nDirection · ${subject}`,
-  ) + direction + basis;
-  return tx(
+  ));
+  if (script || !outputs.length) outputs.push(tx(
     `**${name} · 30 秒短片**\n\n- **0–5 秒** ${angle}\n- **5–20 秒** 用兩個近鏡說明「${subject}」，配一句真實感受。\n- **20–30 秒** 以全景收尾，問觀眾最想試哪一樣。`,
     `**${name} · 30-second reel**\n\n- **0–5s** ${angle}\n- **5–20s** Use two close-ups to explore “${subject}” and add a personal observation.\n- **20–30s** Pull back and ask what viewers would try first.`,
-  ) + direction + basis;
+  ));
+  return outputs.join("\n\n") + direction + basis;
 }
 
 // One instance per tab load. No network fallback, storage, authentication or real writes.

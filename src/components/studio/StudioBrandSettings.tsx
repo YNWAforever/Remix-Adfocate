@@ -27,14 +27,15 @@ export function StudioDialog({ title, onClose, onBack, children, className = "" 
   </dialog>;
 }
 
-export function StudioBrandSettings({ brand, adding, memory, messageId, onSaved, onClose, onLoginRequired }: {
+export function StudioBrandSettings({ brand, adding, memory, messageId, openMemory, onSaved, onClose, onLoginRequired }: {
+  openMemory?: boolean;
   memory?: string;
   messageId?: string;
   brand: StudioBrand; adding: boolean; onSaved: (brand: StudioBrand) => void;
   onClose: () => void; onLoginRequired: () => void;
 }) {
   const tx = useStudioText();
-  const [tab, setTab] = useState<"brand" | "memory">(memory === undefined ? "brand" : "memory");
+  const [tab, setTab] = useState<"brand" | "memory">(openMemory || memory !== undefined ? "memory" : "brand");
   const client = useQueryClient();
   const request = useStudioReview()?.request ?? apiFetch;
   const [draft, setDraft] = useState(() => memory === undefined ? brand.profile :

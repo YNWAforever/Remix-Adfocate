@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from
 import { extendDraft, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Sparkles, X } from "lucide-react";
+import { ArrowUp, Brain, Check, FileText, LockKeyhole, MessageCircle, Paperclip, Plus, Sparkles, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { apiFetch as liveRequest, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
@@ -25,7 +25,7 @@ import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { useI18n } from "@/lib/i18n";
-import { inferTopic, memoryCandidate, nextSteps, splitChoices } from "@/lib/studio/conversation";
+import { followUps, memoryCandidate, splitChoices } from "@/lib/studio/conversation";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -54,7 +54,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const saved = profiles.data?.brands ?? [];
   const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
   const brand = brandsAvailable && !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
-  const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string; messageId?: string } | null>(null);
+  const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string; messageId?: string; openMemory?: boolean } | null>(null);
   // Keep skips local. Approved suggestions also survive a fresh sign-in via the brand profile.
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
@@ -95,7 +95,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         autoSend={autoSend || (created?.id === current.thread.id && created.owner === owner)}
         onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
         brand={brand} reviewed={reviewed} skipSuggestion={finishSuggestion}
-        remember={(value, messageId) => openSettings(false, value, messageId)}/> :
+        remember={(value, messageId) => openSettings(false, value, messageId)}
+        manageMemory={() => brand && setSettings({brand, adding: false, openMemory: true})}/> :
       brandId && !brand && !profiles.isPending ? <StudioError><Link to="/creator">{tx("返回我的工作室", "Return to my studio")}</Link></StudioError> :
       <section className="cs-welcome">
         <Sprout/>
@@ -131,10 +132,11 @@ function progressLabel(step: string, tx: (zh: string, en: string) => string) {
   return tx("正在處理…", "Working…");
 }
 
-function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, reviewed, skipSuggestion }: {
+function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
   reviewed: ReadonlySet<string>; skipSuggestion: (messageId: string) => void;
+  manageMemory: () => void;
   remember: (value: string, messageId: string) => void;
 }) {
   const { lang } = useI18n();
@@ -145,7 +147,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
-  const [choice, setChoice] = useState("");
+  const [selection, setSelection] = useState<{ answer: string; base: string; items: string[] } | null>(null);
+  const [tooLong, setTooLong] = useState(false);
+  function clearSuggestions() {
+    setSelection(null);
+    setTooLong(false);
+  }
   const tx = useStudioText(), client = useQueryClient();
   const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat"), [input, setInput] = useState(detail.messages.length ? "" : detail.thread.initial_prompt ?? "");
   const [growthDirty, setGrowthDirty] = useState(false);
@@ -316,7 +323,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     follow.current = true;
-    setPendingChat(request); setChoice(""); setFeedback(""); setTab("chat");
+    setPendingChat(request); clearSuggestions(); setFeedback(""); setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
     setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
     try {
@@ -416,7 +423,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     insert(item) {
       const next = extendDraft(input, item.text);
       if (busy || pendingChat || requestCheck || next === null) return false;
-      setInput(next); setChoice(""); setRetryMessage(null); setTab("chat");
+      setInput(next); clearSuggestions(); setRetryMessage(null); setTab("chat");
       return true;
     },
   }));
@@ -429,18 +436,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const candidate = lastUser && memoryCandidate(lastUser.content);
   const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
     lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
-    candidate && !brand.profile.memories.includes(candidate);
+    candidate && !brand.profile.memories.some(m => m.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase());
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
+  const active = selection?.answer === lastAnswer?.id ? selection : null;
   function suggest(text: string) {
-    setChoice(text);
-    setInput(current => current && current !== choice ? [current, text].join("\n").slice(0,4000) : text);
+    if (!lastAnswer) return;
+    const base = active?.base ?? input;
+    const previous = active?.items ?? [];
+    const items = previous.includes(text) ? previous.filter(item => item !== text)
+      : choices.length ? [text] : [...previous, text];
+    const next = items.length ? extendDraft(base, items.join("\n")) : base;
+    setTooLong(next === null);
+    if (next === null) return;
+    setSelection(items.length ? {answer: lastAnswer.id, base, items} : null);
+    setInput(next);
+    setRetryMessage(null);
     composer.current?.focus();
   }
   useEffect(() => {
     const el = scrollArea.current;
     if (!el || !follow.current || tab !== "chat") return;
     el.scrollTop = el.scrollHeight;
-  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral]);
+  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection]);
   useEffect(() => {
     if (tab !== "chat") panel.current?.scrollIntoView?.({ block: "start" });
     else follow.current = true;
@@ -465,12 +482,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           {usedTools.length > 0 && !lastAnswer?.tools?.length && <ToolSummary tools={usedTools} details={usedToolDetails}/>}
           {pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("確認後才會保存，你也可以先修改。", "Review or edit before saving.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}
           {ready && tab === "chat" && <div className="cs-guidance">
-            <div className="cs-ideas">
-              {(choices.length ? choices : nextSteps(inferTopic(lastUser?.content ?? detail.thread.title), tx)).map((text,i) =>
-                <button className="cs-chip" key={text} aria-pressed={choice === text} onClick={() => suggest(text)}>
-                  {choices.length > 0 && <b>{"ABC"[i]}</b>}{text}
-                </button>)}
+            <div className="cs-followup-head">
+              <span>{choices.length ? tx("選一個再修改", "Pick one to edit") : tx("下一步可多選", "Combine next steps")}</span>
+              {brand && <button type="button" className="cs-quiet" onClick={manageMemory}>
+                <Brain aria-hidden="true"/>{brand.profile.memoryEnabled
+                  ? tx(`品牌記憶 · ${brand.profile.memories.length}`, `Brand memory · ${brand.profile.memories.length}`)
+                  : tx("記憶已暫停", "Memory paused")}
+              </button>}
             </div>
+            <div className={choices.length ? "cs-options" : "cs-ideas"} role="group"
+              aria-label={choices.length ? tx("回覆選項", "Reply choices") : tx("下一步", "Next steps")}>
+              {(choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx)).map((text,i) => {
+                const picked = !!active?.items.includes(text);
+                return <button type="button" className="cs-chip" key={text} aria-pressed={picked} onClick={() => suggest(text)}>
+                  {choices.length > 0 && <b>{"ABC"[i]}</b>}
+                  <span>{text}</span>
+                  {picked ? <Check aria-hidden="true"/> : !choices.length && <Plus aria-hidden="true"/>}
+                </button>;
+              })}
+            </div>
+            {tooLong && <p className="cs-overflow" role="alert">
+              {tx("請先縮短草稿，再加入建議。原文已保留。", "Shorten your draft to add this suggestion. Your text is unchanged.")}
+            </p>}
             {mayRemember &&
               <div className="cs-suggestion"><Brain/><span>{candidate}</span>
                 <button className="cs-action" onClick={() => remember(candidate, lastUser.id)}>{tx("記住這個偏好", "Remember this")}</button>
@@ -518,7 +551,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
-        onChange={e => { setInput(e.target.value); setChoice(""); setRetryMessage(null); }}
+        onChange={e => { setInput(e.target.value); clearSuggestions(); setRetryMessage(null); }}
         onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
             event.preventDefault();
