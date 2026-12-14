@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
-import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
+import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
@@ -446,6 +446,38 @@ describe("AI draft suggestions",()=>{
     fireEvent.click(button("接受修改"));
     expect(field()).toHaveValue("First idea. Second edited hook.");
     expect(h.mutate).not.toHaveBeenCalled();
+  });
+
+  it("does not let an AI edit remove an approved brand phrase from its passage",async()=>{
+    const profile={...approvedBrand.profile,name:"Island Coffee"};
+    brandSupport.brands=[{id:null,revision:1,profile}];
+    vi.spyOn(api,"apiFetch").mockResolvedValueOnce({suggestion:"Meet us by the window."});
+    render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+    const text="Island Coffee opens this weekend.";
+    fireEvent.change(field(),{target:{value:text}});
+    open();
+    fireEvent.click(button("使用整段"));
+    fireEvent.click(button("取得建議"));
+    const proposed=await screen.findByRole("textbox",{name:"建議版本"});
+    expect(button("接受修改")).toBeDisabled();
+    fireEvent.change(proposed,{target:{value:"Island Coffee opens a new chapter."}});
+    expect(button("接受修改")).toBeEnabled();
+    fireEvent.click(button("接受修改"));
+    expect(field()).toHaveValue("Island Coffee opens a new chapter.");
+  });
+
+  it("marks only changed sections when they are edited or moved",async()=>{
+    prepare();
+    const first=screen.getByRole("textbox",{name:"段落 1"});
+    const second=screen.getByRole("textbox",{name:"段落 2"});
+    expect(screen.queryAllByText("未保存變更")).toHaveLength(0);
+    fireEvent.change(first,{target:{value:"Reworded private observation"}});
+    expect(screen.getAllByText("未保存變更")).toHaveLength(1);
+    expect(first.closest(".s-brief-section")).toHaveTextContent("未保存變更");
+    expect(second.closest(".s-brief-section")).not.toHaveTextContent("未保存變更");
+    fireEvent.click(screen.getByRole("button",{name:"上移段落 2"}));
+    expect(screen.getAllByText("未保存變更")).toHaveLength(2);
   });
 
   it("aborts a cancelled request and ignores late suggestions", async()=>{

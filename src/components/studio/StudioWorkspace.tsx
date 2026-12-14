@@ -27,6 +27,7 @@ import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./Br
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
+import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
@@ -243,6 +244,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const activeSources = detail.sources.filter(s => !s.revoked_at);
   const sectionFingerprint = JSON.stringify(sections);
   const dirty = sectionFingerprint !== (savedCopy && detail.thread.revision <= savedCopy.revision ? savedCopy.fingerprint : JSON.stringify(latest?.sections ?? []));
+  const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
+    ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
+  const editedIds = new Set(sections.flatMap((section, index) => {
+    const base = baselineSections.find(item => item.id === section.id);
+    return !base || base.text !== section.text || baselineSections[index]?.id !== section.id ? [section.id] : [];
+  }));
   const leaveRisk = Boolean(dirty || growthDirty || input || pendingChat || commandOutstanding || proposalSaving !== null);
   useBlocker({ enableBeforeUnload: leaveRisk, shouldBlockFn: () => leaveRisk && !window.confirm(tx("還有未保存的修改或進行中的要求。確定離開？", "Leave this conversation with unsaved changes or a pending request?")) });
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || growthDirty || input || pendingChat) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); }, [dirty,growthDirty,input,pendingChat]);
@@ -716,6 +723,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
           revision={detail.thread.revision} removed={removedSection} acceptedEdit={acceptedEdit}
+          brandTerms={brandTerms(brand?.profile)} editedIds={editedIds}
           canEdit={canInsert && canDraft && detail.thread.revision===localRevision.current}
           onLoginRequired={onLoginRequired}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}

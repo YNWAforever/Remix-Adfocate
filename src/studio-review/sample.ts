@@ -224,7 +224,8 @@ export function createReviewClient(): StudioReviewClient {
     if (method === "POST" && path === "/assistant/draft-edit") {
       const input:DraftRequest=JSON.parse(String(init.body));
       if (!conversations.has(input.threadId)) throw unavailable();
-      return {suggestion:sampleDraftEdit(input)};
+      const suggestion=sampleDraftEdit(input);
+      return {suggestion:input.action==="translate" && /Island Coffee/i.test(input.passage) ? input.passage : suggestion};
     }
     if (method === "POST" && path === "/studio/commands") return {result:command(JSON.parse(String(init.body)))};
     throw unavailable();
