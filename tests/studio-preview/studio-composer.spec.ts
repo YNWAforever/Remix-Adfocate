@@ -2,6 +2,90 @@ import { test, expect } from "@playwright/test";
 
 for (const width of [320, 375, 768, 1280]) {
   for (const lang of ["zh", "en"]) {
+    test(lang+" editing at "+width, async ({page,baseURL})=>{
+      const en = lang === "en";
+      await page.setViewportSize({width,height:width < 400 ? 740 : 860});
+      await page.route("**/*", route=>{
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button = (name:string)=>page.getByRole("button",{name,exact:true});
+      const field = (name:string)=>page.getByRole("textbox",{name,exact:true});
+      if (en) await button("切換語言").click();
+      const start = field(en ? "What would you like to ask?" : "想問甚麼？");
+      await start.fill("Weekend café");
+      await start.press("Enter");
+      const draft = field(en ? "Continue the conversation" : "繼續討論");
+      await draft.fill(en ? "Write a caption" : "幫我寫文案");
+      await draft.press("Enter");
+      const thread = page.url();
+      const open = button(en ? "Edit as brief" : "編輯成簡報");
+      await expect(open).toBeVisible();
+      await draft.fill("Unsent chat note");
+      await open.click();
+      const editor = page.getByRole("tabpanel",{name:en ? "Brief & output" : "簡報與成果"});
+      const first = field(en ? "Section 1" : "段落 1");
+      const second = field(en ? "Section 2" : "段落 2");
+      const collapse = button(en ? "Collapse brief" : "收起簡報");
+      const resume = button(en ? "Resume unsaved brief" : "繼續編輯未保存的簡報");
+      const save = button(en ? "Save private brief" : "保存私人簡報");
+      await expect(first).toHaveValue(en ? /Caption ideas/ : /貼文開場/);
+      await first.fill("Opening scene");
+      await button(en ? "Add my own idea" : "加入自己的構思").click();
+      await second.fill("Hold the closing shot");
+      await expect(save).toBeInViewport();
+      await expect(collapse).toBeInViewport();
+      await expect(draft).toHaveValue("Unsent chat note");
+      expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      if (width===1280) {
+        await expect(open).toBeVisible();
+        const chatBox = (await draft.boundingBox())!;
+        const editorBox = (await editor.boundingBox())!;
+        expect(chatBox.x + chatBox.width).toBeLessThanOrEqual(editorBox.x);
+        await draft.fill(en ? "Make a shot list" : "整理拍攝清單");
+        await draft.press("Enter");
+        await expect(page.getByText(en ? "Shot list" : "拍攝清單",{exact:true}).last()).toBeVisible();
+        await expect(first).toHaveValue("Opening scene");
+        await expect(second).toHaveValue("Hold the closing shot");
+        await draft.fill("Unsent chat note");
+        await open.click();
+        await button(en ? "Add to end of brief" : "加入簡報末段").click();
+        await expect(field(en ? "Section 3" : "段落 3")).toHaveValue(en ? /Shot list/ : /拍攝清單/);
+        await page.setViewportSize({width:375,height:812});
+        await expect(open).toBeHidden();
+        await expect(first).toHaveValue("Opening scene");
+        await page.setViewportSize({width,height:860});
+        await expect(open).toBeVisible();
+      } else {
+        await expect(open).toBeHidden();
+        await draft.fill(en ? "Make a shot list" : "整理拍攝清單");
+        await draft.press("Enter");
+        await expect(editor).toBeHidden();
+        await expect(page.getByText(en ? "Shot list" : "拍攝清單",{exact:true}).last()).toBeVisible();
+        await draft.fill("Unsent chat note");
+        await resume.click();
+        await expect(first).toHaveValue("Opening scene");
+        await expect(second).toHaveValue("Hold the closing shot");
+      }
+      await collapse.click();
+      await expect(draft).toBeFocused();
+      await expect(editor).toBeHidden();
+      await expect(resume).toBeVisible();
+      await resume.click();
+      await expect(first).toHaveValue("Opening scene");
+      await expect(second).toHaveValue("Hold the closing shot");
+      await expect(draft).toHaveValue("Unsent chat note");
+      await save.click();
+      await expect(page.getByText(en ? "Saved in this preview." : "已儲存到此預覽。")).toBeVisible();
+      await expect(save).toBeDisabled();
+      await collapse.click();
+      await expect(resume).toBeHidden();
+      expect(page.url()).toBe(thread);
+    });
+
     test(lang + " tools and undo at " + width, async ({ page, baseURL }) => {
       const en = lang === "en";
       await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
@@ -157,6 +241,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(dialog).toBeVisible();
       await (useOriginal ? latest : original).click();
       await add.click();
+      await expect(dialog).not.toBeVisible();
       const third = page.getByRole("textbox", { name: en ? "Section 3" : "段落 3", exact: true });
       await expect(third).toBeFocused();
       await expect(third).toHaveValue(useOriginal

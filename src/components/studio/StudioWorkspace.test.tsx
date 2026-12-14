@@ -618,6 +618,30 @@ it("sends a private selection reference without sending or clearing the chat not
   } finally { restore(); }
 });
 
+it("collapses and resumes the brief with unsaved sections, undo and composer intact", () => {
+  const note=renderFollowUps("開場草稿");
+  const button=(name:string)=>screen.getByRole("button",{name});
+  fireEvent.change(note,{target:{value:"下一則訊息"}});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  const field=()=>screen.getByRole("textbox",{name:"段落 1"});
+  fireEvent.change(field(),{target:{value:"我修改的內容"}});
+  fireEvent.click(button("移除段落 2"));
+  fireEvent.click(button("收起簡報"));
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).toBeNull();
+  expect(note).toHaveFocus();
+  expect(note).toHaveValue("下一則訊息");
+  fireEvent.click(button("繼續編輯未保存的簡報"));
+  expect(field()).toHaveValue("我修改的內容");
+  fireEvent.click(button("復原移除"));
+  expect(screen.getByRole("textbox",{name:"段落 2"})).toHaveValue("My own idea");
+  fireEvent.keyDown(field(),{key:"Escape",isComposing:true});
+  expect(field()).toBeVisible();
+  fireEvent.keyDown(field(),{key:"Escape"});
+  expect(note).toHaveFocus();
+  expect(h.mutate).not.toHaveBeenCalled();
+  expect(h.chat).not.toHaveBeenCalled();
+});
+
 it("swaps exclusive options without replacing the creator's draft and toggles back to it",()=>{
   const input = renderFollowUps("想試哪個？\nA. 手沖特寫\nB. 店主故事");
   fireEvent.change(input,{target:{value:"請保留結尾"}});

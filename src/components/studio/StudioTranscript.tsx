@@ -46,14 +46,14 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 
 type Refine = (request: string) => boolean;
 
-function Answer({ message, decision, onDraft, onRefine, earlier, onRewrite, back }: { back: number; onRewrite?: (request:string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, onRewrite, back }: { appliedReply?: number; back: number; onRewrite?: (request:string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
     <ReplyText text={decision ?? message.content}/>
     <ToolSummary tools={message.tools} details={message.tool_details}/>
     {decision === undefined && <div className="cs-row">
       <CopyReply text={message.content}/>
-      {earlier && <CompareReplies earlier={earlier} latest={message} onDraft={onDraft}/>}
+      {earlier && <CompareReplies key={appliedReply} earlier={earlier} latest={message} onDraft={onDraft}/>}
       {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
       {onRefine && <RefineReply onAdd={onRefine}/>}
       {onRewrite && <RewriteSelection key={message.id + ":" + back} text={message.content} back={back} onRewrite={onRewrite}/>}
@@ -61,7 +61,8 @@ function Answer({ message, decision, onDraft, onRefine, earlier, onRewrite, back
   </article>;
 }
 
-export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
+export function StudioTranscript({ messages, appliedReply, unsaved, busy, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
+  appliedReply?: number;
   messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
   onRewrite?: (request: string) => void;
@@ -72,7 +73,7 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, on
   return <section className="s-chat cs-log" aria-label={tx("對話紀錄", "Messages")} aria-busy={busy}>
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
-      ? <Answer key={m.id} message={m} back={(messages.length-1-i)/2}
+      ? <Answer key={m.id} message={m} appliedReply={appliedReply} back={(messages.length-1-i)/2}
           onRewrite={!busy && !unsaved.length && !decision && m.content.trim() && m.content.length <= 6000 &&
             (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}
           onRefine={i === messages.length-1 && !busy ? onRefine : undefined}

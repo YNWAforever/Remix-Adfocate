@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
-import { ArrowDown, ArrowUp, LockKeyhole, Paperclip, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Paperclip, Plus, Trash2, Undo2 } from "lucide-react";
 import type { StudioSection, StudioSource } from "@/lib/studio/types";
 import { maxBriefSections as maxSections } from "@/lib/studio/revision";
 import { useStudioText } from "./StudioPrimitives";
@@ -7,7 +7,7 @@ import "./brief-sections.css";
 
 export type RemovedSection = { section: StudioSection; index: number; revision: number };
 
-export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked, canSave, onSave }: {
+export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked }: {
   sections: StudioSection[];
   sources: StudioSource[];
   threadId: string;
@@ -15,8 +15,6 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   removed: RemovedSection | null;
   onChange: (next: StudioSection[], removed: RemovedSection | null) => void;
   locked: boolean;
-  canSave: boolean;
-  onSave: () => void;
 }) {
   const tx = useStudioText();
   const focus = useRef<string | null>(null);
@@ -101,10 +99,6 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
     <div className="s-safe-actions">
       <button type="button" className="s-btn" disabled={locked || sections.length >= maxSections} onClick={add}>
         <Plus size={16} aria-hidden/>{tx("加入自己的構思", "Add my own idea")}
-      </button>
-      <button type="button" className="s-btn s-primary"
-        disabled={!canSave || !sections.length || sections.some(s => !s.text.trim())} onClick={onSave}>
-        <LockKeyhole size={15}/>{tx("保存私人簡報", "Save private brief")}
       </button>
     </div>
   </>;
