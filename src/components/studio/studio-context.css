@@ -1,0 +1,25 @@
+.cs-context { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 0 18px; }
+.cs-context-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 2px 12px;
+  border-radius: 999px; border: 1px solid var(--s-line);
+  background: #fff; font-size: 13px; color: var(--s-muted);
+}
+.cs-context-chip svg { width: 15px; height: 15px; color: #94045f; }
+.cs-context-brand { color: var(--a-ink); font-weight: 600; }
+.cs-context-brand:hover { border-color: #e6a7cc; background: #fff6fb; }
+.cs-context-brand:focus-visible { outline: 2px solid #e6a7cc; outline-offset: 2px; }
+.cs-continue {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 12px; padding: 12px 16px;
+  border: 1px solid var(--s-line); border-radius: 16px;
+  background: linear-gradient(120deg, #fff0f8, #fff8fc);
+}
+.cs-continue-copy { display: grid; gap: 2px; min-width: 0; }
+.cs-continue-copy small { font-size: 12px; color: var(--s-muted); }
+.cs-continue-copy strong { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.cs-continue .cs-action { flex: none; background: #fff; }
+@media (max-width: 480px) {
+  .cs-continue { align-items: stretch; flex-direction: column; text-align: left; }
+  .cs-continue .cs-action { align-self: flex-start; }
+}

@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
-vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to}:{children:React.ReactNode;to:string})=><a href={to}>{children}</a>}));
+vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
@@ -1251,6 +1251,16 @@ it("lets a creator cancel custom changes or stage them in the composer with Undo
   fireEvent.click(button("復原加入"));
   expect(note).toHaveValue("請用廣東話");
   expect(h.chat).not.toHaveBeenCalled();
+});
+
+it("shows the active brand and the latest thread on the welcome screen",()=>{
+  brandSupport.brands=[{id:"brand-1",revision:1,profile:{...approvedBrand.profile,name:"Island Coffee",memories:["Short lines"]}}];
+  h.history=[{id:"thread-9",title:"Weekend café"}];
+  render(<StudioWorkspace newBrandId="brand-1"/>);
+  expect(screen.getAllByText("Island Coffee").length).toBeGreaterThan(0);
+  expect(screen.getByText("1 個記憶")).toBeInTheDocument();
+  expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
+  expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
 });
 
 it("renames the thread from the latest substantive turn",async()=>{
