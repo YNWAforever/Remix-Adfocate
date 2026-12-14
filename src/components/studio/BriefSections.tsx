@@ -5,6 +5,7 @@ import { maxBriefSections as maxSections } from "@/lib/studio/revision";
 import { sectionLimit } from "@/lib/studio/draftEdit";
 import type { Span } from "@/lib/studio/selectionRewrite";
 import { DraftEdit, draftSpan } from "./DraftEdit";
+import { missingBrandTerms } from "@/lib/studio/brandProtection";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-sections.css";
 
@@ -17,13 +18,14 @@ export type AcceptedDraftEdit = {
   revision: number;
 };
 
-export function BriefSections({ sections, sources, threadId, revision, removed, acceptedEdit, onChange, locked, canEdit, onLoginRequired }: {
+export function BriefSections({ sections, sources, threadId, revision, removed, acceptedEdit, brandTerms, onChange, locked, canEdit, onLoginRequired }: {
   sections: StudioSection[];
   sources: StudioSource[];
   threadId: string;
   revision: number;
   removed: RemovedSection | null;
   acceptedEdit: AcceptedDraftEdit | null;
+  brandTerms: string[];
   onChange: (next: StudioSection[], removed: RemovedSection | null, edit?: AcceptedDraftEdit | null) => void;
   locked: boolean;
   canEdit: boolean;
@@ -75,7 +77,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
     if (!activeEdit || !replacement.trim()) return;
     const section=activeEdit.section;
     const text=section.text.slice(0,span.start)+replacement+section.text.slice(span.end);
-    if (text.length>sectionLimit) return;
+    if (text.length>sectionLimit || missingBrandTerms(section.text,text,brandTerms).length) return;
     setEditing(null);
     focus.current="brief-"+section.id;
     highlight.current={start:span.start,end:span.start+replacement.length};
@@ -122,7 +124,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
 
   return <>
     {activeEdit && <DraftEdit text={activeEdit.section.text} threadId={threadId} revision={revision}
-      initial={activeEdit.initial} onClose={()=>setEditing(null)} onAccept={accept} onLoginRequired={onLoginRequired}/>}
+      initial={activeEdit.initial} brandTerms={brandTerms} onClose={()=>setEditing(null)} onAccept={accept} onLoginRequired={onLoginRequired}/>}
     {sections.map((section, i) => {
       const number = i + 1;
       const field = "brief-" + section.id;

@@ -27,6 +27,7 @@ import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./Br
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
+import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
@@ -716,6 +717,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
           revision={detail.thread.revision} removed={removedSection} acceptedEdit={acceptedEdit}
+          brandTerms={brandTerms(brand?.profile)}
           canEdit={canInsert && canDraft && detail.thread.revision===localRevision.current}
           onLoginRequired={onLoginRequired}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}

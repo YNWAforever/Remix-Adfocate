@@ -4,7 +4,7 @@ import { revisionOptions, type Revision } from "@/lib/studio/revision";
 import { creativeTasks, type CreativeTask } from "@/lib/studio/creativeTasks";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
-import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
+import { defaultBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
@@ -136,6 +136,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
+  profiles.set(null, { ...defaultBrand, profile: { ...defaultBrand.profile, name: "Island Coffee", guidelines: "Always mention Island Coffee", memories: ["Keep prices factual"] } });
   const conversations = new Map<string, StudioDetail>();
 
   function command({action,payload}: StudioCommand) {
@@ -224,7 +225,8 @@ export function createReviewClient(): StudioReviewClient {
     if (method === "POST" && path === "/assistant/draft-edit") {
       const input:DraftRequest=JSON.parse(String(init.body));
       if (!conversations.has(input.threadId)) throw unavailable();
-      return {suggestion:sampleDraftEdit(input)};
+      const suggestion=sampleDraftEdit(input);
+      return {suggestion:input.action==="translate" && /Island Coffee/i.test(input.passage) ? input.passage : suggestion};
     }
     if (method === "POST" && path === "/studio/commands") return {result:command(JSON.parse(String(init.body)))};
     throw unavailable();
