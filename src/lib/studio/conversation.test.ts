@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
-import { conversationSubject, followUps, inferTopic, memoryCandidate, splitChoices } from "./conversation";
+import { conversationSubject, followUps, inferTopic, memoryCandidate, nextSkillHint, splitChoices } from "./conversation";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
 
@@ -97,4 +97,18 @@ it("offers the next missing creative step across short replies and resets when g
   expect(suggestions("Plan the shots and draft a script")).toContain("Turn it into an IG caption");
   expect(suggestions("Write a caption","找任務")).toContain("Compare effort and requirements");
   expect(suggestions("寫腳本","查積分")).toContain("Check point history");
+});
+
+it("proposes the natural next asset from the last answer", () => {
+  const en = (_zh: string, text: string) => text;
+  const zh = (chinese: string) => chinese;
+  const last = (content: string) => nextSkillHint([{role:"user",content:"Any format"}, {role:"assistant",content}], en);
+  expect(last("**Caption ideas**\n\nCaption one")).toEqual({label:"Next", text:"Turn this into a 30-second script"});
+  expect(last("A 30-second reel script with a hook")?.text).toBe("Build the shot list");
+  expect(last("**Shot list**\n\n1. Establishing shot")?.text).toBe("Suggest three hooks");
+  expect(last("Three hooks:\n1. Open with a question")?.text).toBe("Turn this into an IG caption");
+  expect(nextSkillHint([{role:"assistant",content:"Plain reply"}], en)).toBeNull();
+  expect(nextSkillHint([{role:"user",content:"Write a caption"}], en)).toBeNull();
+  expect(nextSkillHint([{role:"assistant",content:"Caption ideas"}], zh)).toEqual({label:"下一步", text:"把文案變成 30 秒腳本"});
+  expect(nextSkillHint([{role:"assistant",content:"**你的品牌 · 30 秒短片**\n\n- 近鏡"}], zh)).toEqual({label:"下一步", text:"整理拍攝清單"});
 });
