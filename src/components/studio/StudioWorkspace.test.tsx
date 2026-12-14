@@ -467,6 +467,19 @@ describe("AI draft suggestions",()=>{
     expect(field()).toHaveValue("Island Coffee opens a new chapter.");
   });
 
+  it("marks only changed sections when they are edited or moved",async()=>{
+    prepare();
+    const first=screen.getByRole("textbox",{name:"段落 1"});
+    const second=screen.getByRole("textbox",{name:"段落 2"});
+    expect(screen.queryAllByText("未保存變更")).toHaveLength(0);
+    fireEvent.change(first,{target:{value:"Reworded private observation"}});
+    expect(screen.getAllByText("未保存變更")).toHaveLength(1);
+    expect(first.closest(".s-brief-section")).toHaveTextContent("未保存變更");
+    expect(second.closest(".s-brief-section")).not.toHaveTextContent("未保存變更");
+    fireEvent.click(screen.getByRole("button",{name:"上移段落 2"}));
+    expect(screen.getAllByText("未保存變更")).toHaveLength(2);
+  });
+
   it("aborts a cancelled request and ignores late suggestions", async()=>{
     let finish!:(result:{suggestion:string})=>void;
     const request=vi.spyOn(api,"apiFetch").mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));

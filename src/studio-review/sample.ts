@@ -4,7 +4,7 @@ import { revisionOptions, type Revision } from "@/lib/studio/revision";
 import { creativeTasks, type CreativeTask } from "@/lib/studio/creativeTasks";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
-import { defaultBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
+import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
@@ -136,7 +136,6 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
-  profiles.set(null, { ...defaultBrand, profile: { ...defaultBrand.profile, name: "Island Coffee", guidelines: "Always mention Island Coffee", memories: ["Keep prices factual"] } });
   const conversations = new Map<string, StudioDetail>();
 
   function command({action,payload}: StudioCommand) {

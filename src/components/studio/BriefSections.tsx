@@ -18,7 +18,7 @@ export type AcceptedDraftEdit = {
   revision: number;
 };
 
-export function BriefSections({ sections, sources, threadId, revision, removed, acceptedEdit, brandTerms, onChange, locked, canEdit, onLoginRequired }: {
+export function BriefSections({ sections, sources, threadId, revision, removed, acceptedEdit, brandTerms, editedIds, onChange, locked, canEdit, onLoginRequired }: {
   sections: StudioSection[];
   sources: StudioSource[];
   threadId: string;
@@ -26,6 +26,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   removed: RemovedSection | null;
   acceptedEdit: AcceptedDraftEdit | null;
   brandTerms: string[];
+  editedIds: ReadonlySet<string>;
   onChange: (next: StudioSection[], removed: RemovedSection | null, edit?: AcceptedDraftEdit | null) => void;
   locked: boolean;
   canEdit: boolean;
@@ -136,6 +137,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
         <div className="s-brief-section">
           <div className="cs-section-tools">
             <label htmlFor={field}>{tx("段落", "Section")} {number}</label>
+            {editedIds.has(section.id) && <span className="cs-section-edited">{tx("未保存變更","Unsaved change")}</span>}
             <button type="button" className="cs-quiet cs-draft-trigger" disabled={!eligible(section)}
               aria-haspopup="dialog" aria-label={tx(`AI 編輯段落 ${number}`,`AI edit section ${number}`)}
               onClick={()=>startEdit(section)}>
