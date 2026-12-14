@@ -6,8 +6,15 @@ const mock=vi.hoisted(()=>({rpc:vi.fn(),reads:[] as Array<{table:string;filters:
 vi.mock("../lib/supabase",()=>({serviceClient:()=>({rpc:mock.rpc,from:(table:string)=>{
   const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
   const filter = (key:string,value:unknown)=>{read.filters.push([key,value]);return q;};
+  const write:{values?:Record<string,unknown>}={};
   const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
-    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({data:mock.rows[table]??null,error:mock.errors.shift()??null}).then(resolve)};return q;
+    update:(values:Record<string,unknown>)=>{write.values=values;return q;},
+    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({
+      data:write.values&&mock.rows[table]&&typeof mock.rows[table]==="object"
+        ? {...(mock.rows[table] as Record<string,unknown>),...write.values}
+        : mock.rows[table]??null,
+      error:mock.errors.shift()??null,
+    }).then(resolve)};return q;
 }})}));
 import { studioRoutes } from "../routes/studio";
 import { publicRoutes } from "../routes/public";
@@ -67,6 +74,22 @@ it("returns only the thread fields needed by its owner on the old schema",async(
   const response=await app.request("/studio/threads/"+id);
   expect(response.status).toBe(200);
   expect((await response.json()).thread).toEqual({id,title:"Tea",initial_prompt:"My opening"});
+});
+
+it("renames an owned thread and rejects malformed titles or missing rows",async()=>{
+  const id=crypto.randomUUID();
+  mock.rows.studio_threads={id,title:"Tea",creator_id:actor,workspace_id:workspace};
+  const request=(body:unknown)=>app.request("/studio/threads/"+id+"/title",{method:"PUT",body:typeof body==="string"?body:JSON.stringify(body)});
+  expect((await request({title:"   "})).status).toBe(400);
+  expect((await request({title:"x".repeat(73)})).status).toBe(400);
+  expect((await request({title:"line\nbreak"})).status).toBe(400);
+  expect((await request("not json")).status).toBe(400);
+  const ok=await request({title:"  Fresh title  "});
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toEqual({id,title:"Fresh title"});
+  mock.rows.studio_threads=null;
+  expect((await request({title:"Fresh title"})).status).toBe(404);
+  expect((await app.request("/studio/threads/not-a-uuid/title",{method:"PUT",body:JSON.stringify({title:"x"})})).status).toBe(404);
 });
 it("never falls through to another brand during a schema transition",async()=>{
   mock.errors.push(missingBrandColumn);

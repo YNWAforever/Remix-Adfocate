@@ -25,6 +25,7 @@ type Props = {
   brandError: boolean; onSettings: (create: boolean) => void; onBrand: (id: string | null) => void;
   thread?: StudioThread; threads?: StudioThread[]; page: number; hasNext: boolean;
   onPage: (page: number) => void; onRetry?: () => void;
+  onDescribeThread?: () => void; describePending?: boolean; describeError?: string;
 };
 type Destination = { path: string; label: string };
 type Screen = StudioPanel | Destination;
@@ -38,7 +39,7 @@ const destinations = [
   ["menu","更多功能","More",LayoutGrid],
 ] as const;
 
-export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry }: Props) {
+export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry, onDescribeThread, describePending, describeError }: Props) {
   const tx = useStudioText(), {t} = useI18n();
   const review = useStudioReview();
   const [collapsed, setCollapsed] = useState(false);
@@ -191,7 +192,11 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
             </select>
           </label> : <span className="cs-brand">{tx("工作室","Studio")}</span>}
           <span className="cs-separator">/</span>
-          <div className="cs-title">{thread?<h1 title={thread.title}>{thread.title}</h1>:tx("新對話","New chat")}</div>
+          <div className="cs-title">{thread?<><h1 title={thread.title}>{thread.title}</h1><button type="button" className="cs-icon cs-describe"
+            aria-label={describePending ? tx("重新命名中…","Renaming…") : tx("依對話重新命名","Describe this thread")}
+            title={describeError || (describePending ? tx("重新命名中…","Renaming…") : tx("依對話重新命名","Describe this thread"))}
+            aria-busy={describePending || undefined} disabled={describePending} onClick={()=>onDescribeThread?.()}><Sparkles aria-hidden="true"/></button>
+            {describeError && <small role="status" className="cs-title-error">{describeError}</small>}</>:tx("新對話","New chat")}</div>
           </div>
           <div className="cs-account">
             {thread && <button type="button" className="cs-icon cs-find-open"

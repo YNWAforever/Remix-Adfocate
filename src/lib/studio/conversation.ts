@@ -67,6 +67,22 @@ export function conversationSubject(text: string) {
   return text.split(sentenceBreak).map(part => part.trim()).find(part => part && !memoryCandidate(part));
 }
 
+// A refreshed title should describe where the conversation has moved, not
+// just the first message. Short replies and one-token option picks are skipped.
+export function refreshedThreadTitle(
+  messages: readonly Pick<StudioMessage, "role" | "content">[],
+  current: string,
+) {
+  for (const turn of [...messages].slice(-12).reverse()) {
+    if (turn.role !== "user") continue;
+    const candidate = conversationSubject(turn.content);
+    if (!candidate || [...candidate].length < 6) continue;
+    if (/^(?:yes|no|ok|okay|好|好的|係|是|A|B|C)$/i.test(candidate.trim())) continue;
+    return [...candidate].slice(0, 72).join("");
+  }
+  return current;
+}
+
 // Only propose a creator's own words. Nothing is retained until reviewed.
 export function memoryCandidate(text: string) {
   if (/唔好記|不要記|不用記|別記|毋須記|(?:do not|don['’]t|never)\s+(?:save|remember|store)|forget (?:this|that)/i.test(text)) return;

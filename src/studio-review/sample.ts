@@ -221,6 +221,16 @@ export function createReviewClient(): StudioReviewClient {
       profiles.set(brand.id,brand);
       return brand;
     }
+    if (method === "PUT" && /^\/studio\/threads\/[^/]+\/title$/.test(route.pathname)) {
+      const id = route.pathname.slice("/studio/threads/".length, -"/title".length);
+      const detail = conversations.get(id);
+      if (!detail) throw unavailable();
+      const input = JSON.parse(String(init.body)) as { title?: unknown };
+      const title = typeof input?.title === "string" ? input.title.trim() : "";
+      if (!title || [...title].length > 72) throw unavailable();
+      detail.thread = { ...detail.thread, title };
+      return { id, title };
+    }
     if (method === "POST" && path === "/assistant/draft-edit") {
       const input:DraftRequest=JSON.parse(String(init.body));
       if (!conversations.has(input.threadId)) throw unavailable();
