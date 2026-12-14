@@ -9,14 +9,22 @@ import { useStudioText } from "./StudioPrimitives";
 import "./brief-sections.css";
 
 export type RemovedSection = { section: StudioSection; index: number; revision: number };
+export type AcceptedDraftEdit = {
+  section: StudioSection;
+  original: string;
+  span: Span;
+  threadId: string;
+  revision: number;
+};
 
-export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked, canEdit, onLoginRequired }: {
+export function BriefSections({ sections, sources, threadId, revision, removed, acceptedEdit, onChange, locked, canEdit, onLoginRequired }: {
   sections: StudioSection[];
   sources: StudioSource[];
   threadId: string;
   revision: number;
   removed: RemovedSection | null;
-  onChange: (next: StudioSection[], removed: RemovedSection | null) => void;
+  acceptedEdit: AcceptedDraftEdit | null;
+  onChange: (next: StudioSection[], removed: RemovedSection | null, edit?: AcceptedDraftEdit | null) => void;
   locked: boolean;
   canEdit: boolean;
   onLoginRequired: () => void;
@@ -55,6 +63,9 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
       });
   }
   const restorable = removed && canRestore(removed) ? removed : null;
+  const undoableEdit = acceptedEdit && acceptedEdit.threadId === threadId &&
+    acceptedEdit.revision === revision && sections.includes(acceptedEdit.section) &&
+    eligible(acceptedEdit.section) ? acceptedEdit : null;
   function startEdit(section:StudioSection) {
     const field=document.getElementById("brief-"+section.id);
     if (!(field instanceof HTMLTextAreaElement) || !eligible(section)) return;
@@ -68,7 +79,16 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
     setEditing(null);
     focus.current="brief-"+section.id;
     highlight.current={start:span.start,end:span.start+replacement.length};
-    onChange(sections.map(item=>item===section ? {...item,text} : item),restorable);
+    const edited = {...section, text};
+    onChange(sections.map(item => item === section ? edited : item), restorable,
+      {section: edited, original: section.text, span, threadId, revision});
+  }
+  function undoEdit() {
+    if (!undoableEdit) return;
+    const {section, original, span} = undoableEdit;
+    focus.current = "brief-" + section.id;
+    highlight.current = span;
+    onChange(sections.map(item => item === section ? {...item, text: original} : item), restorable, null);
   }
   function move(index: number, direction: -1 | 1) {
     const next = sections.slice();
@@ -128,6 +148,11 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
           </div>
           <textarea id={field} maxLength={sectionLimit} value={section.text} readOnly={locked}
             onChange={event => onChange(sections.map(s => s.id === section.id ? {...s, text:event.target.value} : s), restorable)}/>
+          {undoableEdit?.section === section && <div className="s-row">
+            <button type="button" className="cs-quiet" onClick={undoEdit}>
+              <Undo2 aria-hidden="true"/>{tx("復原 AI 修改", "Undo AI edit")}
+            </button>
+          </div>}
           <div className="s-row">
             {section.sourceIds.length ? section.sourceIds.map(id =>
               <span className="s-tag ghost" key={id}><Paperclip size={13} aria-hidden/>
