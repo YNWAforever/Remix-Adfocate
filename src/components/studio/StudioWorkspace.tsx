@@ -31,7 +31,7 @@ import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
-import { followUps, memoryCandidate, splitChoices } from "@/lib/studio/conversation";
+import { followUps, memoryCandidate, nextSkillHint, splitChoices } from "@/lib/studio/conversation";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -505,6 +505,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
+  const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
+  const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
+  const nextSuggestions = nextSkill
+    ? [nextSkill.text, ...baseSuggestions.filter(text => text !== nextSkill.text)].slice(0, 3)
+    : baseSuggestions;
   const candidate = lastUser && !parseEdit(lastUser.content) && memoryCandidate(lastUser.content);
   const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
     lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
@@ -665,10 +670,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             </div>
             <div className={choices.length ? "cs-options" : "cs-ideas"} data-mixing={mixing || undefined} role="group"
               aria-label={choices.length ? tx("回覆選項", "Reply choices") : tx("下一步", "Next steps")}>
-              {(choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx)).map((text,i) => {
+              {nextSuggestions.map((text,i) => {
                 const picked = !!active?.items.includes(text);
-                return <button type="button" className="cs-chip" key={text} aria-pressed={picked} disabled={!canInsert} onClick={() => suggest(text)}>
+                const isNext = !!nextSkill && !choices.length && i === 0;
+                return <button type="button" className={isNext ? "cs-chip cs-next-skill" : "cs-chip"} key={text}
+                  aria-pressed={picked} title={isNext ? nextSkill!.label : undefined} disabled={!canInsert} onClick={() => suggest(text)}>
                   {choices.length > 0 && <b>{"ABC"[i]}</b>}
+                  {isNext && <Sparkles aria-hidden="true"/>}
                   <span>{text}</span>
                   {mixing ? <span className="cs-pick" aria-hidden="true">{picked && <Check/>}</span>
                     : picked ? <Check aria-hidden="true"/> : !choices.length && <Plus aria-hidden="true"/>}

@@ -665,6 +665,20 @@ it("shows tools saved with an earlier reply after reload",()=>{
   expect(screen.getByLabelText("已查閱的資料")).toBeVisible();
   expect(screen.getByText("為什麼這個答案？")).toBeVisible();
 });
+
+it("suggests the natural next skill from the last assistant answer as a system chip",()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"幫我寫 IG 文案",created_at:"2026-12-14"},
+    {id:"m2",role:"assistant",content:"**貼文文案**\n\n第一句。第二句。",created_at:"2026-12-14"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  const chip=screen.getByRole("button",{name:"把文案變成 30 秒腳本"});
+  expect(chip).toHaveClass("cs-next-skill");
+  expect(chip).toHaveAttribute("title","下一步");
+  expect(chip.querySelector("svg")).not.toBeNull();
+  expect(chip.textContent).not.toContain("下一步");
+});
+
 it("retains the transcript and source restrictions when turning a reply into a private draft",async()=>{
   h.detail={...h.detail!,briefs:[],messages:[
     {id:"m1",role:"user",content:"先給我一個例子",created_at:"2026-11-09"},

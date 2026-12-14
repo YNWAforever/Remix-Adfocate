@@ -230,6 +230,13 @@
 .cs-guidance .cs-chip { min-width: 0; max-width: 100%; gap: 8px; }
 .cs-guidance .cs-chip span { min-width: 0; }
 .cs-guidance .cs-chip[aria-pressed=true] { background: #fff4fa; }
+.cs-guidance .cs-chip.cs-next-skill {
+  background: linear-gradient(120deg, #fff0f8, #fff8fc);
+  border-color: #e6a7cc;
+  color: #570335;
+  font-weight: 600;
+}
+.cs-guidance .cs-chip.cs-next-skill svg { color: #94045f; }
 .cs-options { display: grid; gap: 8px; }
 .cs-options .cs-chip {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto;

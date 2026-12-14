@@ -102,3 +102,37 @@ export function nextSteps(topic: StudioTopic, tx: Localize) {
     ];
   }
 }
+
+// A single primary next action derived from the last answer's creative format.
+// The chat shows it as a system suggestion so a creator who just received a
+// caption is nudged toward the natural next asset: a script, a shot list or a
+// hook. The creator still chooses to send it.
+export type SkillHint = { label: string; text: string };
+const skillPipeline: Record<CreativeTask, { zh: string; en: string }> = {
+  caption: { zh: "把文案變成 30 秒腳本", en: "Turn this into a 30-second script" },
+  script: { zh: "整理拍攝清單", en: "Build the shot list" },
+  "shot list": { zh: "建議三個開場白", en: "Suggest three hooks" },
+  hooks: { zh: "改成 IG 文案", en: "Turn this into an IG caption" },
+};
+
+// A lenient detector for an assistant answer's primary format. Unlike
+// `creativeTasks`, this is not rejected when the answer mentions other
+// formats in passing; the first, most concrete format wins.
+function answerFormat(content: string): CreativeTask | undefined {
+  if (/拍攝清單|鏡頭清單|\b(?:shot lists?|plan the shots)\b/i.test(content)) return "shot list";
+  if (/腳本|分鏡稿|短片|\b(?:scripts?|screenplays?|reel script|30-second)\b/i.test(content)) return "script";
+  if (/開場白|開場句|\b(?:hooks?)\b/i.test(content)) return "hooks";
+  if (/文案|貼文開場|\b(?:captions?|post copy|opening lines)\b/i.test(content)) return "caption";
+  return undefined;
+}
+
+export function nextSkillHint(
+  messages: readonly Pick<StudioMessage, "role" | "content">[],
+  tx: Localize,
+): SkillHint | null {
+  const answer = [...messages].reverse().find(turn => turn.role === "assistant");
+  if (!answer) return null;
+  const primary = answerFormat(answer.content);
+  if (!primary) return null;
+  return { label: tx("下一步", "Next"), text: tx(skillPipeline[primary].zh, skillPipeline[primary].en) };
+}
