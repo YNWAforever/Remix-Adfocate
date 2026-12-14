@@ -46,7 +46,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const reel = /30 秒短片|30-second reel/i.test(previous.content);
     const title = reel ? tx("30 秒短片", "30-second reel") : tx("貼文文案", "Caption");
     const lines = [opening, ...(short ? [] : [middle]), ending];
-    const bullets = /bullet|條列|列點/i.test(message);
+    const bullets = /bullet|條列|列點|重點列出/i.test(message);
     const body = bullets ? lines.map(line => "- " + line).join("\n") : lines.join(reel ? "\n\n" : tx("", " "));
     return "**" + name + " · " + title + "**\n\n" + body + direction;
   }

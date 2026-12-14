@@ -309,3 +309,9 @@
 @media (max-width: 480px) {
   .cs-refine-actions .cs-primary { width: 100%; justify-content: center; }
 }
+
+/* Keep Jump to latest reachable without covering the open refinement actions. */
+.cs-thread:has(.cs-refine) > .cs-composer .cs-jump {
+  position: static; transform: none; display: flex; width: fit-content;
+  margin: 0 auto 8px; box-shadow: none;
+}

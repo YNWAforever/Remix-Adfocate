@@ -27,13 +27,18 @@ for (const width of [320, 375, 768, 1280]) {
       const regenerate = button(en ? "Regenerate" : "重新生成");
       await expect(regenerate).toBeDisabled();
       const instruction = field(en ? "Custom instructions" : "改寫指示");
-      await instruction.fill(en ? "Use bullet points" : "用列點方式");
+      await instruction.fill(en ? "Use bullet points" : "用三個重點列出，語氣口語一點");
       await instruction.press("Enter");
       await expect(regenerate).toBeEnabled();
       await expect(draft).toHaveValue("Unsent note");
       await button(en ? "End with a question" : "用問題收尾").click();
       const panel = page.getByRole("group",{name:en ? "Refinement options" : "調整選項"});
       expect(await panel.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+      await regenerate.evaluate(el => el.scrollIntoView({block:"end"}));
+      await expect.poll(()=>regenerate.evaluate(el=>{
+        const rect=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2));
+      }),{timeout:3000}).toBe(true);
       await regenerate.click();
       const compare = button(en ? "Compare" : "比較版本");
       await expect(compare).toBeVisible();
