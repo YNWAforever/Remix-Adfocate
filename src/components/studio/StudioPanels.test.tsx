@@ -6,7 +6,7 @@ import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 import { destinationGroups } from "./StudioShell";
 import { StudioWorkspace } from "./StudioWorkspace";
-import type { StudioThread } from "@/lib/studio/types";
+import type { StudioDetail, StudioThread } from "@/lib/studio/types";
 import { extendDraft } from "./studioActions";
 
 const h=vi.hoisted(()=>({navigate:vi.fn(), lang:"zh"}));
@@ -45,9 +45,62 @@ beforeEach(()=>{
 });
 afterEach(()=>{
   cleanup();
+  sessionStorage.clear();
   if(savedOpen) Object.defineProperty(dialogs,"showModal",savedOpen); else Reflect.deleteProperty(dialogs,"showModal");
   if(savedClose) Object.defineProperty(dialogs,"close",savedClose); else Reflect.deleteProperty(dialogs,"close");
   vi.restoreAllMocks();
+});
+
+it("pre-fills the composer from a saved brief handed to the new chat", async () => {
+  sessionStorage.setItem("studio.reuseBrief", "Reuse this brief\n\n1. First section");
+  mount(createReviewClient());
+  const textbox = await screen.findByRole("textbox", { name: "想問甚麼？" });
+  await waitFor(() => expect(textbox).toHaveValue("Reuse this brief\n\n1. First section"));
+  expect(sessionStorage.getItem("studio.reuseBrief")).toBeNull();
+});
+
+it("writes a saved brief into the new-chat handoff from the library", async () => {
+  const review = createReviewClient();
+  const { result: thread } = await review.request<{ result: StudioThread }>("/studio/commands", { method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Reusable", topic: "creation" } }) });
+  await review.reply({ conversation_id: thread.conversation_id, locale: "zh-HK", message: "你好" });
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "save_brief", payload: { threadId: thread.id, revision: 0, sections: [{ id: "a", text: "第一個段落", sourceIds: [] }] } }) });
+  mount(review, thread.id);
+  await screen.findByRole("heading", { name: "Reusable" });
+  open("作品庫");
+  const entry = await panel().findByRole("button", { name: /Reusable/ });
+  fireEvent.click(entry);
+  const reuse = await panel().findByRole("link", { name: "以此簡報開始新對話" });
+  fireEvent.click(reuse);
+  const stored = sessionStorage.getItem("studio.reuseBrief") ?? "";
+  expect(stored).toContain("重用這份簡報");
+  expect(stored).toContain("第一個段落");
+});
+
+it("keeps private-source sections out of the new-chat handoff", async () => {
+  const review = createReviewClient();
+  const { result: thread } = await review.request<{ result: StudioThread }>("/studio/commands", { method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Private reuse", topic: "creation" } }) });
+  await review.reply({ conversation_id: thread.conversation_id, locale: "zh-HK", message: "你好" });
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "add_source", payload: {
+    threadId: thread.id, revision: 0, title: "Private note", content: "Private observation", question: "Q",
+    platform: "manual", observed_at: "2026-12-14T00:00:00Z", kind: "private", shareable: false,
+    region: "HK", language: "zh-Hant",
+  } }) });
+  const detail = await review.request<StudioDetail>("/studio/threads/" + thread.id);
+  const sourceId = detail.sources[0].id;
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "save_brief", payload: {
+    threadId: thread.id, revision: 1,
+    sections: [{ id: "a", text: "Private observation", sourceIds: [sourceId] }, { id: "b", text: "Creator idea", sourceIds: [] }],
+  } }) });
+  mount(review, thread.id);
+  await screen.findByRole("heading", { name: "Private reuse" });
+  open("作品庫");
+  const entry = await panel().findByRole("button", { name: /Private reuse/ });
+  fireEvent.click(entry);
+  fireEvent.click(await panel().findByRole("link", { name: "以此簡報開始新對話" }));
+  const stored = sessionStorage.getItem("studio.reuseBrief") ?? "";
+  expect(stored).toContain("公開段落");
+  expect(stored).toContain("Creator idea");
+  expect(stored).not.toContain("Private observation");
 });
 
 function mount(review: ReturnType<typeof createReviewClient> | null, threadId?:string) {
