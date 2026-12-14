@@ -25,6 +25,7 @@ import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { StudioFrame } from "./StudioFrame";
+import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { brandTerms } from "@/lib/studio/brandProtection";
@@ -107,11 +108,13 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
       <section className="cs-welcome">
         <Sprout/>
         <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
+        <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
           onCreate={thread => {
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });
             void navigate({ to: "/creator", search: { c: thread.id } });
           }}/>
+        <StudioContinueRecent threads={history.data?.threads}/>
       </section>}
     {brandsAvailable && settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
       onSaved={result => {
