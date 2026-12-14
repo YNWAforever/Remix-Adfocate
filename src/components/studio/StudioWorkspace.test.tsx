@@ -1012,3 +1012,49 @@ it("keeps the existing pick and original note if a mix exceeds the composer limi
   expect(input).toHaveValue(draft);
   expect(h.chat).not.toHaveBeenCalled();
 });
+
+it("regenerates the whole answer from a custom request without sending the composer or saving a preference", async () => {
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"regenerate",answer:"新版"});
+  const note=renderFollowUps("原本的答案");
+  fireEvent.change(note,{target:{value:"未送出的私人備忘"}});
+  const button=(name:string)=>screen.getByRole("button",{name});
+  fireEvent.click(button("調整回覆"));
+  const submit=button("重新生成");
+  expect(submit).toBeDisabled();
+  const instructions=screen.getByRole("textbox",{name:"改寫指示"});
+  fireEvent.change(instructions,{target:{value:"  "}});
+  expect(submit).toBeDisabled();
+  fireEvent.change(instructions,{target:{value:"改成三句，保留原本標題"}});
+  fireEvent.click(button("更口語"));
+  expect(submit).toBeEnabled();
+  expect(h.chat).not.toHaveBeenCalled();
+  fireEvent.click(submit);
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  const sent=h.chat.mock.calls[0][0];
+  expect(sent.message).toContain("改成三句，保留原本標題");
+  expect(sent.message).toContain("改用口語");
+  expect(sent.message).not.toMatch(/未送出的私人備忘|原本的答案/);
+  expect(sent.conversation_id).toBe("conversation");
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
+  expect(note).toHaveValue("未送出的私人備忘");
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("lets a creator cancel custom changes or stage them in the composer with Undo",()=>{
+  const note=renderFollowUps("保留這個版本");
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const instructions=()=>screen.getByRole("textbox",{name:"改寫指示"});
+  fireEvent.change(note,{target:{value:"請用廣東話"}});
+  fireEvent.click(button("調整回覆"));
+  fireEvent.change(instructions(),{target:{value:"取消的內容"}});
+  fireEvent.keyDown(instructions(),{key:"Escape"});
+  expect(button("調整回覆")).toHaveFocus();
+  fireEvent.click(button("調整回覆"));
+  expect(instructions()).toHaveValue("");
+  fireEvent.change(instructions(),{target:{value:"用一句話介紹"}});
+  fireEvent.click(button("加入草稿"));
+  expect((note as HTMLTextAreaElement).value).toMatch(/^請用廣東話\n.*用一句話介紹/);
+  fireEvent.click(button("復原加入"));
+  expect(note).toHaveValue("請用廣東話");
+  expect(h.chat).not.toHaveBeenCalled();
+});
