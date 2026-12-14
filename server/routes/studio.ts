@@ -135,6 +135,34 @@ studioRoutes.get("/threads/:id", async c => {
   return c.json(redactRevokedIntegrationOutputs({ thread: thread.data, sources: sources.data ?? [], briefs: briefs.data ?? [], shares: shares.data, messages: withTools,
     limits: { sources: 100, versions: 20, messages: 100 } }));
 });
+
+// Renaming a thread only touches `studio_threads.title`. The command
+// revision is deliberately left untouched so in-flight brief and source work
+// keeps its existing optimistic lock. Ownership is rechecked in the UPDATE.
+studioRoutes.put("/threads/:id/title", async c => {
+  const id = c.req.param("id");
+  if (!uuid.test(id)) return c.json({ code: "not_found" }, 404);
+  const raw = await c.req.text();
+  if (raw.length > 2_000) return c.json({ code: "INVALID_INPUT" }, 400);
+  let body: { title?: unknown };
+  try { body = JSON.parse(raw); }
+  catch { return c.json({ code: "INVALID_INPUT" }, 400); }
+  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  const invalid = [...title].some(ch => ch.charCodeAt(0) < 32);
+  if (!title || [...title].length > 72 || invalid) {
+    return c.json({ code: "INVALID_INPUT" }, 400);
+  }
+  const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
+  const owned = await readOwnedThread(client, creator, workspace, "id", id);
+  if (owned.error) return dbError(c, owned.error, "studio_unavailable", 503);
+  if (!owned.data) return c.json({ code: "not_found" }, 404);
+  const result = await client.from("studio_threads").update({ title })
+    .eq("id", id).eq("creator_id", creator).eq("workspace_id", workspace)
+    .select("id,title").maybeSingle();
+  if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
+  if (!result.data) return c.json({ code: "not_found" }, 404);
+  return c.json({ id: result.data.id, title: result.data.title });
+});
 studioRoutes.get("/badges", async c => {
   const result = await serviceClient().from("studio_badges").select("id,badge_key,policy_version,source_event,created_at")
     .eq("creator_id", c.get("userId")).eq("workspace_id", c.get("workspaceId")).order("created_at", { ascending: false });

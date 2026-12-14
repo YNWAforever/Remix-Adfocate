@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
-import { conversationSubject, followUps, inferTopic, memoryCandidate, nextSkillHint, splitChoices } from "./conversation";
+import { conversationSubject, followUps, inferTopic, memoryCandidate, nextSkillHint, refreshedThreadTitle, splitChoices } from "./conversation";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
 
@@ -88,6 +88,20 @@ it("keeps preference sentences out of titles and preserves decimals", () => {
   expect(conversationSubject("I prefer short sentences. Plan a 1.5 minute reel.")).toBe("Plan a 1.5 minute reel");
   expect(conversationSubject("記住：用短句。幫我寫開場")).toBe("幫我寫開場");
   expect(conversationSubject("I prefer short sentences.")).toBeUndefined();
+});
+
+it("builds a refreshed thread title from the latest substantive turn", () => {
+  expect(refreshedThreadTitle([
+    { role: "user", content: "Plan my café launch." },
+    { role: "assistant", content: "Sure." },
+    { role: "user", content: "A" },
+    { role: "user", content: "Write a 30-second reel script for the launch." },
+  ], "Plan my café launch.")).toBe("Write a 30-second reel script for the launch");
+  expect(refreshedThreadTitle([
+    { role: "user", content: "Tell me the weather." },
+    { role: "assistant", content: "Sunny." },
+  ], "Keep me")).toBe("Tell me the weather");
+  expect(refreshedThreadTitle([{ role: "user", content: "A" }], "Keep me")).toBe("Keep me");
 });
 
 it("offers the next missing creative step across short replies and resets when goals change", () => {
