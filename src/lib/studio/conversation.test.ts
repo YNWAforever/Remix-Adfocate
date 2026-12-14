@@ -89,3 +89,12 @@ it("keeps preference sentences out of titles and preserves decimals", () => {
   expect(conversationSubject("記住：用短句。幫我寫開場")).toBe("幫我寫開場");
   expect(conversationSubject("I prefer short sentences.")).toBeUndefined();
 });
+
+it("offers the next missing creative step across short replies and resets when goals change", () => {
+  const suggestions = (...turns:string[]) => followUps(turns.map(content=>({role:"user" as const,content})), "creation", (_,en)=>en);
+  expect(suggestions("Write an Instagram caption", "yes")).toEqual(["Try another angle","Make a 30-second script","Make a shot list"]);
+  expect(suggestions("寫文案同短片腳本")).toEqual(["Try another angle","Make a shot list","Suggest three hooks"]);
+  expect(suggestions("Plan the shots and draft a script")).toContain("Turn it into an IG caption");
+  expect(suggestions("Write a caption","找任務")).toContain("Compare effort and requirements");
+  expect(suggestions("寫腳本","查積分")).toContain("Check point history");
+});

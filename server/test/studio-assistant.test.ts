@@ -85,3 +85,30 @@ describe("studio conversation is read-only and continuous", () => {
     expect(JSON.stringify(chat.mock.calls[0][0].messages)).toContain("earlier question");
   });
 });
+
+it.each([
+  ["先列拍攝清單，再寫文案同短片腳本", "shot list → caption → script"],
+  ["Write a script, then a caption and a shot list", "script → caption → shot list"],
+  ["Caption and script. RAW_NOTE", "caption → script"],
+  ["Turn it into a caption\nMake a 30-second script", "caption → script"],
+  ["Turn the caption into a script", null],
+  ["Write a caption without a script", null],
+  ["只要文案，不要腳本", null],
+  ["Should I write a caption or a script?", null],
+])("routes compatible outputs without granting tools or adding private text to the instructions: %s", async (query, route) => {
+  const chat = vi.fn().mockResolvedValue({content:"Draft",toolCalls:[]});
+  const runToolFn = vi.fn();
+  await runAssistant({} as Parameters<typeof runAssistant>[0], {
+    query,locale:"en",workspace:"owned",history:[],
+    studioContext:{title:"Draft a caption and a script",topic:"creation",sources:[]},
+  },{provider:{chat,embed:vi.fn()},runToolFn});
+  const request = chat.mock.calls[0][0];
+  const rules = request.messages[0].content;
+  if (route) expect(rules).toContain("Requested formats: "+route);
+  else expect(rules).not.toContain("Requested formats:");
+  expect(rules).not.toContain("RAW_NOTE");
+  expect(request.messages.at(-1).content).toContain(query);
+  expect(request.tools).toEqual(STUDIO_TOOL_DEFS);
+  expect(runToolFn).not.toHaveBeenCalled();
+  expect(chat).toHaveBeenCalledOnce();
+});

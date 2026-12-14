@@ -285,3 +285,13 @@
   .cs-refine { padding: 10px; }
   .cs-refine-options .cs-chip { padding-inline: 10px; }
 }
+
+.cs-choice-mode { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; font-weight: 600; }
+.cs-choice-mode .cs-quiet { gap: 4px; color: #94045f; font-weight: 600; }
+.cs-options[data-mixing] .cs-chip { min-height: 54px; }
+.cs-options .cs-pick {
+  display: grid; place-items: center; width: 20px; height: 20px;
+  border-radius: 6px; border: 1px solid #969099;
+}
+.cs-options [aria-pressed=true] .cs-pick { background: var(--a-magenta); border-color: var(--a-magenta); }
+.cs-options .cs-pick svg { width: 15px; height: 15px; color: white; stroke-width: 3; }
