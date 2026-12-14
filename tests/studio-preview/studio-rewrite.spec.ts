@@ -45,6 +45,15 @@ for (const width of [320,375,768,1280]) {
         await expect(draft).toHaveValue("Unsent note");
         await draft.focus();
         await action.click();
+        const box = (await source.boundingBox())!;
+        const firstLine = box.y + 22;
+        await page.mouse.move(box.x + 18, firstLine);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 112, firstLine, {steps: 12});
+        await page.mouse.up();
+        await expect(modal.locator("blockquote")).toBeVisible();
+        expect((await source.boundingBox())!.y).toBeCloseTo(box.y, 0);
+        expect(await source.evaluate((el:HTMLTextAreaElement)=>el.value.slice(el.selectionStart,el.selectionEnd))).not.toContain("\n");
         await source.focus();
         await source.evaluate((el:HTMLTextAreaElement, value)=>{
           const at = el.value.indexOf(value);

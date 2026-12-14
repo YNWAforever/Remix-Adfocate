@@ -1,3 +1,5 @@
+/* Keep the source under the pointer while the highlighted excerpt grows. */
+.cs-dialog.cs-rewrite { margin-block: max(6dvh, (100dvh - 640px) / 2) auto; }
 .cs-rewrite .cs-rewrite-body {
   display: grid; gap: 14px; padding: 0 22px 18px;
   overflow-y: auto; overscroll-behavior: contain;
