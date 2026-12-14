@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, ClipboardCopy, LockKeyhole, PanelRightClose } from "lucide-react";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-workspace.css";
@@ -16,14 +16,16 @@ type Props = {
   onCollapse: () => void;
   onCopy?: () => void;
   copyState?: "idle" | "done" | "failed";
+  onDiscard?: () => void;
   children: ReactNode;
 };
 
 export function BriefWorkspace({ split, heading, position, status, feedback, confirmCopy,
-  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", children }: Props) {
+  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, children }: Props) {
   const tx = useStudioText();
   const pane = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const Collapse = split ? PanelRightClose : ChevronDown;
   const label = tx("收起簡報", "Collapse brief");
 
@@ -69,9 +71,18 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
       <div className="cs-brief-content">{children}</div>
     </div>
     <footer className="cs-brief-footer">
-      {confirmCopy || (feedback && <div className="cs-brief-feedback" role="status">{feedback}</div>)}
+      {confirmDiscard && onDiscard
+        ? <div className="cs-brief-feedback s-row" role="alert">
+            <span>{tx("放棄所有未保存的修改，回到上次保存的版本？", "Discard all unsaved changes and return to the last saved version?")}</span>
+            <button type="button" className="s-btn" onClick={() => setConfirmDiscard(false)}>{tx("繼續編輯", "Keep editing")}</button>
+            <button type="button" className="s-btn s-primary" onClick={() => { setConfirmDiscard(false); onDiscard(); }}>{tx("放棄修改", "Discard")}</button>
+          </div>
+        : confirmCopy || (feedback && <div className="cs-brief-feedback" role="status">{feedback}</div>)}
       <div className="cs-brief-actions">
         <span>{tx(`${count} 個段落`, count === 1 ? "1 section" : `${count} sections`)}</span>
+        {onDiscard && !confirmDiscard && <button type="button" className="s-btn" onClick={() => setConfirmDiscard(true)}>
+          {tx("放棄未保存的修改", "Discard unsaved changes")}
+        </button>}
         <button type="button" className="s-btn s-primary" disabled={!canSave} onClick={onSave}>
           <LockKeyhole size={16} aria-hidden="true"/>{tx("保存私人簡報", "Save private brief")}
         </button>

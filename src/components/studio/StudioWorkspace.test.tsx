@@ -1286,6 +1286,24 @@ it("ignores a stored brief that was drafted against a stale revision",()=>{
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
 });
 
+it("discards unsaved brief edits after confirmation and clears the cached draft",async()=>{
+  const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed text"}});
+  await waitFor(()=>expect(sessionStorage.getItem(key)).toContain("Changed text"));
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  expect(screen.getByRole("alert")).toHaveTextContent("放棄所有未保存的修改");
+  fireEvent.click(screen.getByRole("button",{name:"繼續編輯"}));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Changed text");
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
+  expect(screen.getByText("已放棄未保存的修改，回到上次保存的版本。")).toBeVisible();
+  await waitFor(()=>expect(sessionStorage.getItem(key)).toBeNull());
+});
+
 it("renames the thread from the latest substantive turn",async()=>{
   h.detail={...h.detail!,messages:[
     {id:"m1",role:"user",content:"Plan my café launch",created_at:"2026-12-14"},
