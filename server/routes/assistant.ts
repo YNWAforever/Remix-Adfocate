@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { draftEdit } from "../lib/assistant/draftEdit.js";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Env } from "../app.js";
@@ -166,6 +167,7 @@ export function staffMissionAssistRoutes(testProvider?: AssistantProvider) {
 /** Provider remains injectable. The shared DB request record is claimed before any provider call. */
 export function assistantRoutes(testProvider?: AssistantProvider) {
   const r = new Hono<Env>();
+  r.post("/draft-edit", c => draftEdit(c,testProvider));
   r.post("/mission-assist", async c => {
     const result = await missionAssist(await c.req.json().catch(() => null), { workspaceId: c.get("workspaceId"), userId: c.get("userId"), role: "creator" }, () => makeUserClient(c.get("jwt")), testProvider);
     return c.json(result.body, result.status);

@@ -1,3 +1,4 @@
+import type { DraftRequest } from "@/lib/studio/draftEdit";
 import { applyEdit, parseEdit, resolveEdit } from "@/lib/studio/selectionRewrite";
 import { revisionOptions, type Revision } from "@/lib/studio/revision";
 import { creativeTasks, type CreativeTask } from "@/lib/studio/creativeTasks";
@@ -220,6 +221,11 @@ export function createReviewClient(): StudioReviewClient {
       profiles.set(brand.id,brand);
       return brand;
     }
+    if (method === "POST" && path === "/assistant/draft-edit") {
+      const input:DraftRequest=JSON.parse(String(init.body));
+      if (!conversations.has(input.threadId)) throw unavailable();
+      return {suggestion:sampleDraftEdit(input)};
+    }
     if (method === "POST" && path === "/studio/commands") return {result:command(JSON.parse(String(init.body)))};
     throw unavailable();
   }
@@ -251,4 +257,36 @@ export function createReviewClient(): StudioReviewClient {
       return {persistence:"saved",answer,conversation_id:body.conversation_id,request_id:body.client_request_id ?? id()};
     },
   };
+}
+
+// Local examples only. The sample must never fall back to the live editor.
+function sampleDraftEdit({passage,action,target,locale}:DraftRequest) {
+  const en=locale==="en";
+  if(action==="shorten"){
+    const first=passage.match(/^.*?[。！？.!?](?=\s|$|[\u3400-\u9fff])/u)?.[0];
+    if(first && first.length<passage.length) return first;
+    const chars=Array.from(passage);
+    return chars.slice(0,Math.max(1,Math.ceil(chars.length*0.6))).join("").trimEnd()+"…";
+  }
+  if(action==="translate"){
+    const samples:Record<string,string>={
+      English:"A quiet morning at the café.", "Traditional Chinese":"咖啡店裡寧靜的早晨。", "Simplified Chinese":"咖啡店里宁静的早晨。",
+      Cantonese:"咖啡店嘅朝早好寧靜。", Japanese:"カフェで過ごす静かな朝。", Korean:"카페에서 보내는 조용한 아침.",
+      Spanish:"Una mañana tranquila en la cafetería.", French:"Une matinée tranquille au café.",
+    };
+    return samples[target];
+  }
+  if(action==="tone"){
+    const intros:Record<string,string[]>={
+      Conversational:["不如一齊睇吓。","Let’s take a look."], Professional:["重點如下。","Here is the key point."],
+      Warm:["想和你分享這一刻。","A moment to share with you."], Playful:["猜猜接下來會怎樣？","Guess what comes next?"],
+      Confident:["從這裡開始。","Start here."],
+    };
+    return intros[target][en?1:0]+" "+passage;
+  }
+  const question=en?"What caught your eye?":"你最留意哪個細節？";
+  if(target==="TikTok") return (en?"[Close-up] ":"【近鏡】")+passage+"\n"+question;
+  if(target==="Xiaohongshu") return (en?"Weekend notes":"週末筆記")+"\n\n"+passage+"\n#週末";
+  if(target==="Instagram") return passage+"\n\n"+question+" ☕";
+  return question+"\n"+passage;
 }

@@ -711,6 +711,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
           revision={detail.thread.revision} removed={removedSection}
+          canEdit={canInsert && canDraft && detail.thread.revision===localRevision.current}
+          onLoginRequired={onLoginRequired}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}
           onChange={(next, removed) => {
             setFeedback("");
