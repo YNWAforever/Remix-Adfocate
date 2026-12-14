@@ -4,6 +4,7 @@ import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
+import { briefDraftKey, writeBriefDraft } from "@/lib/studio/draftCache";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
@@ -91,6 +92,7 @@ it("failed copied save retains origin and sections; 401 removes the replacement 
 });
 beforeEach(()=>{
   vi.restoreAllMocks();
+  sessionStorage.clear();
   brandSupport.available=true;
   brandSupport.brands=[];
   h.blocker=null;
@@ -1261,6 +1263,27 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getByText("1 個記憶")).toBeInTheDocument();
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
+});
+
+it("restores an unsaved brief for the current revision and clears it after save",async()=>{
+  const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
+  writeBriefDraft(key,2,[{id:"private-section",text:"Restored text",sourceIds:["private"]}]);
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  expect(screen.getByText("已還原上次未保存的簡報草稿。準備好就保存。")).toBeVisible();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Restored text");
+  h.mutate.mockResolvedValueOnce({result:{...h.detail!.briefs[0],id:"saved",version:2,sections:[{id:"private-section",text:"Restored text",sourceIds:["private"]}]}});
+  fireEvent.click(screen.getByRole("button",{name:"保存私人簡報"}));
+  await waitFor(()=>expect(sessionStorage.getItem(key)).toBeNull());
+});
+
+it("ignores a stored brief that was drafted against a stale revision",()=>{
+  const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
+  writeBriefDraft(key,1,[{id:"private-section",text:"Stale text",sourceIds:[]}]);
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  expect(screen.queryByText("已還原上次未保存的簡報草稿。準備好就保存。")).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
 });
 
 it("renames the thread from the latest substantive turn",async()=>{
