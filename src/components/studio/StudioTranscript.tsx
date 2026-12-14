@@ -1,3 +1,5 @@
+import { RewriteSelection } from "./RewriteSelection";
+import { parseEdit, rewriteWindow, visibleRequest } from "@/lib/studio/selectionRewrite";
 import { RefineReply } from "./RefineReply";
 import type { ReactNode } from "react";
 import { CopyPlus } from "lucide-react";
@@ -44,7 +46,7 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 
 type Refine = (request: string) => boolean;
 
-function Answer({ message, decision, onDraft, onRefine, earlier }: { earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+function Answer({ message, decision, onDraft, onRefine, earlier, onRewrite, back }: { back: number; onRewrite?: (request:string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
     <ReplyText text={decision ?? message.content}/>
@@ -54,13 +56,15 @@ function Answer({ message, decision, onDraft, onRefine, earlier }: { earlier?: S
       {earlier && <CompareReplies earlier={earlier} latest={message} onDraft={onDraft}/>}
       {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
       {onRefine && <RefineReply onAdd={onRefine}/>}
+      {onRewrite && <RewriteSelection key={message.id + ":" + back} text={message.content} back={back} onRewrite={onRewrite}/>}
     </div>}
   </article>;
 }
 
-export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, onRefine, decision, children }: {
+export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
   messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
+  onRewrite?: (request: string) => void;
   onRefine?: Refine;
   unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
 }) {
@@ -68,12 +72,15 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, on
   return <section className="s-chat cs-log" aria-label={tx("對話紀錄", "Messages")} aria-busy={busy}>
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
-      ? <Answer key={m.id} message={m} onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
+      ? <Answer key={m.id} message={m} back={(messages.length-1-i)/2}
+          onRewrite={!busy && !unsaved.length && !decision && m.content.trim() && m.content.length <= 6000 &&
+            (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}
+          onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
           earlier={i === messages.length-1 && onRefine && !busy && !unsaved.length && decision === undefined ? earlierReplies(messages) : undefined}
           decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
       : <div className="cs-prompt" key={m.id}>
-          <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{m.content}</div>
-          {onReuse && <button type="button" className="cs-icon cs-reuse"
+          <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{visibleRequest(m.content)}</div>
+          {onReuse && !parseEdit(m.content) && <button type="button" className="cs-icon cs-reuse"
             aria-describedby={`cs-prompt-${m.id}`}
             aria-label={tx("重用這則訊息", "Reuse this message")}
             title={tx("加入草稿再修改", "Add to draft and edit")}
@@ -82,7 +89,7 @@ export function StudioTranscript({ messages, unsaved, busy, onDraft, onReuse, on
           </button>}
         </div>)}
     {unsaved.map(m => <div className={m.role === "user" ? "cs-user" : "cs-answer"} key={m.id}>
-      {m.content}
+      {m.role === "user" ? visibleRequest(m.content) : m.content}
       {m.role === "assistant" && <small>{tx("未保存 · 建議內容", "Not saved · proposal")}</small>}
       {m.pending && <small>{tx("已送出 · 等待結果", "Sent · waiting for result")}</small>}
     </div>)}

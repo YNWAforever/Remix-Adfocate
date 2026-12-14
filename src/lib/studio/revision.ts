@@ -1,3 +1,4 @@
+import { parseEdit, rewriteWindow } from "./selectionRewrite";
 import { splitChoices } from "./conversation";
 import type { StudioMessage } from "./types";
 
@@ -34,6 +35,17 @@ export function earlierReplies(messages: readonly StudioMessage[]) {
   for (let i = messages.length - 1; i >= 2; i -= 2) {
     const request = messages[i - 1], earlier = messages[i - 2];
     if (messages[i].role !== "assistant" || request.role !== "user" || earlier.role !== "assistant") break;
+    const edit = parseEdit(request.content);
+    if (edit) {
+      if (edit.back >= rewriteWindow) break;
+      const source = messages[i-2-edit.back*2];
+      const latest = messages[i].content;
+      if (source?.role !== "assistant" || !source.content.trim() || edit.end > source.content.length ||
+        !latest.startsWith(source.content.slice(0,edit.start)) || !latest.endsWith(source.content.slice(edit.end))) break;
+      versions.push(source);
+      i -= edit.back * 2;
+      continue;
+    }
     if (!request.content.split("\n").some(line => revisionPrefixes.some(prefix => line.trimStart().startsWith(prefix)))) break;
     if (!earlier.content.trim() || splitChoices(earlier.content).options.length) break;
     versions.push(earlier);

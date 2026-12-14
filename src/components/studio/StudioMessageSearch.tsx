@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { visibleRequest } from "@/lib/studio/selectionRewrite";
 import { ArrowUpRight, Search } from "lucide-react";
 import type { StudioMessage } from "@/lib/studio/types";
 import { StudioDialog } from "./StudioBrandSettings";
@@ -9,7 +10,7 @@ type Speaker = "all" | StudioMessage["role"];
 
 // Preview common assistant formatting as plain text. Creator input stays literal.
 function previewText(message: StudioMessage) {
-  if (message.role === "user") return message.content;
+  if (message.role === "user") return visibleRequest(message.content);
   return message.content
     .replace(/^#{1,6}[ \t]+/gm, "")
     .replace(/\*\*([^*\n]+)\*\*/g, "$1")

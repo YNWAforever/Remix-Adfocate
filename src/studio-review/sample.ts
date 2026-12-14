@@ -1,3 +1,4 @@
+import { applyEdit, parseEdit, resolveEdit } from "@/lib/studio/selectionRewrite";
 import { revisionOptions, type Revision } from "@/lib/studio/revision";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { ApiError } from "@/lib/api";
@@ -210,7 +211,18 @@ export function createReviewClient(): StudioReviewClient {
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
       if (!detail) throw unavailable();
-      const answer = sampleReply(detail,body.message,profiles.get(detail.thread.brand_id ?? null),body.locale === "en");
+      const edit = parseEdit(body.message);
+      let answer: string;
+      if (edit) {
+        const source = await resolveEdit(detail.messages, edit);
+        const en = body.locale === "en";
+        const short = /short|簡短|精簡/i.test(edit.instruction);
+        const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
+          : (en ? "Which detail caught your eye first?" : "你第一眼留意到咩細節？");
+        answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
+      } else {
+        answer = sampleReply(detail,body.message,profiles.get(detail.thread.brand_id ?? null),body.locale === "en");
+      }
       const created_at = now();
       detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});
       return {persistence:"saved",answer,conversation_id:body.conversation_id,request_id:body.client_request_id ?? id()};

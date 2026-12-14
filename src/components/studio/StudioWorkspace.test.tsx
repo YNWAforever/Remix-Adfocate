@@ -592,6 +592,32 @@ function renderFollowUps(answer: string, question = "幫我想文案") {
   return screen.getByRole("textbox",{name:"繼續討論"});
 }
 
+it("sends a private selection reference without sending or clearing the chat note", async () => {
+  const restore = mockStudioDialog();
+  try {
+    const note = renderFollowUps("第一段，保留。\n第二段，改寫。\n第三段，保留。");
+    fireEvent.change(note,{target:{value:"未送出的文字"}});
+    h.chat.mockResolvedValue({persistence:"saved",request_id:"rewrite-1",answer:"已修改"});
+    fireEvent.click(screen.getByRole("button",{name:"局部改寫"}));
+    const source = screen.getByRole("textbox",{name:"選取要改寫的文字"}) as HTMLTextAreaElement;
+    source.focus();
+    const at = source.value.indexOf("第二段");
+    source.setSelectionRange(at,at+3);
+    fireEvent.select(source);
+    fireEvent.change(screen.getByRole("textbox",{name:"想怎樣改？"}),{target:{value:"用更短的句子"}});
+    expect(h.chat).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"改寫成新版本"}));
+    await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+    const sent = h.chat.mock.calls[0][0];
+    expect(sent.conversation_id).toBe("conversation");
+    expect(sent.message).toContain("用更短的句子");
+    expect(sent.message).not.toMatch(/未送出的文字|第二段/);
+    await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
+    expect(note).toHaveValue("未送出的文字");
+    expect(h.mutate).not.toHaveBeenCalled();
+  } finally { restore(); }
+});
+
 it("swaps exclusive options without replacing the creator's draft and toggles back to it",()=>{
   const input = renderFollowUps("想試哪個？\nA. 手沖特寫\nB. 店主故事");
   fireEvent.change(input,{target:{value:"請保留結尾"}});

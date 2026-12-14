@@ -27,6 +27,7 @@ import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { useI18n } from "@/lib/i18n";
+import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
 import { followUps, memoryCandidate, splitChoices } from "@/lib/studio/conversation";
 
@@ -289,7 +290,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setUsedToolDetails(reply.tool_details ?? []);
     setPartialContinuation(reply.persistence === "saved" && reply.limitations?.includes("soft_deadline") ? sentMessage ?? null : null);
     if (reply.persistence === "saved") {
-      setInput(""); setPendingChat(null); setRequestCheck(null); setFeedback("");
+      if (!parseEdit(sentMessage ?? "")) setInput("");
+      setPendingChat(null); setRequestCheck(null); setFeedback("");
       await client.invalidateQueries({ queryKey:studioKeys.detail(detail.thread.id) });
       setEphemeral([]);
     }
@@ -300,6 +302,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     else if (!reply.request_id && !reply.persistence) {
       // A pre-reservation error can arrive in the final SSE event with HTTP 200.
       setPendingChat(null); setRequestCheck(null); setEphemeral([]);
+      if (sentMessage && parseEdit(sentMessage)) setRetryMessage(sentMessage);
       setFeedback(["RATE_LIMITED", "REQUEST_INFLIGHT"].includes(reply.code ?? "")
         ? tx("請稍候再送出。文字已保留。", "Wait a moment before sending again. Your draft is safe.")
         : tx("未能開始回覆。文字已保留，請再試一次。", "Could not start a reply. Your draft is safe. Please try again."));
@@ -325,7 +328,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try {
       const status = await apiFetch<AssistantReply>("/assistant/requests/" + requestCheck.id);
       if (status.persistence === "saved" && status.answer) {
-        setPendingChat(null); setRequestCheck(null); setInput(""); setEphemeral([]);
+        if (!parseEdit(requestCheck.message)) setInput("");
+        setPendingChat(null); setRequestCheck(null); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
       } else if (status.state === "unknown" || status.persistence === "unknown") {
@@ -468,7 +472,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && tab === "chat" ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
-  const candidate = lastUser && memoryCandidate(lastUser.content);
+  const candidate = lastUser && !parseEdit(lastUser.content) && memoryCandidate(lastUser.content);
   const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
     lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
     candidate && !brand.profile.memories.some(m => m.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase());
@@ -566,6 +570,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           </div>
         </StudioDialog>}
         <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
+          onRewrite={canUseReply ? request => void send(request) : undefined}
           onReuse={ready && tab === "chat" && canInsert ? reuse : undefined}
           onRefine={ready && tab === "chat" && canInsert && !choices.length && !partialContinuation ? request => {
             if (!appendToDraft(request)) return false;
@@ -618,6 +623,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {partialContinuation && <div className="s-note s-row" role="status"><span>{tx("已先整理到一部分；可以繼續查詢相同主題。", "Partial answer kept; continue the same topic.")}</span><button className="s-btn" onClick={() => void send(partialContinuation)}>{tx("繼續查詢", "Continue")}</button></div>}
       {retryMessage && <div className="s-row"><button className="s-btn" onClick={() => void send(retryMessage)}>{tx("重試", "Retry")}</button></div>}
       {requestCheck && <div className="s-row"><button className="s-btn s-primary" onClick={() => void checkRequest()} disabled={checkingRequest}>{checkingRequest ? tx("查看中…", "Checking…") : tx("查看結果", "Check result")}</button></div>}
+        {pendingChat && !requestCheck && !busy && parseEdit(pendingChat.message) &&
+          <button type="button" className="s-btn" onClick={() => void send(pendingChat.message)}>{tx("重試改寫", "Retry rewrite")}</button>}
         {pendingChat && !requestCheck && !busy && <button className="s-btn" onClick={async()=>{try{await receive(await apiFetch<AssistantReply>(`/assistant/requests/${pendingChat.id}`), pendingChat.message);}catch(error){if(rejectUnauthorized(error))return;setFeedback(tx("尚未取得結果，請稍後再試。", "No result yet. Try again later."));}}}>{tx("查看上次要求結果", "Check last request")}</button>}
         <div id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" hidden={tab !== "chat"}>
           {activeSources.some(s => s.integration) && <small>{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</small>}

@@ -4,11 +4,12 @@ import type { StudioAssistantContext } from "../assistant/chat.js";
 import type { ChatMessage } from "../llm.js";
 import type { StudioSource } from "../../../src/lib/studio/types.js";
 import { authorizeIntegrationSources, integrationReadable } from "../integrations/evidence.js";
+import { visibleRequest, rewriteWindow } from "../../../src/lib/studio/selectionRewrite.js";
 import { brandContext, parseBrandProfile } from "../../../src/lib/studio/brand.js";
 import { readOwnedThread } from "./brandSchema.js";
 
 /** How many saved turns of one conversation stay in the model prompt. */
-export const STUDIO_HISTORY_REQUESTS = 12;
+export const STUDIO_HISTORY_REQUESTS = rewriteWindow;
 
 /** Private data comes from the owner-scoped service read; mission access still uses user RLS.
  * Derived replies stay bound to their evidence basis: when that basis changes, prior assistant
@@ -57,7 +58,7 @@ export async function loadStudioContext(store: Pick<SupabaseClient,"from">, user
   let contextChanged=false;
   for(const row of [...(prior.data ?? [])].reverse()){
     if(typeof row.result?.answer!=="string") continue;
-    history.push({role:"user" as const,content:row.message});
+    history.push({role:"user" as const,content:visibleRequest(row.message)});
     if(row.context_version===contextVersion) history.push({role:"assistant" as const,content:row.result.answer});
     else contextChanged=true;
   }
