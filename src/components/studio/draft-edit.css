@@ -12,6 +12,7 @@
 .cs-edit-source label { width: 100%; }
 .cs-edit-body textarea::selection { background: #ffd5ec; color: #570335; }
 .cs-edit-body .cs-edit-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.cs-edit-versions { display: flex; flex-wrap: wrap; gap: 7px; }
 .cs-edit-body .cs-chip { border-radius: 12px; justify-content: flex-start; font-size: 14px; padding: 6px 10px; gap: 7px; }
 .cs-edit-body .cs-chip[aria-pressed=true] { background: #fff3f9; font-weight: 600; }
 .cs-edit-body small, .cs-edit-body p { font-size: 13px; line-height: 1.5; color: var(--s-muted); margin: 0; }

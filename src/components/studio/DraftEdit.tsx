@@ -46,7 +46,9 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
   const [action,setAction]=useState<DraftAction>("shorten");
   const [target,setTarget]=useState("");
   const [instruction,setInstruction]=useState("");
-  const [proposal,setProposal]=useState<string | null>(null);
+  const [versions,setVersions]=useState<{latest:string; previous:string | null} | null>(null);
+  const [selectedVersion,setSelectedVersion]=useState<"latest" | "previous">("latest");
+  const [refining,setRefining]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const pending=useRef<AbortController | null>(null);
@@ -54,7 +56,8 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
   const source=useRef<HTMLTextAreaElement>(null);
   const passage=span ? text.slice(span.start,span.end) : "";
   const capacity=sectionLimit-text.length+passage.length;
-  const reviewing=proposal!==null;
+  const proposal=versions?.[selectedVersion] ?? null;
+  const reviewing=!refining && proposal!==null;
   const over=(proposal?.length ?? 0)-capacity;
   const targetLabel=action==="translate" ? tx("目標語言","Translate to")
     : action==="tone" ? tx("語氣","Tone of voice") : tx("目標平台","Adapt for");
@@ -92,10 +95,13 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
       if (controller.signal.aborted) return;
       if (typeof data?.suggestion!=="string" || !data.suggestion.trim() || data.suggestion.length>sectionLimit)
         throw new Error("invalid suggestion");
-      setProposal(data.suggestion.trim());
+      setVersions(current=>({latest:data.suggestion.trim(),previous:current?.latest ?? null}));
+      setSelectedVersion("latest");
+      setRefining(false);
     } catch (e) {
       if (controller.signal.aborted) return;
-      if (e instanceof ApiError && e.status===401) { onLoginRequired(); return; }
+      if (e instanceof ApiError && e.status===401) { setVersions(null); onLoginRequired(); return; }
+      if (e instanceof ApiError && e.status===409) setVersions(null);
       setError(e instanceof ApiError && e.status===429
         ? tx("請稍候再試，原文已保留。","Please wait before trying again. The original is unchanged.")
         : e instanceof ApiError && e.status===409
@@ -109,7 +115,7 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
 
   return <StudioDialog className="cs-draft-edit" title={tx("AI 編輯","AI edit")} onClose={onClose}>
     <div className="cs-edit-body">
-      {!initial && !reviewing && !busy && <div className="cs-edit-source">
+      {!initial && !versions && !busy && <div className="cs-edit-source">
         <label>{tx("選取要修改的文字","Highlight the passage to edit")}
           <textarea ref={source} dir="auto" readOnly rows={4} value={text}
             onSelect={e=>setSpan(draftSpan(text,e.currentTarget.selectionStart,e.currentTarget.selectionEnd))}/>
@@ -123,8 +129,16 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
         <blockquote dir="auto">{passage}</blockquote>
       </div>}
       {reviewing ? <>
+        {versions?.previous != null && <div className="cs-edit-versions" role="group" aria-label={tx("比較建議版本","Compare suggestions")}>
+          <button type="button" className="cs-chip" aria-pressed={selectedVersion==="previous"}
+            onClick={()=>setSelectedVersion("previous")}>{tx("上一版","Previous")}</button>
+          <button type="button" className="cs-chip" aria-pressed={selectedVersion==="latest"}
+            onClick={()=>setSelectedVersion("latest")}>{tx("最新版","Latest")}</button>
+        </div>}
         <label><span><Sparkles size={16} aria-hidden="true"/>{tx("建議版本","Suggested wording")}</span>
-          <textarea dir="auto" rows={4} ref={result} value={proposal} onChange={event=>setProposal(event.target.value)}/>
+          <textarea dir="auto" rows={4} ref={result} value={proposal} onChange={event=>{
+            if (versions) setVersions({...versions,[selectedVersion]:event.target.value});
+          }}/>
         </label>
         {over>0 && <p role="alert">{tx(`段落超出上限 ${over} 字，請先精簡。`,`Shorten the suggestion by ${over} characters to fit this section.`)}</p>}
         {proposal===passage && <p role="status">{tx("文字沒有變更，可直接修改建議。","No change. You can edit the suggestion.")}</p>}
@@ -156,16 +170,21 @@ export function DraftEdit({ threadId, revision, text, initial, onAccept, onClose
     <footer>
       <button type="button" className="cs-quiet" onClick={onClose}>{reviewing ? tx("拒絕","Reject") : tx("取消","Cancel")}</button>
       {reviewing ? <>
-        <button type="button" className="cs-quiet" onClick={()=>setProposal(null)}>
+        <button type="button" className="cs-quiet" onClick={()=>setRefining(true)}>
           <RefreshCw aria-hidden="true"/>{tx("再調整","Refine")}
         </button>
         <button type="button" className="cs-action cs-primary" disabled={!span || !proposal.trim() || proposal===passage || over>0}
           onClick={()=>span && onAccept(span,proposal)}>
           <Check aria-hidden="true"/>{tx("接受修改","Accept edit")}
         </button>
-      </> : <button type="button" className="cs-action cs-primary" disabled={!span || busy} onClick={()=>void suggest()}>
-        <Sparkles aria-hidden="true"/>{tx("取得建議","Suggest edit")}
-      </button>}
+      </> : <>
+        {versions && !busy && <button type="button" className="cs-quiet" onClick={()=>{setError("");setRefining(false);}}>
+          {tx("返回建議","Back to suggestion")}
+        </button>}
+        <button type="button" className="cs-action cs-primary" disabled={!span || busy} onClick={()=>void suggest()}>
+          <Sparkles aria-hidden="true"/>{tx("取得建議","Suggest edit")}
+        </button>
+      </>}
     </footer>
   </StudioDialog>;
 }

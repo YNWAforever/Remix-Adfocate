@@ -419,6 +419,35 @@ describe("AI draft suggestions",()=>{
     expect(h.mutate).not.toHaveBeenCalled();
   });
 
+  it("keeps the previous wording through a failed refinement and applies only the chosen version",async()=>{
+    const request=vi.spyOn(api,"apiFetch").mockResolvedValueOnce({suggestion:"hook"})
+      .mockRejectedValueOnce(new ApiError(429,"rate_limited","Slow down"))
+      .mockResolvedValueOnce({suggestion:"opening line"});
+    prepare();
+    fireEvent.change(field(),{target:{value:"First idea. Second idea."}});
+    open();
+    fireEvent.click(button("取得建議"));
+    const wording=()=>screen.getByRole("textbox",{name:"建議版本"});
+    fireEvent.change(await screen.findByRole("textbox",{name:"建議版本"}),{target:{value:"edited hook"}});
+    fireEvent.click(button("再調整"));
+    fireEvent.change(screen.getByRole("textbox",{name:"補充指示（可選）"}),{target:{value:"Use a warmer tone"}});
+    fireEvent.click(button("取得建議"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("請稍候再試");
+    fireEvent.click(button("返回建議"));
+    expect(wording()).toHaveValue("edited hook");
+    fireEvent.click(button("再調整"));
+    fireEvent.click(button("取得建議"));
+    await screen.findByRole("button",{name:"上一版"});
+    expect(wording()).toHaveValue("opening line");
+    expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toMatchObject({passage:"idea",instruction:"Use a warmer tone"});
+    expect(String(request.mock.calls[2][1]?.body)).not.toContain("edited hook");
+    fireEvent.click(button("上一版"));
+    expect(wording()).toHaveValue("edited hook");
+    fireEvent.click(button("接受修改"));
+    expect(field()).toHaveValue("First idea. Second edited hook.");
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+
   it("aborts a cancelled request and ignores late suggestions", async()=>{
     let finish!:(result:{suggestion:string})=>void;
     const request=vi.spyOn(api,"apiFetch").mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
