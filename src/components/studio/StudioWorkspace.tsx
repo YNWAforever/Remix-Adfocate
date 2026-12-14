@@ -512,6 +512,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); setAcceptedEdit(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
+  function discardDraft() {
+    if (command.isPending || proposalSaving !== null) return;
+    const baseline: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
+      ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
+    setSections(baseline);
+    setRemovedSection(null);
+    setAcceptedEdit(null);
+    setRestoreNotice(false);
+    setSelected([]); setConfirmed(false); confirmedKey.current = ""; setReceipt(null);
+    setFeedback(tx("已放棄未保存的修改，回到上次保存的版本。", "Discarded unsaved changes and returned to the last saved version."));
+    clearBriefDraft(draftCacheKey);
+  }
   async function copyBrief() {
     const text = sections.map(section => section.text.trim()).filter(Boolean).join("\n\n");
     if (!text) return;
@@ -760,6 +772,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       status={copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}
       feedback={feedback} confirmCopy={copyPrompt} count={sections.length}
       copyState={briefCopy} onCopy={() => void copyBrief()}
+      onDiscard={dirty && !command.isPending && proposalSaving === null ? discardDraft : undefined}
       canSave={dirty && !command.isPending && proposalSaving === null && sections.length > 0 && sections.every(s => s.text.trim())}
       onSave={() => void save()} onCollapse={() => {
         setTab("chat");
