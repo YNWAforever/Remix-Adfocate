@@ -33,6 +33,7 @@ import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
 import { followUps, memoryCandidate, nextSkillHint, refreshedThreadTitle, splitChoices } from "@/lib/studio/conversation";
+import { briefDraftKey, clearBriefDraft, readBriefDraft, writeBriefDraft } from "@/lib/studio/draftCache";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -202,7 +203,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [growthDirty, setGrowthDirty] = useState(false);
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
-  const [sections, setSections] = useState<StudioSection[]>(latest?.sections ?? []);
+  const localRevision = useRef(detail.thread.revision);
+  const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
+  const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
+  const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
+  const [restoreNotice, setRestoreNotice] = useState(Boolean(restored));
   const [appliedReply, setAppliedReply] = useState(0);
   const [replyChoice, setReplyChoice] = useState<{ parts: string[]; answer: string; revision: number } | null>(null);
   const focusAdded = useRef<string | null>(null);
@@ -264,6 +269,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const activeSources = detail.sources.filter(s => !s.revoked_at);
   const sectionFingerprint = JSON.stringify(sections);
   const dirty = sectionFingerprint !== (savedCopy && detail.thread.revision <= savedCopy.revision ? savedCopy.fingerprint : JSON.stringify(latest?.sections ?? []));
+  // Keep unsaved brief edits across a reload in this tab. A successful save
+  // clears the cached draft; a stale revision is rejected on restore.
+  useEffect(() => {
+    if (!dirty) { clearBriefDraft(draftCacheKey); return; }
+    writeBriefDraft(draftCacheKey, localRevision.current, sections);
+  }, [dirty, sections, draftCacheKey]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
   const editedIds = new Set(sections.flatMap((section, index) => {
@@ -273,7 +284,6 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const leaveRisk = Boolean(dirty || growthDirty || input || pendingChat || commandOutstanding || proposalSaving !== null);
   useBlocker({ enableBeforeUnload: leaveRisk, shouldBlockFn: () => leaveRisk && !window.confirm(tx("還有未保存的修改或進行中的要求。確定離開？", "Leave this conversation with unsaved changes or a pending request?")) });
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || growthDirty || input || pendingChat) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); }, [dirty,growthDirty,input,pendingChat]);
-  const localRevision = useRef(detail.thread.revision);
   // A loaded confirmation stays bound to the version displayed when it was prepared.
   const confirmationKey = `${detail.thread.revision}:${latest?.id}:${selected.join(",")}:${submissionId}:${workItemId}:${workItem?.draft?.revision}`;
   const confirmedKey = useRef("");
@@ -755,6 +765,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         setTab("chat");
         composer.current?.focus({preventScroll:true});
       }}>
+      {restoreNotice && <div className="s-note s-row" role="status">
+        <span>{tx("已還原上次未保存的簡報草稿。準備好就保存。", "Restored your unsaved brief draft. Save when you're ready.")}</span>
+        <button type="button" className="cs-quiet" onClick={() => setRestoreNotice(false)}>{tx("知道了", "Got it")}</button>
+      </div>}
       {sections.some(section => section.sourceIds.length > 0) && <p className="s-muted">
         {tx("來源標記會跟隨段落移動。移除來源後，請重建相關段落。", "Sources move with each section. If you remove a source, rebuild the affected sections.")}
       </p>}
