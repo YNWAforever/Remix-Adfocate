@@ -1304,6 +1304,15 @@ it("discards unsaved brief edits after confirmation and clears the cached draft"
   await waitFor(()=>expect(sessionStorage.getItem(key)).toBeNull());
 });
 
+it("shows a live character count for each brief section",()=>{
+  prepare();
+  expect(screen.getByText("19 / 3000")).toBeInTheDocument();
+  expect(screen.getByText("11 / 3000")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed"}});
+  expect(screen.getByText("7 / 3000")).toBeInTheDocument();
+  expect(screen.queryByText("19 / 3000")).not.toBeInTheDocument();
+});
+
 it("renames the thread from the latest substantive turn",async()=>{
   h.detail={...h.detail!,messages:[
     {id:"m1",role:"user",content:"Plan my café launch",created_at:"2026-12-14"},

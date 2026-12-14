@@ -160,7 +160,12 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
         {restorable?.index === i && undoRow}
         <div className="s-brief-section">
           <div className="cs-section-tools">
-            <label htmlFor={field}>{tx("段落", "Section")} {number}</label>
+            <span className="cs-section-head">
+              <label htmlFor={field}>{tx("段落", "Section")} {number}</label>
+              <small className="cs-section-count" aria-label={tx(`${section.text.length} 個字，上限 ${sectionLimit}`, `${section.text.length} characters, limit ${sectionLimit}`)}>
+                {section.text.length} / {sectionLimit}
+              </small>
+            </span>
             {editedIds.has(section.id) && <span className="cs-section-edited">{tx("未保存變更","Unsaved change")}</span>}
             <button type="button" className="cs-quiet cs-draft-trigger" disabled={!eligible(section)}
               aria-haspopup="dialog" aria-label={tx(`AI 編輯段落 ${number}`,`AI edit section ${number}`)}

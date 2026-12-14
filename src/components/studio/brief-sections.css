@@ -6,6 +6,9 @@
 }
 .cs-section-tools { margin: -8px -6px 0 0; }
 .cs-section-tools label { margin-right: auto; font-weight: 600; font-size: 14px; }
+.cs-section-head { display: inline-flex; align-items: baseline; gap: 6px; margin-right: auto; }
+.cs-section-tools .cs-section-head label { margin-right: 0; }
+.cs-section-count { font-weight: 400; font-size: 12px; color: var(--s-muted); font-variant-numeric: tabular-nums; }
 .cs-section-edited { font-size: 12px; color: #92045e; background: #fff2f9; border-radius: 8px; padding: 1px 6px; }
 .cs-section-tools .cs-icon:disabled { opacity: .32; }
 .cs-section-tools .cs-section-remove { margin-left: 4px; color: #963a28; }
