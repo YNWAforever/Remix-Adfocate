@@ -357,6 +357,85 @@ it("shows which read-only data backed a saved reply",async()=>{
   expect(document.querySelector(".s-why")).toHaveTextContent("workspace_missions");
   expect(document.querySelector(".s-why")).toHaveTextContent("ok");
 });
+describe("AI draft suggestions",()=>{
+  beforeEach(()=>mockStudioDialog());
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const field=()=>screen.getByRole("textbox",{name:"段落 1"}) as HTMLTextAreaElement;
+  function open() {
+    const el=field();
+    el.focus();
+    const start=el.value.lastIndexOf("idea");
+    el.setSelectionRange(start,start+4);
+    fireEvent.click(button("AI 編輯段落 1"));
+  }
+
+  it("only sends the selected occurrence, rejects cleanly, then accepts an edited replacement with original source links",async()=>{
+    const request=vi.spyOn(api,"apiFetch").mockResolvedValue({suggestion:"line"});
+    prepare();
+    const text="First idea. Second idea. Leave this alone.";
+    fireEvent.change(field(),{target:{value:text}});
+    const note=screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(note,{target:{value:"unsent private note"}});
+    open();
+    fireEvent.click(button("翻譯"));
+    fireEvent.click(button("取得建議"));
+    await screen.findByRole("button",{name:"拒絕"});
+    const [path,init]=request.mock.calls[0];
+    expect(path).toBe("/assistant/draft-edit");
+    expect(JSON.parse(String(init?.body))).toMatchObject({passage:"idea",action:"translate",target:"English",threadId:"thread",revision:2});
+    expect(String(init?.body)).not.toMatch(/First|Second|Leave this|private note|Private observation/);
+    expect(field()).toHaveValue(text);
+    fireEvent.click(button("拒絕"));
+    expect(field()).toHaveValue(text);
+    open();
+    fireEvent.click(button("取得建議"));
+    const proposed=await screen.findByRole("textbox",{name:"建議版本"});
+    fireEvent.change(proposed,{target:{value:"hook"}});
+    fireEvent.click(button("接受修改"));
+    expect(field()).toHaveValue("First idea. Second hook. Leave this alone.");
+    expect(field().value.slice(field().selectionStart,field().selectionEnd)).toBe("hook");
+    expect(note).toHaveValue("unsent private note");
+    expect(h.chat).not.toHaveBeenCalled();
+    expect(h.mutate).not.toHaveBeenCalled();
+    expect(field().closest(".s-brief-section")).toHaveTextContent("Private note");
+    fireEvent.click(button("保存私人簡報"));
+    expect(h.mutate.mock.calls[0][0].payload.sections[0]).toEqual({id:"private-section",sourceIds:["private"],text:"First idea. Second hook. Leave this alone."});
+  });
+
+  it("does not truncate a long suggestion or apply a result after revocation",async()=>{
+    vi.spyOn(api,"apiFetch").mockResolvedValue({suggestion:"長".repeat(3000)});
+    const view=prepare();
+    fireEvent.change(field(),{target:{value:"Another idea."}});
+    open();
+    fireEvent.click(button("取得建議"));
+    expect(await screen.findByRole("button",{name:"接受修改"})).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox",{name:"建議版本"}),{target:{value:"short"}});
+    expect(button("接受修改")).toBeEnabled();
+    h.detail!.sources[0].revoked_at="2026-12-14";
+    view.rerender(<StudioWorkspace threadId="thread"/>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(button("AI 編輯段落 1")).toBeDisabled();
+    expect(field()).toHaveValue("Another idea.");
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+
+  it("aborts a cancelled request and ignores late suggestions", async()=>{
+    let finish!:(result:{suggestion:string})=>void;
+    const request=vi.spyOn(api,"apiFetch").mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+    prepare();
+    fireEvent.change(field(),{target:{value:"This idea."}});
+    open();
+    fireEvent.click(button("取得建議"));
+    fireEvent.click(button("取消"));
+    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    finish({suggestion:"late"});
+    await Promise.resolve();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(field()).toHaveValue("This idea.");
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+});
+
 function prepare() {
   const view=render(<StudioWorkspace threadId="thread"/>);
   fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));

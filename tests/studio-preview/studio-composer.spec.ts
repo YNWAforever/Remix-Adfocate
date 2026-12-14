@@ -258,3 +258,92 @@ for (const width of [320, 375, 768, 1280]) {
     });
   }
 }
+
+for (const width of [320,375,768,1280]) {
+  for (const en of [true,false]) {
+    test((en?"English":"Chinese")+" AI draft edits at "+width, async ({page,baseURL})=>{
+      await page.setViewportSize({width,height:width<400?740:860});
+      const liveCalls:string[]=[];
+      await page.route("**/*",route=>{
+        const url=new URL(route.request().url());
+        if (url.pathname.includes("/api/")) liveCalls.push(url.pathname);
+        return url.origin===baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button=(name:string)=>page.getByRole("button",{name,exact:true});
+      const field=(name:string)=>page.getByRole("textbox",{name,exact:true});
+      if(en) await button("切換語言").click();
+      const start=field(en?"What would you like to ask?":"想問甚麼？");
+      await start.fill("Weekend café");
+      await start.press("Enter");
+      const draft=field(en?"Continue the conversation":"繼續討論");
+      await draft.fill("Unsent note");
+      const url=page.url();
+      await page.getByRole("tab",{name:en?"Brief & output":"簡報與成果"}).click();
+      await button(en?"Add my own idea":"加入自己的構思").click();
+      const section=field(en?"Section 1":"段落 1");
+      const original=en?"A quiet morning at the café.":"咖啡店裡寧靜的早晨。";
+      const before=original+"\n\n"+original+"\n\nClosing line.";
+      await section.fill(before);
+      const edit=button(en?"AI edit section 1":"AI 編輯段落 1");
+      const modal=page.getByRole("dialog");
+      const apply=button(en?"Accept edit":"接受修改");
+      const suggest=button(en?"Suggest edit":"取得建議");
+      const reject=button(en?"Reject":"拒絕");
+      const suggested=field(en?"Suggested wording":"建議版本");
+      const select=async()=>{
+        await section.evaluate((el:HTMLTextAreaElement,value)=>{
+          el.focus();
+          const start=el.value.lastIndexOf(value);
+          el.setSelectionRange(start,start+value.length);
+        },original);
+        await edit.click();
+        await expect(modal.locator("blockquote")).toHaveText(original);
+      };
+      // No selection never sends a whole section silently.
+      await section.press("Control+End");
+      await edit.click();
+      await expect(suggest).toBeDisabled();
+      await button(en?"Use whole section":"使用整段").click();
+      await expect(suggest).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(modal).toBeHidden();
+      await expect(section).toHaveValue(before);
+      await select();
+      await suggest.click();
+      await expect(suggested).not.toHaveValue(original);
+      await reject.click();
+      await expect(section).toHaveValue(before);
+      await select();
+      await button(en?"Tone":"調整語氣").click();
+      await page.getByRole("combobox",{name:en?"Tone of voice":"語氣"}).selectOption("Professional");
+      await suggest.click();
+      await expect(suggested).toHaveValue(en?/key point/:/重點/);
+      await button(en?"Refine":"再調整").click();
+      await button(en?"Platform":"轉換平台").click();
+      await page.getByRole("combobox",{name:en?"Adapt for":"目標平台"}).selectOption("TikTok");
+      await suggest.click();
+      await expect(suggested).toHaveValue(en?/Close-up/:/近鏡/);
+      await reject.click();
+      await select();
+      await button(en?"Translate":"翻譯").click();
+      await field(en?"Additional instructions (optional)":"補充指示（可選）").fill("Keep it simple");
+      await suggest.click();
+      await expect(suggested).toHaveValue(en?"咖啡店裡寧靜的早晨。":"A quiet morning at the café.");
+      await expect(section).toHaveValue(before);
+      await suggested.fill("The edited line.");
+      await expect(apply).toBeInViewport();
+      expect(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await apply.click();
+      await expect(section).toHaveValue(original+"\n\nThe edited line.\n\nClosing line.");
+      await expect(section).toBeFocused();
+      await expect(draft).toHaveValue("Unsent note");
+      await expect(button(en?"Save private brief":"保存私人簡報")).toBeEnabled();
+      await expect(page.getByText(en?"Saved in this preview.":"已儲存到此預覽。")).toHaveCount(0);
+      expect(page.url()).toBe(url);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      expect(liveCalls).toEqual([]);
+    });
+  }
+}

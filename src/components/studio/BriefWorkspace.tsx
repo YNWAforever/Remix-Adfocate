@@ -37,7 +37,8 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
     if (!el) return;
     function collapseOnEscape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing ||
-        event.keyCode === 229 || event.target instanceof HTMLSelectElement) return;
+        event.keyCode === 229 || event.target instanceof HTMLSelectElement ||
+        (event.target instanceof Element && event.target.closest("dialog"))) return;
       event.stopPropagation();
       onCollapse();
     }

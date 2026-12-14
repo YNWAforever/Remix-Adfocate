@@ -1,13 +1,16 @@
-import { Fragment, useLayoutEffect, useRef } from "react";
-import { ArrowDown, ArrowUp, Paperclip, Plus, Trash2, Undo2 } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Paperclip, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
 import type { StudioSection, StudioSource } from "@/lib/studio/types";
 import { maxBriefSections as maxSections } from "@/lib/studio/revision";
+import { sectionLimit } from "@/lib/studio/draftEdit";
+import type { Span } from "@/lib/studio/selectionRewrite";
+import { DraftEdit, draftSpan } from "./DraftEdit";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-sections.css";
 
 export type RemovedSection = { section: StudioSection; index: number; revision: number };
 
-export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked }: {
+export function BriefSections({ sections, sources, threadId, revision, removed, onChange, locked, canEdit, onLoginRequired }: {
   sections: StudioSection[];
   sources: StudioSource[];
   threadId: string;
@@ -15,15 +18,32 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   removed: RemovedSection | null;
   onChange: (next: StudioSection[], removed: RemovedSection | null) => void;
   locked: boolean;
+  canEdit: boolean;
+  onLoginRequired: () => void;
 }) {
   const tx = useStudioText();
   const focus = useRef<string | null>(null);
   const undo = useRef<HTMLButtonElement>(null);
+  const [editing,setEditing]=useState<{
+    section:StudioSection; threadId:string; revision:number; initial:Span | null;
+  } | null>(null);
+  const highlight = useRef<Span | null>(null);
+  const eligible = (section:StudioSection) => canEdit && !locked && !!section.text.trim() &&
+    section.sourceIds.every(id=>sources.some(s=>s.id===id && s.thread_id===threadId && !s.integration && !s.revoked_at));
+  const activeEdit = editing && editing.threadId===threadId && editing.revision===revision &&
+    sections.includes(editing.section) && eligible(editing.section) ? editing : null;
+  useEffect(()=>{
+    if (editing && !activeEdit) setEditing(null);
+  },[editing,activeEdit]);
   useLayoutEffect(() => {
     if (!focus.current) return;
     const target = focus.current === "undo" ? undo.current : document.getElementById(focus.current);
     focus.current = null;
     target?.focus();
+    if (highlight.current && target instanceof HTMLTextAreaElement) {
+      target.setSelectionRange(highlight.current.start,highlight.current.end);
+    }
+    highlight.current=null;
   }, [sections]);
 
   // Recheck source access at render time. Undo must never resurrect revoked text.
@@ -35,6 +55,21 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
       });
   }
   const restorable = removed && canRestore(removed) ? removed : null;
+  function startEdit(section:StudioSection) {
+    const field=document.getElementById("brief-"+section.id);
+    if (!(field instanceof HTMLTextAreaElement) || !eligible(section)) return;
+    setEditing({section,threadId,revision,initial:draftSpan(section.text,field.selectionStart,field.selectionEnd)});
+  }
+  function accept(span:Span,replacement:string) {
+    if (!activeEdit || !replacement.trim()) return;
+    const section=activeEdit.section;
+    const text=section.text.slice(0,span.start)+replacement+section.text.slice(span.end);
+    if (text.length>sectionLimit) return;
+    setEditing(null);
+    focus.current="brief-"+section.id;
+    highlight.current={start:span.start,end:span.start+replacement.length};
+    onChange(sections.map(item=>item===section ? {...item,text} : item),restorable);
+  }
   function move(index: number, direction: -1 | 1) {
     const next = sections.slice();
     const [section] = next.splice(index, 1);
@@ -66,6 +101,8 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   </div>;
 
   return <>
+    {activeEdit && <DraftEdit text={activeEdit.section.text} threadId={threadId} revision={revision}
+      initial={activeEdit.initial} onClose={()=>setEditing(null)} onAccept={accept} onLoginRequired={onLoginRequired}/>}
     {sections.map((section, i) => {
       const number = i + 1;
       const field = "brief-" + section.id;
@@ -77,6 +114,11 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
         <div className="s-brief-section">
           <div className="cs-section-tools">
             <label htmlFor={field}>{tx("段落", "Section")} {number}</label>
+            <button type="button" className="cs-quiet cs-draft-trigger" disabled={!eligible(section)}
+              aria-haspopup="dialog" aria-label={tx(`AI 編輯段落 ${number}`,`AI edit section ${number}`)}
+              onClick={()=>startEdit(section)}>
+              <Sparkles aria-hidden="true"/>{tx("AI 編輯","AI edit")}
+            </button>
             <button type="button" className="cs-icon" title={up} aria-label={up}
               disabled={locked || !i} onClick={() => move(i, -1)}><ArrowUp/></button>
             <button type="button" className="cs-icon" title={down} aria-label={down}
@@ -84,7 +126,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
             <button type="button" className="cs-icon cs-section-remove" title={discard} aria-label={discard}
               disabled={locked} onClick={() => remove(i)}><Trash2/></button>
           </div>
-          <textarea id={field} maxLength={3000} value={section.text} readOnly={locked}
+          <textarea id={field} maxLength={sectionLimit} value={section.text} readOnly={locked}
             onChange={event => onChange(sections.map(s => s.id === section.id ? {...s, text:event.target.value} : s), restorable)}/>
           <div className="s-row">
             {section.sourceIds.length ? section.sourceIds.map(id =>

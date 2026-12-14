@@ -13,13 +13,15 @@ type Row = Record<string, unknown>;
 function db(rows: Record<string, Row[]>) {
   const from = (table: string) => {
     const filters: Row = {};
+    const exclusions: Row = {};
     const q: Record<string, unknown> = {
       select() { return q; },
+      neq(key:string,value:unknown) { exclusions[key]=value; return q; },
       eq(key: string, value: unknown) { filters[key] = value; return q; },
       order() { return q; },
       limit() { return q; },
       then(resolve: (value: unknown) => unknown) {
-        const data = (rows[table] ?? []).filter(row => Object.entries(filters).every(([key, value]) => {
+        const data = (rows[table] ?? []).filter(row => Object.entries(exclusions).every(([key,value])=>row[key]!==value) && Object.entries(filters).every(([key, value]) => {
           if (Array.isArray(value)) return value.includes(row[key]);
           return row[key] === value;
         }));
@@ -47,6 +49,7 @@ const iso = (offsetMs: number) => new Date(now + offsetMs).toISOString();
 beforeEach(() => {
   h.db = db({
     assistant_requests: [
+      {workspace_id:"w1",state:"unknown",context_version:"studio-draft-edit-v1",created_at:iso(-1000)},
       { workspace_id: "w1", state: "saved", created_at: iso(-60 * 60 * 1000) },
       { workspace_id: "w1", state: "failed", created_at: iso(-3 * 60 * 60 * 1000) },
       { workspace_id: "w1", state: "saved", created_at: iso(-3 * 24 * 60 * 60 * 1000) },
