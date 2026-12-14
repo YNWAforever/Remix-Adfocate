@@ -24,10 +24,10 @@ import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefSections, type RemovedSection } from "./BriefSections";
 import { StudioFrame } from "./StudioFrame";
-import { StudioBrandSettings } from "./StudioBrandSettings";
+import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { useI18n } from "@/lib/i18n";
-import { replySections } from "@/lib/studio/revision";
+import { maxBriefSections, replySections } from "@/lib/studio/revision";
 import { followUps, memoryCandidate, splitChoices } from "@/lib/studio/conversation";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
@@ -166,6 +166,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const [sections, setSections] = useState<StudioSection[]>(latest?.sections ?? []);
+  const [replyChoice, setReplyChoice] = useState<{ parts: string[]; answer: string; revision: number } | null>(null);
+  const focusAdded = useRef<string | null>(null);
   const [removedSection, setRemovedSection] = useState<RemovedSection | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [confirmed, setConfirmed] = useState(false), [feedback, setFeedback] = useState("");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
@@ -206,7 +208,16 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const copyTrigger = useRef<HTMLElement | null>(null);
   const briefHeading = useRef<HTMLHeadingElement | null>(null);
   const focusCopied = useRef(false);
-  useEffect(() => { if (focusCopied.current && tab === "brief") { briefHeading.current?.focus(); focusCopied.current = false; } });
+  useEffect(() => {
+    if (tab !== "brief") return;
+    if (focusAdded.current) {
+      document.getElementById("brief-" + focusAdded.current)?.focus();
+      focusAdded.current = null;
+    } else if (focusCopied.current) {
+      briefHeading.current?.focus();
+      focusCopied.current = false;
+    }
+  });
   const my = useMyMissions(undefined, review?.request);
   const workspace = useQuery({ queryKey:["active-mission",submissionId], queryFn:() => apiFetch<ActiveMissionWorkspace>(`/my-missions/${submissionId}/workspace`), enabled:Boolean(submissionId) });
   const workItem = workspace.data?.workItems.find(i => i.id === workItemId);
@@ -403,18 +414,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     }
   }
 
-  function applyProposal(proposal: { kind: "brief"; sections: string[] }) {
-    if (dirty && !window.confirm(tx("用這個建議取代未保存的簡報？", "Replace the unsaved brief with this suggestion?"))) return;
-    if (pendingCommand.current) return;
+  function applyProposal(proposal: { kind: "brief"; sections: string[] }, mode: "ask" | "append" | "replace" = "ask") {
+    if (pendingCommand.current || command.isPending || proposalSaving !== null) return;
+    const append = mode === "append";
+    if (append && sections.length + proposal.sections.length > maxBriefSections) return;
+    if (mode === "ask" && dirty && !window.confirm(tx("用這個建議取代未保存的簡報？", "Replace the unsaved brief with this suggestion?"))) return;
     const sourceIds = activeSources.slice(0, 12).map(source => source.id);
-    setRemovedSection(null);
-    setSections(proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds })));
-    setCopiedFromVersion(null); setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
+    const added = proposal.sections.map(text => ({ id: crypto.randomUUID(), text, sourceIds }));
+    if (append) {
+      setSections([...sections, ...added]);
+      focusAdded.current = added[0].id;
+    } else {
+      setRemovedSection(null);
+      setSections(added);
+      setCopiedFromVersion(null);
+      focusCopied.current = true;
+    }
+    setReplyChoice(null);
+    setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
     setPendingCopyId(null); setSavedCopy(null); confirmedKey.current = "";
     setConfirmed(false);
     setPendingProposals([]);
     setTab("brief");
-    focusCopied.current = true;
     setFeedback("");
   }
   async function save() {
@@ -452,6 +473,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
     candidate && !brand.profile.memories.some(m => m.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase());
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
+  const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && tab === "chat";
+  const choice = canUseReply && replyChoice?.answer === lastAnswer?.id && replyChoice?.revision === detail.thread.revision
+    ? replyChoice : null;
+  const fits = choice && sections.length + choice.parts.length <= maxBriefSections;
   const active = selection?.answer === lastAnswer?.id ? selection : null;
   function suggest(text: string) {
     if (!lastAnswer) return;
@@ -525,6 +550,21 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       if (tab === "chat") setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
     }}>
       <div className="cs-column">
+        {choice && <StudioDialog className="cs-brief-choice" title={tx("如何使用這則回覆？", "Use this reply in your brief?")} onClose={() => setReplyChoice(null)}>
+          <div className="cs-brief-options">
+            <blockquote>{choice.parts[0]}</blockquote>
+            <button type="button" className="s-btn s-primary" disabled={!fits}
+              onClick={() => applyProposal({kind:"brief", sections:choice.parts}, "append")}>
+              {tx("加入簡報末段", "Add to end of brief")}
+            </button>
+            {!fits && <small>{tx("簡報最多 12 段，請先騰出空間。", "A brief holds 12 sections. Free up space to add this reply.")}</small>}
+            <button type="button" className="s-btn"
+              onClick={() => applyProposal({kind:"brief", sections:choice.parts}, "replace")}>
+              {dirty ? tx("取代未保存的草稿", "Replace unsaved draft") : tx("另起草稿", "Start a new draft")}
+            </button>
+            <button type="button" className="cs-quiet" onClick={() => setReplyChoice(null)}>{tx("取消", "Cancel")}</button>
+          </div>
+        </StudioDialog>}
         <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
           onReuse={ready && tab === "chat" && canInsert ? reuse : undefined}
           onRefine={ready && tab === "chat" && canInsert && !choices.length && !partialContinuation ? request => {
@@ -532,9 +572,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             composer.current?.focus({ preventScroll: true });
             return true;
           } : undefined}
-          onDraft={ready && canDraft && canInsert && !choices.length && !partialContinuation && tab === "chat" ? text => {
+          onDraft={canUseReply ? text => {
             const parts = replySections(text);
-            if (parts) applyProposal({ kind: "brief", sections: parts });
+            if (!parts) return;
+            if (sections.length) setReplyChoice({ parts, answer: lastAnswer.id, revision: detail.thread.revision });
+            else applyProposal({ kind: "brief", sections: parts });
           } : undefined}>
           {busy && <div className="cs-pending" role="status" aria-live="polite">
             <span className="s-typing" aria-hidden="true"><i/><i/><i/></span>
