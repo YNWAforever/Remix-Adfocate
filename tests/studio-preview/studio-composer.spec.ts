@@ -256,6 +256,77 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(undo).not.toBeVisible();
       expect(page.url()).toEqual(thread);
     });
+
+    test(lang + " brief preview at " + width, async ({ page, baseURL }) => {
+      const en = lang === "en";
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/")
+          ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const start = field(en ? "What would you like to ask?" : "想問甚麼？");
+      await start.fill("Weekend café");
+      await start.press("Enter");
+      const draft = field(en ? "Continue the conversation" : "繼續討論");
+      await draft.fill(en ? "Write a caption" : "幫我寫文案");
+      await draft.press("Enter");
+      const thread = page.url();
+      const open = button(en ? "Edit as brief" : "編輯成簡報");
+      await expect(open).toBeVisible();
+      await draft.fill("Unsent chat note");
+      await open.click();
+      const editor = page.getByRole("tabpanel", { name: en ? "Brief & output" : "簡報與成果" });
+      const first = field(en ? "Section 1" : "段落 1");
+      await expect(first).toBeVisible();
+      await first.fill("Opening scene\n\nSecond line");
+      const previewButton = button(en ? "Preview brief" : "預覽簡報");
+      await previewButton.click();
+      const preview = page.getByRole("article", { name: en ? "Brief preview" : "簡報預覽" });
+      await expect(preview).toBeVisible();
+      await expect(preview.getByRole("heading", { name: en ? "Section 1" : "段落 1" })).toBeVisible();
+      await expect(preview.locator(".cs-brief-preview-text").first()).toHaveText("Opening scene\n\nSecond line");
+      await expect(first).toHaveCount(0);
+      await expect(draft).toHaveValue("Unsent chat note");
+      expect(page.url()).toBe(thread);
+      const editButton = button(en ? "Edit brief" : "編輯簡報");
+      await expect(editButton).toBeInViewport();
+      await expect(editButton).toBeFocused();
+      const save = button(en ? "Save private brief" : "保存私人簡報");
+      expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      expect(await preview.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      const actions = await editor.locator(".cs-brief-actions").evaluate(el => ({
+        overflow: el.scrollWidth - el.clientWidth,
+        labelOverflow: el.querySelector(":scope > span")!.scrollWidth - el.querySelector(":scope > span")!.clientWidth,
+        buttons: Array.from(el.querySelectorAll("button"), button => ({
+          overflow: button.scrollWidth - button.clientWidth,
+          height: button.getBoundingClientRect().height,
+        })),
+      }));
+      expect(actions.overflow).toBeLessThanOrEqual(1);
+      expect(actions.labelOverflow).toBeLessThanOrEqual(1);
+      for (const action of actions.buttons) {
+        expect(action.overflow).toBeLessThanOrEqual(1);
+        expect(action.height).toBeLessThanOrEqual(48);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await editButton.click();
+      await expect(first).toHaveValue("Opening scene\n\nSecond line");
+      await expect(previewButton).toBeFocused();
+      await previewButton.click();
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expect(page.getByText(en ? "Saved in this preview." : "已儲存到此預覽。")).toBeVisible();
+      await expect(preview).toBeVisible();
+      await expect(save).toBeDisabled();
+      await expect(draft).toHaveValue("Unsent chat note");
+      expect(page.url()).toBe(thread);
+    });
   }
 }
 
