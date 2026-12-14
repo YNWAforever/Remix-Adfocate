@@ -16,14 +16,19 @@ type Localize = (zh: string, en: string) => string;
 
 // Reference the last reply through the existing thread. Never copy model output
 // into a new user instruction or treat a one-off tone change as brand memory.
-export function revisionRequest(selected: readonly Revision[], tx: Localize) {
+export function revisionInstructions(selected: readonly Revision[], tx: Localize) {
   const parts = selected.map(key => {
     const {instruction} = revisionOptions.find(option => option.key === key)!;
     return tx(instruction[0], instruction[1]);
   });
   const instructions = parts.length > 2 ? parts.slice(0, -1).join(", ") + ", and " + parts.at(-1) : parts.join(" and ");
+  return tx(parts.join("、"), instructions);
+}
+
+export function revisionRequest(selected: readonly Revision[], tx: Localize, custom = "") {
+  const instructions = [revisionInstructions(selected,tx), custom.trim()].filter(Boolean).join(tx("。", ". "));
   return tx(
-    `${revisionPrefixes[0]}${parts.join("、")}。保留已確認的事實，不要新增產品聲稱或優惠。`,
+    `${revisionPrefixes[0]}${instructions}。保留已確認的事實，不要新增產品聲稱或優惠。`,
     `${revisionPrefixes[1]}${instructions}. Keep confirmed facts and add no product claims or offers.`,
   );
 }

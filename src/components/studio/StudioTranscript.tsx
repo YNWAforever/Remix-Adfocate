@@ -55,7 +55,7 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
       <CopyReply text={message.content}/>
       {earlier && <CompareReplies key={appliedReply} earlier={earlier} latest={message} onDraft={onDraft}/>}
       {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
-      {onRefine && <RefineReply onAdd={onRefine}/>}
+      {onRefine && <RefineReply onAdd={onRefine} text={message.content} onRegenerate={onRewrite}/>}
       {onRewrite && <RewriteSelection key={message.id + ":" + back} text={message.content} back={back} onRewrite={onRewrite}/>}
     </div>}
   </article>;
