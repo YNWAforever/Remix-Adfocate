@@ -152,7 +152,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [finding, setFinding] = useState(false);
   const targetMessage = useRef<string | null>(null);
   const [following, setFollowing] = useState(true);
-  const [selection, setSelection] = useState<{ answer: string; base: string; items: string[] } | null>(null);
+  const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
   const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   function clearSuggestions() {
@@ -478,20 +478,35 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     ? replyChoice : null;
   const fits = choice && sections.length + choice.parts.length <= maxBriefSections;
   const active = selection?.answer === lastAnswer?.id ? selection : null;
+  const mixing = !!choices.length && !!active?.mixing;
+  function toggleMix() {
+    if (!lastAnswer || !canInsert) return;
+    if (mixing && active) {
+      setInput(active.base);
+      clearSuggestions();
+    } else {
+      setSelection({answer: lastAnswer.id, base: active?.base ?? input, items: active?.items ?? [], mixing: true});
+      setBeforeAddition(null);
+      setTooLong(false);
+    }
+  }
   function suggest(text: string) {
-    if (!lastAnswer) return;
+    if (!lastAnswer || !canInsert) return;
     const base = active?.base ?? input;
     const previous = active?.items ?? [];
     const items = previous.includes(text) ? previous.filter(item => item !== text)
-      : choices.length ? [text] : [...previous, text];
-    const next = items.length ? extendDraft(base, items.join("\n")) : base;
+      : choices.length && !mixing ? [text] : [...previous, text];
+    const addition = mixing && items.length > 1
+      ? [tx("請結合以下方向：", "Combine these directions:"), ...items.map(item => "- " + item)].join("\n")
+      : items.join("\n");
+    const next = items.length ? extendDraft(base, addition) : base;
     setTooLong(next === null);
     if (next === null) return;
     setBeforeAddition(null);
-    setSelection(items.length ? {answer: lastAnswer.id, base, items} : null);
+    setSelection(items.length || mixing ? {answer: lastAnswer.id, base, items, mixing} : null);
     setInput(next);
     setRetryMessage(null);
-    composer.current?.focus();
+    if (!mixing) composer.current?.focus();
   }
   function appendToDraft(text: string) {
     const next = extendDraft(input, text);
@@ -587,21 +602,30 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           {pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("確認後才會保存，你也可以先修改。", "Review or edit before saving.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}
           {ready && tab === "chat" && <div className="cs-guidance">
             <div className="cs-followup-head">
-              <span>{choices.length ? tx("選一個再修改", "Pick one to edit") : tx("下一步可多選", "Combine next steps")}</span>
+              {choices.length ? <div className="cs-choice-mode">
+                <span aria-live="polite">{mixing
+                  ? tx(`已選 ${active?.items.length} 項`, `${active?.items.length} selected`)
+                  : tx("選一個再修改", "Pick one to edit")}</span>
+                <button type="button" className="cs-quiet" aria-pressed={mixing} onClick={toggleMix} disabled={!canInsert}>
+                  {mixing ? <X aria-hidden="true"/> : <Plus aria-hidden="true"/>}
+                  {mixing ? tx("取消組合", "Cancel mix") : tx("組合選項", "Combine options")}
+                </button>
+              </div> : <span>{tx("下一步可多選", "Combine next steps")}</span>}
               {brand && <button type="button" className="cs-quiet" onClick={manageMemory}>
                 <Brain aria-hidden="true"/>{brand.profile.memoryEnabled
                   ? tx(`品牌記憶 · ${brand.profile.memories.length}`, `Brand memory · ${brand.profile.memories.length}`)
                   : tx("記憶已暫停", "Memory paused")}
               </button>}
             </div>
-            <div className={choices.length ? "cs-options" : "cs-ideas"} role="group"
+            <div className={choices.length ? "cs-options" : "cs-ideas"} data-mixing={mixing || undefined} role="group"
               aria-label={choices.length ? tx("回覆選項", "Reply choices") : tx("下一步", "Next steps")}>
               {(choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx)).map((text,i) => {
                 const picked = !!active?.items.includes(text);
-                return <button type="button" className="cs-chip" key={text} aria-pressed={picked} onClick={() => suggest(text)}>
+                return <button type="button" className="cs-chip" key={text} aria-pressed={picked} disabled={!canInsert} onClick={() => suggest(text)}>
                   {choices.length > 0 && <b>{"ABC"[i]}</b>}
                   <span>{text}</span>
-                  {picked ? <Check aria-hidden="true"/> : !choices.length && <Plus aria-hidden="true"/>}
+                  {mixing ? <span className="cs-pick" aria-hidden="true">{picked && <Check/>}</span>
+                    : picked ? <Check aria-hidden="true"/> : !choices.length && <Plus aria-hidden="true"/>}
                 </button>;
               })}
             </div>

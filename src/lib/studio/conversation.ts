@@ -1,4 +1,5 @@
 import type { StudioMessage, StudioTopic } from "./types";
+import { creativeTasks, type CreativeTask } from "./creativeTasks";
 import { MEMORY_LENGTH } from "./brand";
 
 // These signals guide the UI only. Keep the original request intact for the assistant.
@@ -20,15 +21,27 @@ export function inferTopic(text: string): StudioTopic {
 // Only inspect the creator's turns. A new explicit goal supersedes the previous one.
 export function followUps(messages: readonly Pick<StudioMessage, "role" | "content">[], fallback: StudioTopic, tx: Localize) {
   let topics: StudioTopic[] = [];
+  let requested: CreativeTask[] = [];
   for (const turn of messages.slice(-8).reverse()) {
     if (turn.role !== "user") continue;
     topics = topicSignals(turn.content);
+    requested = creativeTasks(turn.content);
+    if (requested.length && !topics.includes("creation")) topics.push("creation");
     if (topics.length) break;
   }
   if (!topics.length) topics = [fallback];
-  const groups = topics.map(topic => nextSteps(topic, tx));
+  const groups = topics.map(topic => {
+    if (topic !== "creation" || !requested.length) return nextSteps(topic, tx);
+    const [angle, caption, script] = nextSteps(topic, tx);
+    const steps: [CreativeTask, string][] = [
+      ["caption", caption], ["script", script],
+      ["shot list", tx("整理拍攝清單", "Make a shot list")],
+      ["hooks", tx("建議三個開場白", "Suggest three hooks")],
+    ];
+    return [angle, ...steps.filter(([task]) => !requested.includes(task)).map(([, label]) => label)];
+  });
   // Give each goal a turn before offering a second suggestion for the same goal.
-  return [...groups.map(group => group[0]), ...groups[0].slice(1)].slice(0, 3);
+  return [...new Set([...groups.map(group => group[0]), ...groups[0].slice(1)])].slice(0, 3);
 }
 
 export function splitChoices(answer: string) {
