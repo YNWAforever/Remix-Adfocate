@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Paperclip, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Paperclip, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
 import type { StudioSection, StudioSource } from "@/lib/studio/types";
 import { maxBriefSections as maxSections } from "@/lib/studio/revision";
 import { sectionLimit } from "@/lib/studio/draftEdit";
@@ -116,6 +116,14 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
     focus.current = "brief-" + section.id;
     onChange([...sections, section], restorable);
   }
+  function duplicate(index: number) {
+    if (locked || sections.length >= maxSections) return;
+    const copy = {...sections[index], id: crypto.randomUUID()};
+    const next = sections.slice();
+    next.splice(index + 1, 0, copy);
+    focus.current = "brief-" + copy.id;
+    onChange(next, restorable);
+  }
 
   const undoRow = restorable && <div className="cs-section-undo" role="status">
     <span>{tx(`已移除段落 ${restorable.index + 1}`, `Section ${restorable.index + 1} removed`)}</span>
@@ -131,6 +139,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
       const field = "brief-" + section.id;
       const up = tx(`上移段落 ${number}`, `Move section ${number} up`);
       const down = tx(`下移段落 ${number}`, `Move section ${number} down`);
+      const copyLabel = tx(`複製段落 ${number}`, `Duplicate section ${number}`);
       const discard = tx(`移除段落 ${number}`, `Remove section ${number}`);
       return <Fragment key={section.id}>
         {restorable?.index === i && undoRow}
@@ -147,6 +156,8 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
               disabled={locked || !i} onClick={() => move(i, -1)}><ArrowUp/></button>
             <button type="button" className="cs-icon" title={down} aria-label={down}
               disabled={locked || number === sections.length} onClick={() => move(i, 1)}><ArrowDown/></button>
+            <button type="button" className="cs-icon" title={copyLabel} aria-label={copyLabel}
+              disabled={locked || sections.length >= maxSections} onClick={() => duplicate(i)}><Copy size={15}/></button>
             <button type="button" className="cs-icon cs-section-remove" title={discard} aria-label={discard}
               disabled={locked} onClick={() => remove(i)}><Trash2/></button>
           </div>

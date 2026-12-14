@@ -469,7 +469,7 @@ describe("AI draft suggestions",()=>{
 
   it("marks only changed sections when they are edited or moved",async()=>{
     prepare();
-    const first=screen.getByRole("textbox",{name:"段落 1"});
+    const first=screen.getByRole("textbox",{name:"段落 1"}) as HTMLTextAreaElement;
     const second=screen.getByRole("textbox",{name:"段落 2"});
     expect(screen.queryAllByText("未保存變更")).toHaveLength(0);
     fireEvent.change(first,{target:{value:"Reworded private observation"}});
@@ -478,6 +478,22 @@ describe("AI draft suggestions",()=>{
     expect(second.closest(".s-brief-section")).not.toHaveTextContent("未保存變更");
     fireEvent.click(screen.getByRole("button",{name:"上移段落 2"}));
     expect(screen.getAllByText("未保存變更")).toHaveLength(2);
+  });
+
+  it("duplicates a section in place and focuses the copy without touching its source links",()=>{
+    prepare();
+    const first=screen.getByRole("textbox",{name:"段落 1"}) as HTMLTextAreaElement;
+    const before=first.value;
+    fireEvent.click(screen.getByRole("button",{name:"複製段落 1"}));
+    const copies=screen.getAllByRole("textbox").filter(node=>(node as HTMLTextAreaElement).value===before);
+    expect(copies).toHaveLength(2);
+    const copy=screen.getByRole("textbox",{name:"段落 2"});
+    expect((copy as HTMLTextAreaElement).value).toBe(before);
+    expect(copy).toHaveFocus();
+    expect(copy.id).not.toBe(first.id);
+    for(const section of screen.getAllByRole("textbox").filter(node=>(node as HTMLTextAreaElement).value===before)) {
+      expect(section.closest(".s-brief-section")).toHaveTextContent("Private note");
+    }
   });
 
   it("aborts a cancelled request and ignores late suggestions", async()=>{
