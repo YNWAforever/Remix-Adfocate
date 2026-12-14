@@ -2,17 +2,20 @@
 // server resolves the text against its own authorized conversation history.
 export const rewriteWindow = 12;
 export type Span = { start: number; end: number };
-type Target = Span & { back: number; digest: string; instruction: string };
+type Mode = "selection" | "regenerate";
+type Target = Span & { mode: Mode; back: number; digest: string; instruction: string };
 const marker = /\n\[studio-edit:1:(\d{1,2}):(\d{1,4}):(\d{1,4}):([0-9a-f]{64})\]$/;
 const labels = ["改寫選取內容 · ", "Rewrite selection · "];
+const regenerateLabels = ["重新生成 · ", "Regenerate reply · "];
 
 export function parseEdit(value: string): Target | undefined {
-  const label = labels.find(prefix => value.startsWith(prefix));
+  const label = [...labels,...regenerateLabels].find(prefix => value.startsWith(prefix));
   const match = label && marker.exec(value);
   if (!match) return;
   const instruction = value.slice(label.length, match.index).trim();
   if (!instruction || instruction.length > 500) return;
-  return { back: Number(match[1]), start: Number(match[2]), end: Number(match[3]), digest:match[4], instruction };
+  const mode = regenerateLabels.includes(label) ? "regenerate" : "selection";
+  return { mode, back: Number(match[1]), start: Number(match[2]), end: Number(match[3]), digest:match[4], instruction };
 }
 
 export function visibleRequest(value: string) {
@@ -30,10 +33,11 @@ async function fingerprint(text: string) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function editRequest(text: string, back: number, span: Span, instruction: string, english: boolean) {
+export async function editRequest(text: string, back: number, span: Span, instruction: string, english: boolean, mode: Mode = "selection") {
   if (!validSpan(text,span) || !Number.isInteger(back) || back < 0 || back >= rewriteWindow
     || !instruction.trim() || instruction.length > 500 || text.length > 6000) throw new Error("Invalid selection");
-  return labels[english ? 1 : 0] + instruction.trim() + "\n[studio-edit:1:" +
+  if (mode === "regenerate" && (span.start !== 0 || span.end !== text.length || back !== 0)) throw new Error("Invalid full reply");
+  return (mode === "regenerate" ? regenerateLabels : labels)[english ? 1 : 0] + instruction.trim() + "\n[studio-edit:1:" +
     [back,span.start,span.end,await fingerprint(text)].join(":") + "]";
 }
 
@@ -43,6 +47,7 @@ export async function resolveEdit(history: readonly {role:string;content:string}
   if (original?.role !== "assistant" || original.content.length > 6000 || !validSpan(original.content,target)
     || await fingerprint(original.content) !== target.digest) return;
   const {start,end} = target;
+  if (target.mode === "regenerate" && (target.back || start || end !== original.content.length)) return;
   return {before:original.content.slice(0,start), passage:original.content.slice(start,end), after:original.content.slice(end)};
 }
 

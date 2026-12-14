@@ -295,3 +295,23 @@
 }
 .cs-options [aria-pressed=true] .cs-pick { background: var(--a-magenta); border-color: var(--a-magenta); }
 .cs-options .cs-pick svg { width: 15px; height: 15px; color: white; stroke-width: 3; }
+
+.cs-refine-instruction {
+  display: grid; gap: 6px; margin-top: 14px; font-weight: 600; font-size: 14px;
+}
+.cs-refine-instruction textarea {
+  min-width: 0; width: 100%; border: 1px solid var(--s-line); border-radius: 12px;
+  padding: 10px 12px; resize: vertical; background: white; color: inherit;
+  font: inherit; font-size: 16px; font-weight: 400; line-height: 1.45;
+}
+.cs-refine-instruction textarea:focus-visible { outline: 2px solid var(--a-magenta); outline-offset: 1px; }
+.cs-refine-actions .cs-quiet { margin-right: auto; }
+@media (max-width: 480px) {
+  .cs-refine-actions .cs-primary { width: 100%; justify-content: center; }
+}
+
+/* Keep Jump to latest reachable without covering the open refinement actions. */
+.cs-thread:has(.cs-refine) > .cs-composer .cs-jump {
+  position: static; transform: none; display: flex; width: fit-content;
+  margin: 0 auto 8px; box-shadow: none;
+}

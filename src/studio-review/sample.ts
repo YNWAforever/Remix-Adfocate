@@ -29,10 +29,10 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
       const {instruction} = revisionOptions.find(option => option.key === key)!;
       return instruction.some(phrase => message.toLowerCase().includes(phrase.toLowerCase()));
     };
-    const short = selected("short");
-    const casual = selected("natural");
+    const short = selected("short") || /shorter|concise|精簡|簡短/i.test(message);
+    const casual = selected("natural") || /casual|conversational|口語/i.test(message);
     const hook = selected("hook");
-    const question = selected("question");
+    const question = selected("question") || /end with a question|問句|問題收尾/i.test(message);
     const opening = hook
       ? tx("只看這個細節，你猜到是甚麼嗎？", "One close-up. Can you guess what it is?")
       : casual ? tx("一齊睇吓「" + subject + "」！", "Let’s take a look at " + subject + ".")
@@ -46,7 +46,9 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const reel = /30 秒短片|30-second reel/i.test(previous.content);
     const title = reel ? tx("30 秒短片", "30-second reel") : tx("貼文文案", "Caption");
     const lines = [opening, ...(short ? [] : [middle]), ending];
-    return "**" + name + " · " + title + "**\n\n" + lines.join(reel ? "\n\n" : tx("", " ")) + direction;
+    const bullets = /bullet|條列|列點|重點列出/i.test(message);
+    const body = bullets ? lines.map(line => "- " + line).join("\n") : lines.join(reel ? "\n\n" : tx("", " "));
+    return "**" + name + " · " + title + "**\n\n" + body + direction;
   }
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
   const ideas = /貼文點子|post ideas/i.exec(message);
@@ -232,10 +234,15 @@ export function createReviewClient(): StudioReviewClient {
       if (edit) {
         const source = await resolveEdit(detail.messages, edit);
         const en = body.locale === "en";
-        const short = /short|簡短|精簡/i.test(edit.instruction);
-        const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
-          : (en ? "Which detail caught your eye first?" : "你第一眼留意到咩細節？");
-        answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
+        if (source && edit.mode === "regenerate") {
+          const prompt = (en ? "Revise the previous reply. Please " : "請調整上一則回覆，") + edit.instruction;
+          answer = sampleReply(detail,prompt,profiles.get(detail.thread.brand_id ?? null),en);
+        } else {
+          const short = /short|簡短|精簡/i.test(edit.instruction);
+          const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
+            : (en ? "Which detail caught your eye first?" : "你第一眼留意到咩細節？");
+          answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
+        }
       } else {
         answer = sampleReply(detail,body.message,profiles.get(detail.thread.brand_id ?? null),body.locale === "en");
       }
