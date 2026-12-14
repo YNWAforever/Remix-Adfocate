@@ -23,7 +23,7 @@ import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgr
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefWorkspace } from "./BriefWorkspace";
-import { BriefSections, type RemovedSection } from "./BriefSections";
+import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
@@ -187,6 +187,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [replyChoice, setReplyChoice] = useState<{ parts: string[]; answer: string; revision: number } | null>(null);
   const focusAdded = useRef<string | null>(null);
   const [removedSection, setRemovedSection] = useState<RemovedSection | null>(null);
+  const [acceptedEdit, setAcceptedEdit] = useState<AcceptedDraftEdit | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [confirmed, setConfirmed] = useState(false), [feedback, setFeedback] = useState("");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
@@ -258,6 +259,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       if (!brief) throw new Error("BRIEF_UNAVAILABLE");
       const copy = copySavedBrief(brief, detail.thread.id, detail.sources, () => crypto.randomUUID());
       setRemovedSection(null);
+      setAcceptedEdit(null);
       setSections(copy); setCopiedFromVersion(brief.version); setSavedCopy(null);
       setSelected([]); setConfirmed(false); confirmedKey.current = "";
       setSubmissionId(""); setWorkItemId(""); setReceipt(null); setPendingCopyId(null);
@@ -404,6 +406,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
 
   function generate() {
     setRemovedSection(null);
+    setAcceptedEdit(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
     setSections([
@@ -422,6 +425,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setPendingProposals([]);
       if (saved.result?.sections && !dirty) {
         setRemovedSection(null);
+        setAcceptedEdit(null);
         setSections(saved.result.sections); setSelected([]); setConfirmed(false); setReceipt(null);
         localRevision.current = detail.thread.revision + 1;
       }
@@ -448,6 +452,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       focusAdded.current = added[0].id;
     } else {
       setRemovedSection(null);
+      setAcceptedEdit(null);
       setSections(added);
       setCopiedFromVersion(null);
       focusCopied.current = true;
@@ -467,7 +472,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (command.isPending) return;
     setFeedback("");
     const revision = localRevision.current;
-    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
+    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); setAcceptedEdit(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
   async function share() {
@@ -710,14 +715,16 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       </p>}
       {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
-          revision={detail.thread.revision} removed={removedSection}
+          revision={detail.thread.revision} removed={removedSection} acceptedEdit={acceptedEdit}
           canEdit={canInsert && canDraft && detail.thread.revision===localRevision.current}
           onLoginRequired={onLoginRequired}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}
-          onChange={(next, removed) => {
+          onChange={(next, removed, edit) => {
             setFeedback("");
             setSections(next);
             setRemovedSection(removed);
+            setAcceptedEdit(current => edit !== undefined ? edit :
+              current && next.includes(current.section) ? current : null);
             setSelected([]);
             setConfirmed(false);
             confirmedKey.current = "";
