@@ -27,3 +27,23 @@ export function useStudioCommand<T>() {
       if (typeof input.payload.submissionId === "string") await client.invalidateQueries({ queryKey: ["active-mission", input.payload.submissionId] });
     }, retry: false });
 }
+
+// Renames one thread only. The server rechecks ownership and leaves the
+// optimistic `revision` untouched, so this cannot invalidate a brief save.
+export function useRefreshThreadTitle() {
+  const client = useQueryClient();
+  const request = useStudioReview()?.request ?? apiFetch;
+  return useMutation({
+    mutationFn: ({ id, title }: { id: string; title: string }) =>
+      request<{ id: string; title: string }>(`/studio/threads/${id}/title`, {
+        method: "PUT", body: JSON.stringify({ title }),
+      }),
+    onSuccess: async (_data, input) => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: studioKeys.detail(input.id) }),
+        client.invalidateQueries({ queryKey: studioKeys.threads }),
+      ]);
+    },
+    retry: false,
+  });
+}
