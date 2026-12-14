@@ -885,6 +885,9 @@
 .s-saved-output summary { padding-block: 12px; cursor: pointer; }
 .s-saved-text { white-space: pre-wrap; }
 .s-saved-snippet { margin: 0; }
+.s-saved-diff del { color: #963a28; text-decoration: line-through; }
+.s-saved-diff ins { color: #1c6b3a; text-decoration: none; }
+.s-saved-diff small { color: var(--s-muted); }
 
 /* Layout tightening pass: bounded chat, quieter labels, phone-safe headings. */
 .studio h1 { overflow-wrap: anywhere; }
