@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { copySavedBrief, inspectSavedBrief } from "./savedOutputs";
+import { compareBriefSections, copySavedBrief, inspectSavedBrief } from "./savedOutputs";
 import type { StudioBrief, StudioSource } from "./types";
 
 const source: StudioSource = { id:"source",thread_id:"thread",title:"Private",content:"Private note",url:null,kind:"private",shareable:false,question:"Why",platform:"manual",region:null,language:null,observed_at:"2026-11-05",revoked_at:null,status:"unverified" };
@@ -25,5 +25,24 @@ it.each([[],[{id:"a",text:" ",sourceIds:[]}],[{id:"a",text:"x".repeat(3001),sour
 });
 it.each(["section","","same"])("rejects invalid generated ids: %s",id=>{
   expect(()=>copySavedBrief(brief,"thread",[source],()=>id)).toThrow("BRIEF_UNAVAILABLE");
+});
+
+it("compares saved briefs by section id and text or source links",()=>{
+  const before=[{id:"a",text:"one",sourceIds:[]},{id:"b",text:"two",sourceIds:[]}];
+  const after=[{id:"a",text:"one",sourceIds:[]},{id:"b",text:"two",sourceIds:["s"]},{id:"c",text:"three",sourceIds:[]}];
+  const diff=compareBriefSections(before,after);
+  expect(diff.changed.map(item=>item.after.id)).toEqual(["b"]);
+  expect(diff.added.map(section=>section.id)).toEqual(["c"]);
+  expect(diff.removed).toEqual([]);
+  expect(diff.identical).toBe(false);
+});
+
+it("distinguishes a reorder from an edit and reports identical briefs",()=>{
+  const a={id:"a",text:"one",sourceIds:[]}, b={id:"b",text:"two",sourceIds:[]};
+  expect(compareBriefSections([a,b],[a,b]).identical).toBe(true);
+  const moved=compareBriefSections([a,b],[b,a]);
+  expect(moved.moved.map(section=>section.id)).toContain("a");
+  expect(moved.changed).toEqual([]);
+  expect(moved.identical).toBe(false);
 });
 

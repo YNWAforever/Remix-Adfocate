@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { SavedOutputCards } from "./SavedOutputCards";
 import type { StudioBrief } from "@/lib/studio/types";
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh"})}));
@@ -18,4 +18,21 @@ it("explains command blocking and handles empty history",()=>{
   expect(screen.getByRole("button")).toBeDisabled();expect(screen.getByText("請先確認結果")).toBeVisible();
   view.rerender(<SavedOutputCards threadId="thread" briefs={[]} sources={[]} onCopy={vi.fn()}/>);
   expect(screen.getByText("保存後會在這裡找到成果。")).toBeVisible();
+});
+
+it("shows what changed between saved versions",()=>{
+  const v1: StudioBrief={id:"v1",thread_id:"thread",version:1,created_at:"2026-11-05T00:00:00Z",sections:[
+    {id:"s1",text:"Old line",sourceIds:[]},{id:"s2",text:"Removed line",sourceIds:[]},
+  ]};
+  const v2: StudioBrief={id:"v2",thread_id:"thread",version:2,created_at:"2026-11-06T00:00:00Z",sections:[
+    {id:"s1",text:"New line",sourceIds:[]},{id:"s3",text:"Added line",sourceIds:[]},
+  ]};
+  render(<SavedOutputCards threadId="thread" briefs={[v2,v1]} sources={[]} onCopy={vi.fn()}/>);
+  fireEvent.click(screen.getByText("比較 v1 與 v2"));
+  const diff = within(document.querySelector(".s-saved-diff") as HTMLElement);
+  expect(diff.getByText("Old line")).toBeInTheDocument();
+  expect(diff.getByText("New line")).toBeInTheDocument();
+  expect(diff.getByText("Added line")).toBeInTheDocument();
+  expect(diff.getByText("Removed line")).toBeInTheDocument();
+  expect(diff.getByText(/修改 1 段/)).toBeInTheDocument();
 });
