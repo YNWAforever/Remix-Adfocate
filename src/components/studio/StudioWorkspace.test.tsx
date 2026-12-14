@@ -970,3 +970,45 @@ describe("combining replies with a brief", () => {
     expect(h.mutate).not.toHaveBeenCalled();
   });
 });
+
+it("mixes directions in selection order and sends only the edited request", async () => {
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"mix",answer:"好"});
+  const input = renderFollowUps("想試哪個？\nA. 手沖特寫\nB. 店主故事\nC. 店內座位");
+  fireEvent.change(input,{target:{value:"保留結尾"}});
+  const a = screen.getByRole("button",{name:/A 手沖特寫/});
+  const b = screen.getByRole("button",{name:/B 店主故事/});
+  fireEvent.click(b);
+  fireEvent.click(screen.getByRole("button",{name:"組合選項"}));
+  fireEvent.click(a);
+  expect(input).toHaveValue("保留結尾\n請結合以下方向：\n- 店主故事\n- 手沖特寫");
+  expect(b).toHaveAttribute("aria-pressed","true");
+  fireEvent.click(b);
+  expect(input).toHaveValue("保留結尾\n手沖特寫");
+  fireEvent.click(b);
+  fireEvent.click(screen.getByRole("button",{name:"取消組合"}));
+  expect(input).toHaveValue("保留結尾");
+  fireEvent.click(screen.getByRole("button",{name:"組合選項"}));
+  fireEvent.click(a);
+  fireEvent.click(b);
+  fireEvent.change(input,{target:{value:"先拍手沖，再訪問店主"}});
+  expect(screen.queryByRole("button",{name:"取消組合"})).toBeNull();
+  expect(h.chat).not.toHaveBeenCalled();
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:"Enter"});
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledOnce());
+  expect(h.chat.mock.calls[0][0]).toMatchObject({message:"先拍手沖，再訪問店主",conversation_id:"conversation"});
+});
+
+it("keeps the existing pick and original note if a mix exceeds the composer limit", () => {
+  const input = renderFollowUps("A. 手沖\nB. 店主");
+  const draft = "字".repeat(3994);
+  fireEvent.change(input,{target:{value:draft}});
+  fireEvent.click(screen.getByRole("button",{name:"組合選項"}));
+  fireEvent.click(screen.getByRole("button",{name:/A 手沖/}));
+  fireEvent.click(screen.getByRole("button",{name:/B 店主/}));
+  expect(input).toHaveValue(draft+"\n手沖");
+  expect(screen.getByRole("button",{name:/B 店主/})).toHaveAttribute("aria-pressed","false");
+  fireEvent.click(screen.getByRole("button",{name:"取消組合"}));
+  expect(input).toHaveValue(draft);
+  expect(h.chat).not.toHaveBeenCalled();
+});

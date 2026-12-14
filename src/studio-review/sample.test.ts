@@ -61,6 +61,7 @@ it("previews combined editable follow-ups as a single turn in the same conversat
   expect(answer.answer).toContain("Caption ideas");
   expect(answer.answer).toContain("30-second reel");
   expect(answer.answer).toContain("Shot list");
+  expect(answer.answer).toMatch(/Caption ideas[\s\S]+30-second reel[\s\S]+Shot list/);
   expect(answer.answer).not.toContain("voucher");
   expect(answer.answer).not.toContain("I prefer");
   expect(answer.answer).toContain("Direction · Summer");

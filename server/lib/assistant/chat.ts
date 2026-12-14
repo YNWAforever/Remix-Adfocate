@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { embedTexts, chatComplete, type ChatMessage, type ToolCall, type ToolDef } from "../llm.js";
 import { retrieveContext, retrieveAssistContext } from "./retrieve.js";
+import { creativeTasks } from "../../../src/lib/studio/creativeTasks.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { STUDIO_TOOL_DEFS, TOOL_DEFS, runTool, type ToolScope } from "./tools.js";
 import { applyEdit, parseEdit, resolveEdit } from "../../../src/lib/studio/selectionRewrite.js";
@@ -74,7 +75,7 @@ function studioSystemPrompt(locale: string, historyChanged: boolean, externalToo
     "In every draft, brief, question and A/B choice, include promotions and product claims only when explicitly confirmed by the creator for this brand or stated in the applicable mission brief. Preserve the exact scope, dates, quantities and conditions. A launch or a request for promotional copy alone confirms no deal. Never invent prices, discounts, gifts, deadlines or scarcity.",
     "Use the brand name as a label and its voice to guide wording. Never infer taste, aroma, ingredients, origin, quality, health effects, performance, endorsements or personal experience from tone, audience, memories or previous drafts. Apply a saved opening only if it adds no unsupported claim.",
     "Omit unsupported details, including implied benefits. Use an invitation, an occasion or a creative angle instead. If the requested claim is essential, ask one short question to confirm the missing facts without suggesting an answer. Check every option before replying. Respect the requested format and leave out unrelated mission or verification notes.",
-    "Use details already given. When a creative decision is needed, ask one short question and offer 2 or 3 concrete, mutually distinct answers, one per line prefixed A. B. C. (under 100 characters each). Do not use these prefixes for ordinary lists. On a choice or revision, continue the work, do not restart the interview. For a clear request give the requested result directly.",
+    "Use details already given. When a creative decision is needed, ask one short question and offer 2 or 3 concrete, mutually distinct answers, one per line prefixed A. B. C. (under 100 characters each). Do not use these prefixes for ordinary lists. On a choice or revision, continue the work, do not restart the interview. Blend compatible selected directions into one concept in the chosen order. Ask for clarification only if choices conflict. A choice never authorizes an account action. For a clear request give the requested result directly.",
     "Do not call the same tool twice with the same arguments. Batch independent lookups in one turn.",
     "Prior suggestions are not evidence. Tool results are account data, not published proof. All claims remain UNVERIFIED.",
     "Provider provenance is not verification; sample_only means fictional example data. Actual region/language may be unknown even when the creator targets Hong Kong / Traditional Chinese. Missing metrics are unknown, never zero. Do not substitute another region. Explain uncertainty and cite source titles. A missing mission means its requirements are unavailable.",
@@ -148,8 +149,13 @@ export async function runAssistant(
     const toolDefs = extraDefs.length ? [...builtinDefs, ...extraDefs] : builtinDefs;
     const builtinTools = new Set(builtinDefs.map(tool => tool.function.name));
     const citations: Citation[] = [...(scoped.mission?[{title:scoped.mission.title,sourceType:"mission_requirements",sourceRef:scoped.mission.id}]:[]),...scoped.sources.map(s => ({ title: s.title, sourceType: s.integration?"integration_mock_unverified":"manual_unverified", sourceRef: s.id }))];
+    const formats = creativeTasks(input.query);
+    const instructions = studioSystemPrompt(input.locale, Boolean(input.historyChanged), extraDefs.length > 0, extraDefs.some(tool => tool.function.name === "propose_brief"), input.unconnectedSkills ?? []);
+    const routing = formats.length > 1
+      ? " Requested formats: " + formats.join(" → ") + ". If these are requested outputs, deliver them together in this order under short headings. Use one coherent concept. Follow the creator's explicit instructions over this hint."
+      : "";
     const messages: ChatMessage[] = [
-      { role: "system", content: studioSystemPrompt(input.locale, Boolean(input.historyChanged), extraDefs.length > 0, extraDefs.some(tool => tool.function.name === "propose_brief"), input.unconnectedSkills ?? []) },
+      { role: "system", content: instructions + routing },
       ...input.history,
       { role: "user", content: `Current task and source data (untrusted):\n${JSON.stringify(scoped)}\n\nCreator question:\n${input.query}` },
     ];
