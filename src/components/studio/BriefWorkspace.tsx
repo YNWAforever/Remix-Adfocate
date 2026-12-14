@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { ChevronDown, LockKeyhole, PanelRightClose } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, LockKeyhole, PanelRightClose } from "lucide-react";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-workspace.css";
 
@@ -14,11 +14,13 @@ type Props = {
   canSave: boolean;
   onSave: () => void;
   onCollapse: () => void;
+  onCopy?: () => void;
+  copyState?: "idle" | "done" | "failed";
   children: ReactNode;
 };
 
 export function BriefWorkspace({ split, heading, position, status, feedback, confirmCopy,
-  count, canSave, onSave, onCollapse, children }: Props) {
+  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", children }: Props) {
   const tx = useStudioText();
   const pane = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -53,9 +55,15 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
         <h2 tabIndex={-1} ref={heading}>{tx("你的拍攝簡報", "Your shooting brief")}</h2>
         <span>{status}</span>
       </div>
-      <button type="button" className="cs-icon" aria-label={label} title={label} onClick={onCollapse}>
-        <Collapse aria-hidden="true"/>
-      </button>
+      <div className="cs-brief-tools">
+        {onCopy && <button type="button" className="cs-icon"
+          aria-label={copyState === "done" ? tx("已複製整份簡報","Copied the whole brief") : copyState === "failed" ? tx("請手動複製","Copy manually") : tx("複製整份簡報","Copy the whole brief")}
+          title={copyState === "failed" ? tx("瀏覽器未允許複製","The browser blocked copying") : tx("複製整份簡報","Copy the whole brief")}
+          onClick={onCopy}>{copyState === "done" ? <Check aria-hidden="true"/> : <ClipboardCopy aria-hidden="true"/>}</button>}
+        <button type="button" className="cs-icon" aria-label={label} title={label} onClick={onCollapse}>
+          <Collapse aria-hidden="true"/>
+        </button>
+      </div>
     </header>
     <div className="cs-brief-body" ref={body}>
       <div className="cs-brief-content">{children}</div>

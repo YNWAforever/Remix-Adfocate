@@ -11,7 +11,7 @@ import type { ActiveMissionWorkspace } from "@/lib/activeMission";
 import { buildSharedCaption } from "@/lib/studio/policy";
 import { copySavedBrief } from "@/lib/studio/savedOutputs";
 import { SavedOutputCards } from "./SavedOutputCards";
-import { useStudioCommand, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
+import { useStudioCommand, useRefreshThreadTitle, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
 import type { StudioBrief, StudioDetail, StudioSection, StudioShare } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { IntegrationSourcePanel } from "../integrations/IntegrationSourcePanel";
@@ -32,7 +32,7 @@ import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
-import { followUps, memoryCandidate, nextSkillHint, splitChoices } from "@/lib/studio/conversation";
+import { followUps, memoryCandidate, nextSkillHint, refreshedThreadTitle, splitChoices } from "@/lib/studio/conversation";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -50,6 +50,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const apiFetch = useStudioReview()?.request ?? liveRequest;
   const owner = me.data?.id;
   const detail = useStudioThread(threadId ?? "", owner);
+  const titleMutation = useRefreshThreadTitle();
   const brandId = (threadId ? detail.data?.thread.brand_id : newBrandId) ?? null;
   const [cursor, setCursor] = useState({ brandId, page: 0 });
   const page = cursor.brandId === brandId ? cursor.page : 0;
@@ -66,6 +67,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
   const [created, setCreated] = useState<{ id: string; owner?: string } | null>(null);
   const [commandLoginRequired, setCommandLoginRequired] = useState(false);
+  const [titleError, setTitleError] = useState("");
   const loginRequired = [me, history, profiles, ...(threadId ? [detail] : [])].some(query =>
     query.isError && query.error instanceof ApiError && query.error.status === 401);
   useEffect(() => { if (loginRequired) setCommandLoginRequired(true); }, [loginRequired]);
@@ -90,10 +92,24 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const rawName = me.data?.display_name?.trim();
   const name = rawName && !rawName.includes("@") ? rawName : null;
   const current = threadId && !detail.isError && detail.data?.thread.id === threadId ? detail.data : undefined;
+  async function describeThread() {
+    if (!current || titleMutation.isPending) return;
+    setTitleError("");
+    const next = refreshedThreadTitle(current.messages, current.thread.title);
+    if (next === current.thread.title) return;
+    try {
+      await titleMutation.mutateAsync({ id: current.thread.id, title: next });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) { setCommandLoginRequired(true); return; }
+      setTitleError(tx("未能重新命名，標題仍保留。", "Couldn't rename; the title is unchanged."));
+    }
+  }
   return <StudioFrame me={me.data} onLoginRequired={onLoginRequired} brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
-      onRetry={history.isError ? () => void history.refetch() : undefined}>
+      onRetry={history.isError ? () => void history.refetch() : undefined}
+      onDescribeThread={current && current.messages.length > 0 ? () => void describeThread() : undefined}
+      describePending={titleMutation.isPending} describeError={titleError}>
     {profiles.isError && <StudioError onRetry={() => void profiles.refetch()}>{tx("未能載入品牌設定。", "Could not load brand settings.")}</StudioError>}
     {me.isError ? <StudioError onRetry={() => void me.refetch()}/> :
       me.isPending || (threadId && detail.isPending) ? <p role="status">{tx("正在打開對話…", "Opening chat…")}</p> :
@@ -193,6 +209,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [removedSection, setRemovedSection] = useState<RemovedSection | null>(null);
   const [acceptedEdit, setAcceptedEdit] = useState<AcceptedDraftEdit | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [confirmed, setConfirmed] = useState(false), [feedback, setFeedback] = useState("");
+  const [briefCopy, setBriefCopy] = useState<"idle" | "done" | "failed">("idle");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
   const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
@@ -485,6 +502,15 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); setAcceptedEdit(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
+  async function copyBrief() {
+    const text = sections.map(section => section.text.trim()).filter(Boolean).join("\n\n");
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setBriefCopy("done");
+    } catch { setBriefCopy("failed"); }
+    window.setTimeout(() => setBriefCopy("idle"), 1600);
+  }
   async function share() {
     if (!latest || !workItem?.draft || dirty || !confirmed || confirmedKey.current!==confirmationKey || command.isPending) return;
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
@@ -723,6 +749,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     {briefOpen && <BriefWorkspace split={split} heading={briefHeading} position={briefPosition}
       status={copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}
       feedback={feedback} confirmCopy={copyPrompt} count={sections.length}
+      copyState={briefCopy} onCopy={() => void copyBrief()}
       canSave={dirty && !command.isPending && proposalSaving === null && sections.length > 0 && sections.every(s => s.text.trim())}
       onSave={() => void save()} onCollapse={() => {
         setTab("chat");

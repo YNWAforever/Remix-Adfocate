@@ -5,12 +5,12 @@ import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } fr
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
-const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn()}));
+const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -97,7 +97,7 @@ beforeEach(()=>{
   h.error=null;h.refetch.mockReset();
   h.historyError=null;h.history=[];
   h.chat.mockReset();
-  h.pending=false;h.mutate.mockReset();h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
+  h.pending=false;h.mutate.mockReset();h.title.mockReset();h.titlePending=false;h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
 });
 it("keeps a failed preference suggestion and retires only its original turn after saving and reopening",async()=>{
   h.detail={...h.detail!,messages:[
@@ -1261,4 +1261,26 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getByText("1 個記憶")).toBeInTheDocument();
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
+});
+
+it("renames the thread from the latest substantive turn",async()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"m1",role:"user",content:"Plan my café launch",created_at:"2026-12-14"},
+    {id:"m2",role:"assistant",content:"Sure.",created_at:"2026-12-14"},
+    {id:"m3",role:"user",content:"Write a 30-second reel script for the launch",created_at:"2026-12-14"},
+  ]};
+  h.title.mockResolvedValueOnce({id:"thread",title:"Write a 30-second reel script for the launch"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("button",{name:"依對話重新命名"}));
+  await waitFor(()=>expect(h.title).toHaveBeenCalledWith({id:"thread",title:"Write a 30-second reel script for the launch"}));
+});
+
+it("copies the whole brief and a single section to the clipboard",async()=>{
+  const writeText=vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});
+  prepare();
+  fireEvent.click(screen.getByRole("button",{name:"複製整份簡報"}));
+  await waitFor(()=>expect(writeText).toHaveBeenCalledWith("Private observation\n\nMy own idea"));
+  fireEvent.click(screen.getByRole("button",{name:"複製段落 1 文字"}));
+  await waitFor(()=>expect(writeText).toHaveBeenLastCalledWith("Private observation"));
 });

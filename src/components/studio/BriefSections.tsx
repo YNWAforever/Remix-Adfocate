@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Copy, Paperclip, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ClipboardCopy, Copy, Paperclip, Plus, Sparkles, Trash2, Undo2 } from "lucide-react";
 import type { StudioSection, StudioSource } from "@/lib/studio/types";
 import { maxBriefSections as maxSections } from "@/lib/studio/revision";
 import { sectionLimit } from "@/lib/studio/draftEdit";
@@ -38,6 +38,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   const [editing,setEditing]=useState<{
     section:StudioSection; threadId:string; revision:number; initial:Span | null;
   } | null>(null);
+  const [copied,setCopied]=useState<string | null>(null);
   const highlight = useRef<Span | null>(null);
   const eligible = (section:StudioSection) => canEdit && !locked && !!section.text.trim() &&
     section.sourceIds.every(id=>sources.some(s=>s.id===id && s.thread_id===threadId && !s.integration && !s.revoked_at));
@@ -46,6 +47,11 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
   useEffect(()=>{
     if (editing && !activeEdit) setEditing(null);
   },[editing,activeEdit]);
+  useEffect(()=>{
+    if (!copied) return;
+    const timer=window.setTimeout(()=>setCopied(null),1600);
+    return ()=>window.clearTimeout(timer);
+  },[copied]);
   useLayoutEffect(() => {
     if (!focus.current) return;
     const target = focus.current === "undo" ? undo.current : document.getElementById(focus.current);
@@ -124,6 +130,14 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
     focus.current = "brief-" + copy.id;
     onChange(next, restorable);
   }
+  async function copySection(section: StudioSection) {
+    try {
+      await navigator.clipboard.writeText(section.text);
+      setCopied(section.id);
+    } catch {
+      setCopied(null);
+    }
+  }
 
   const undoRow = restorable && <div className="cs-section-undo" role="status">
     <span>{tx(`已移除段落 ${restorable.index + 1}`, `Section ${restorable.index + 1} removed`)}</span>
@@ -140,6 +154,7 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
       const up = tx(`上移段落 ${number}`, `Move section ${number} up`);
       const down = tx(`下移段落 ${number}`, `Move section ${number} down`);
       const copyLabel = tx(`複製段落 ${number}`, `Duplicate section ${number}`);
+      const clipboardLabel = tx(`複製段落 ${number} 文字`, `Copy section ${number} text`);
       const discard = tx(`移除段落 ${number}`, `Remove section ${number}`);
       return <Fragment key={section.id}>
         {restorable?.index === i && undoRow}
@@ -158,6 +173,10 @@ export function BriefSections({ sections, sources, threadId, revision, removed, 
               disabled={locked || number === sections.length} onClick={() => move(i, 1)}><ArrowDown/></button>
             <button type="button" className="cs-icon" title={copyLabel} aria-label={copyLabel}
               disabled={locked || sections.length >= maxSections} onClick={() => duplicate(i)}><Copy size={15}/></button>
+            <button type="button" className="cs-icon" title={clipboardLabel} aria-label={clipboardLabel}
+              disabled={!section.text.trim()} onClick={() => void copySection(section)}>
+              {copied === section.id ? <Check size={15}/> : <ClipboardCopy size={15}/>}
+            </button>
             <button type="button" className="cs-icon cs-section-remove" title={discard} aria-label={discard}
               disabled={locked} onClick={() => remove(i)}><Trash2/></button>
           </div>

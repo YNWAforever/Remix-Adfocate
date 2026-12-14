@@ -61,6 +61,10 @@
 .cs-separator { color: #b5b5b2; }
 .cs-title,.cs-title h1 { min-width: 0; }
 .cs-title,.studio .cs-title h1 { font-size: 14px; font-weight: 500; line-height: 1.5; letter-spacing: 0; }
+.cs-title { display: flex; align-items: center; gap: 4px; }
+.cs-title .cs-describe { width: 28px; height: 28px; flex: none; color: #94045f; }
+.cs-title .cs-describe[aria-busy=true] { opacity: .5; }
+.cs-title .cs-title-error { font-size: 11px; color: #963a28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cs-main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
 .cs-main > :is(p,.s-note,[role=alert]) { margin: 12px var(--gutter); }
 .cs-private { color: var(--s-muted); font-size: 12px; font-weight: 400; min-height: 42px; padding-bottom: max(6px,env(safe-area-inset-bottom)); }
