@@ -228,10 +228,18 @@ function LibraryPreview({ id,owner,brandId,onLoginRequired,onClose }: {
   // Reusing the brief across threads uses the brief's own lineage, not the
   // current thread, so we look up source validity from the brief's own sources.
   const ownInspection=!detail.isFetching && data && brief ? inspectSavedBrief(brief,brief.thread_id,data.sources) : undefined;
+  // Reusing across threads must not carry text that depends on a private
+  // source. Keep only sections whose sources are declared shareable.
+  const reusableSections=ownInspection?.sections.filter(section =>
+    section.sourceIds.every(sourceId => data?.sources.find(source => source.id === sourceId)?.shareable === true)) ?? [];
+  const canReuse=Boolean(ownInspection?.copyable) && reusableSections.length > 0;
   function reuse() {
-    if(!ownInspection?.copyable) return;
-    const list=ownInspection.sections.map((section,index)=>`${index+1}. ${section.text}`).join("\n");
-    const intro=tx("重用這份簡報，保持相同段落順序。先問我想先改哪一段。","Reuse this brief and keep the same section order. Ask which section to update first.");
+    if(!canReuse) return;
+    const list=reusableSections.map((section,index)=>`${index+1}. ${section.text}`).join("\n");
+    const dropped=(ownInspection?.sections.length ?? 0)-reusableSections.length;
+    const intro=dropped
+      ? tx("重用這份簡報的公開段落，保持相同順序。先問我想先改哪一段。","Reuse the shareable sections of this brief in the same order. Ask which section to update first.")
+      : tx("重用這份簡報，保持相同段落順序。先問我想先改哪一段。","Reuse this brief and keep the same section order. Ask which section to update first.");
     try { sessionStorage.setItem("studio.reuseBrief",`${intro}\n\n${list}`); } catch { /* tab storage may be unavailable */ }
     onClose();
   }
@@ -242,7 +250,7 @@ function LibraryPreview({ id,owner,brandId,onLoginRequired,onClose }: {
       </select>}
       {safe.sections.map((s,i)=><p key={i}>{s.text ?? tx("來源不可用","Source unavailable")}</p>)}
       <div className="hub-actions">
-        {ownInspection?.copyable && <Link className="cs-action" to="/creator" search={brandId ? {brand: brandId} : {}} onClick={()=>reuse()}>
+        {canReuse && <Link className="cs-action" to="/creator" search={brandId ? {brand: brandId} : {}} onClick={()=>reuse()}>
           <BookOpen/>{tx("以此簡報開始新對話","Start a new chat from this brief")}
         </Link>}
         {safe.copyable && <button type="button" className="cs-action" onClick={async()=>{
