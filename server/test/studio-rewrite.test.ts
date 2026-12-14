@@ -64,3 +64,23 @@ it("does not duplicate context when a model returns the complete revised answer"
   expect(applyEdit(parts,"Intro. Better. Unchanged.")).toBe("Intro. Better. Unchanged.");
   expect(applyEdit(parts,"Better.")).toBe("Intro. Better. Unchanged.");
 });
+
+it("regenerates only the authorized answer as a new version with the creator's instructions",async()=>{
+  const query=await editRequest(source,0,{start:0,end:source.length},"Give me three concise bullets",true,"regenerate");
+  const chat=vi.fn().mockResolvedValue({content:"- One\n- Two\n- Three",toolCalls:[]});
+  const result=await runAssistant(client,{query,history,studioContext:context,locale:"en",workspace:null},
+    {provider:{chat,embed:vi.fn()}});
+  expect(result.answer).toBe("- One\n- Two\n- Three");
+  expect(chat).toHaveBeenCalledOnce();
+  const call=chat.mock.calls[0][0];
+  expect(call.tools).toBeUndefined();
+  expect(call.messages[0].content).toMatch(/complete new version/);
+  expect(call.messages[0].content).toMatch(/product claims/);
+  expect(call.messages[0].content).not.toContain("three concise bullets");
+  expect(JSON.parse(call.messages.at(-1).content)).toMatchObject({passage:source,instruction:"Give me three concise bullets"});
+  expect(history[0].content).toBe(source);
+  const stale=await runAssistant(client,{query,history:[],studioContext:context,locale:"en",workspace:null},
+    {provider:{chat,embed:vi.fn()}});
+  expect(stale.limitations).toContain("selection_unavailable");
+  expect(chat).toHaveBeenCalledOnce();
+});
