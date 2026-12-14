@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef, useState } from "react";
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,6 +22,7 @@ import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgr
 
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
+import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type RemovedSection } from "./BriefSections";
 import { StudioFrame } from "./StudioFrame";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -163,10 +164,26 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   const tx = useStudioText(), client = useQueryClient();
   const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat"), [input, setInput] = useState(detail.messages.length ? "" : detail.thread.initial_prompt ?? "");
+  const threadElement = useRef<HTMLDivElement>(null);
+  const briefPosition = useRef(0);
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const element = threadElement.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const resize = () => setWide(element.clientWidth >= 880);
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const briefOpen = tab === "brief";
+  const split = briefOpen && wide;
+  const chatVisible = tab === "chat" || split;
   const [growthDirty, setGrowthDirty] = useState(false);
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const [sections, setSections] = useState<StudioSection[]>(latest?.sections ?? []);
+  const [appliedReply, setAppliedReply] = useState(0);
   const [replyChoice, setReplyChoice] = useState<{ parts: string[]; answer: string; revision: number } | null>(null);
   const focusAdded = useRef<string | null>(null);
   const [removedSection, setRemovedSection] = useState<RemovedSection | null>(null);
@@ -347,7 +364,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
-    setPendingChat(request); clearSuggestions(); setFeedback(""); setTab("chat");
+    setPendingChat(request); clearSuggestions(); setFeedback("");
+    if (!split) setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
     setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
     try {
@@ -434,6 +452,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setCopiedFromVersion(null);
       focusCopied.current = true;
     }
+    // A split editor keeps the transcript mounted. Dismiss Compare only after
+    // accepting the selected version, never when cancelling the choice.
+    setAppliedReply(previous => previous + 1);
     setReplyChoice(null);
     setSelected([]); setSubmissionId(""); setWorkItemId(""); setReceipt(null);
     setPendingCopyId(null); setSavedCopy(null); confirmedKey.current = "";
@@ -462,7 +483,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     find: () => setFinding(true),
     insert(item) {
       if (!canInsert || !appendToDraft(item.text)) return false;
-      setTab("chat");
+      if (!split) setTab("chat");
       return true;
     },
   }));
@@ -470,14 +491,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
-  const decision = ready && tab === "chat" ? splitChoices(lastAnswer.content) : null;
+  const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
   const candidate = lastUser && !parseEdit(lastUser.content) && memoryCandidate(lastUser.content);
   const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
     lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
     candidate && !brand.profile.memories.some(m => m.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase());
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
-  const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && tab === "chat";
+  const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && chatVisible;
   const choice = canUseReply && replyChoice?.answer === lastAnswer?.id && replyChoice?.revision === detail.thread.revision
     ? replyChoice : null;
   const fits = choice && sections.length + choice.parts.length <= maxBriefSections;
@@ -533,7 +554,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   function jumpToMessage(id: string) {
     targetMessage.current = id;
     setFollowing(false);
-    setTab("chat");
+    if (!split) setTab("chat");
     setFinding(false);
   }
   useEffect(() => {
@@ -555,18 +576,26 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   useEffect(() => {
     const el = scrollArea.current;
-    if (!el || !following || tab !== "chat") return;
+    if (!el || !following || !chatVisible) return;
     el.scrollTop = el.scrollHeight;
-  }, [detail.messages.length, streamPreview, busy, tab, feedback, ephemeral, tooLong, selection, following, beforeAddition]);
+  }, [detail.messages.length, streamPreview, busy, chatVisible, feedback, ephemeral, tooLong, selection, following, beforeAddition]);
   useEffect(() => {
-    if (tab !== "chat") panel.current?.scrollIntoView?.({ block: "start" });
+    if (tab === "skill" || tab === "evidence") panel.current?.scrollIntoView?.({ block: "start" });
   }, [tab]);
 
-  return <div className="cs-thread">
+  const copyPrompt = pendingCopyId && <div className="s-note s-stack" role="group" aria-label={tx("保留或替換草稿", "Keep or replace draft")}><p>{tx("還有未保存的修改，要保留嗎？", "You have unsaved changes. Keep them?")}</p><button className="s-btn" onClick={()=>{setPendingCopyId(null);copyTrigger.current?.focus();}}>{tx("保留目前草稿", "Keep current draft")}</button><button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>applyCopy(pendingCopyId)}>{tx("以此版本建立草稿", "Use this version as a draft")}</button></div>;
+  const outputs = <>
+        {workspace.data && submissionId && <StudioProgress state={workspace.data.workflow.state} reward={workspace.data.pendingReward?.status}/>}
+        {!!detail.briefs.length && <details className="cs-versions" open={tab === "brief"}>
+          <summary>{tx("已保存成果", "Saved outputs")} · {detail.briefs.length}</summary>
+          <SavedOutputCards threadId={detail.thread.id} briefs={detail.briefs} sources={detail.sources} disabledReason={copyDisabled} onCopy={requestCopy}/>
+        </details>}
+  </>;
+  return <div ref={threadElement} className="cs-thread" data-brief={briefOpen ? (split ? "split" : "sheet") : undefined}>
     {finding && <StudioMessageSearch messages={detail.messages} onClose={() => setFinding(false)} onJump={jumpToMessage}/>}
     <div className="cs-scroll" ref={scrollArea} onScroll={event => {
       const el = event.currentTarget;
-      if (tab === "chat") setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
+      if (chatVisible) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
     }}>
       <div className="cs-column">
         {choice && <StudioDialog className="cs-brief-choice" title={tx("如何使用這則回覆？", "Use this reply in your brief?")} onClose={() => setReplyChoice(null)}>
@@ -584,10 +613,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             <button type="button" className="cs-quiet" onClick={() => setReplyChoice(null)}>{tx("取消", "Cancel")}</button>
           </div>
         </StudioDialog>}
-        <StudioTranscript messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
+        <StudioTranscript appliedReply={appliedReply} messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
           onRewrite={canUseReply ? request => void send(request) : undefined}
-          onReuse={ready && tab === "chat" && canInsert ? reuse : undefined}
-          onRefine={ready && tab === "chat" && canInsert && !choices.length && !partialContinuation ? request => {
+          onReuse={ready && chatVisible && canInsert ? reuse : undefined}
+          onRefine={ready && chatVisible && canInsert && !choices.length && !partialContinuation ? request => {
             if (!appendToDraft(request)) return false;
             composer.current?.focus({ preventScroll: true });
             return true;
@@ -605,7 +634,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           </div>}
           {usedTools.length > 0 && !lastAnswer?.tools?.length && <ToolSummary tools={usedTools} details={usedToolDetails}/>}
           {pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("確認後才會保存，你也可以先修改。", "Review or edit before saving.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}
-          {ready && tab === "chat" && <div className="cs-guidance">
+          {ready && chatVisible && <div className="cs-guidance">
             <div className="cs-followup-head">
               {choices.length ? <div className="cs-choice-mode">
                 <span aria-live="polite">{mixing
@@ -642,8 +671,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           </div>}
         </StudioTranscript>
         <div ref={panel} className="cs-panel">
-      {pendingCopyId && <div className="s-note s-stack" role="group" aria-label={tx("保留或替換草稿", "Keep or replace draft")}><p>{tx("還有未保存的修改，要保留嗎？", "You have unsaved changes. Keep them?")}</p><button className="s-btn" onClick={()=>{setPendingCopyId(null);copyTrigger.current?.focus();}}>{tx("保留目前草稿", "Keep current draft")}</button><button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>applyCopy(pendingCopyId)}>{tx("以此版本建立草稿", "Use this version as a draft")}</button></div>}
-      {feedback && <div role="status" className="s-note">{feedback}</div>}
+      {!briefOpen && copyPrompt}
+      {!briefOpen && feedback && <div role="status" className="s-note">{feedback}</div>}
       {partialContinuation && <div className="s-note s-row" role="status"><span>{tx("已先整理到一部分；可以繼續查詢相同主題。", "Partial answer kept; continue the same topic.")}</span><button className="s-btn" onClick={() => void send(partialContinuation)}>{tx("繼續查詢", "Continue")}</button></div>}
       {retryMessage && <div className="s-row"><button className="s-btn" onClick={() => void send(retryMessage)}>{tx("重試", "Retry")}</button></div>}
       {requestCheck && <div className="s-row"><button className="s-btn s-primary" onClick={() => void checkRequest()} disabled={checkingRequest}>{checkingRequest ? tx("查看中…", "Checking…") : tx("查看結果", "Check result")}</button></div>}
@@ -656,13 +685,35 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);localRevision.current=detail.thread.revision+1;}}/>}
         {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
         {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}<button className="s-btn s-primary" onClick={generate}>{tx("從這些來源整理簡報", "Build a brief from these sources")}</button></section>}
-      {tab==="brief" && <section id="studio-panel-brief" role="tabpanel" aria-labelledby="studio-tab-brief" className="s-stack"><div className="s-between"><h2 ref={briefHeading} tabIndex={-1}>{tx("你的拍攝簡報", "Your shooting brief")}</h2><span className="s-tag">{copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}</span></div><p className="s-muted">{tx("內容可編輯。來源標記跟隨整段文字；移除來源須重建相關段落。", "Edit freely. Sources stay attached to each paragraph; removing a source requires rebuilding that paragraph.")}</p>{sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
+      <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}
+        onUseText={text => {
+          if (!actions?.composer.current?.insert({text})) return false;
+          composer.current?.focus(); return true;
+        }}/></div>
+
+        {!briefOpen && tab !== "chat" && <button className="cs-action cs-return" onClick={() => { setTab("chat"); composer.current?.focus(); }}>
+          <MessageCircle/>{tx("返回對話", "Back to chat")}</button>}
+        {!briefOpen && outputs}
+        </div>
+      </div>
+    </div>
+    {briefOpen && <BriefWorkspace split={split} heading={briefHeading} position={briefPosition}
+      status={copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}
+      feedback={feedback} confirmCopy={copyPrompt} count={sections.length}
+      canSave={dirty && !command.isPending && proposalSaving === null && sections.length > 0 && sections.every(s => s.text.trim())}
+      onSave={() => void save()} onCollapse={() => {
+        setTab("chat");
+        composer.current?.focus({preventScroll:true});
+      }}>
+      {sections.some(section => section.sourceIds.length > 0) && <p className="s-muted">
+        {tx("來源標記會跟隨段落移動。移除來源後，請重建相關段落。", "Sources move with each section. If you remove a source, rebuild the affected sections.")}
+      </p>}
+      {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
           revision={detail.thread.revision} removed={removedSection}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}
-          canSave={dirty && !command.isPending && proposalSaving === null}
-          onSave={() => void save()}
           onChange={(next, removed) => {
+            setFeedback("");
             setSections(next);
             setRemovedSection(removed);
             setSelected([]);
@@ -676,25 +727,17 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           {workspace.data && <label>{tx("選擇交付項目", "Choose a deliverable")}<select value={workItemId} onChange={e=>{setWorkItemId(e.target.value);setConfirmed(false);}}><option value="">{tx("請選擇", "Choose a deliverable")}</option>{workspace.data.workItems.map(i=><option key={i.id} value={i.id} disabled={!i.draft || !["drafting","revision_requested"].includes(i.state)}>{i.title}</option>)}</select></label>}
           {(my.isError||workspace.isError) && <StudioError/>}{shareError && <StudioError>{tx("所選段落含私人、已撤銷或未提供的來源。請取消該整段，或先重建內容並取得來源分享權。", "Selected sections use private, revoked or unavailable sources. Exclude the whole section or rebuild it with shareable sources.")}</StudioError>}{preview && <div><h3>{tx("送出內容預覽", "Transfer preview")}</h3><pre className="s-share-preview">{preview}</pre></div>}<label className="s-check"><input type="checkbox" checked={confirmed && confirmedKey.current===confirmationKey} onChange={e=>{setConfirmed(e.target.checked);confirmedKey.current=confirmationKey;}} disabled={Boolean(shareError)||!preview||dirty||!workItem?.draft}/><span>{tx("我已檢查所選內容與來源分享權，確認此版本可供任務審核。", "I reviewed these sections and source sharing rights, and approve this version for task review.")}</span></label><button className="s-btn s-primary" disabled={!confirmed||confirmedKey.current!==confirmationKey||Boolean(shareError)||dirty||!workItem?.draft||command.isPending} onClick={()=>void share()}><Check size={16}/>{tx("存入原任務草稿", "Save into mission draft")}</button><small>{tx("舊版任務仍使用原有提交入口；不會自動轉換工作流。", "Legacy missions keep their original submission entry; workflows are not converted.")}</small><Link to="/creator/my-work" className="s-btn">{tx("開啟所有原有任務", "Open all original missions")}</Link></div>}
         {receipt && <div role="status" className="s-achievement"><strong><Check size={15} aria-hidden/> {tx("已保存到原任務", "Saved to the original mission")}</strong><p>{tx("現在可以核對要求、上載作品並提交。尚未發放獎勵。", "Now review requirements, upload your work and submit. No reward has been issued yet.")}</p><Link className="s-btn s-primary" to="/creator/my-work/$submissionId" params={{submissionId:receipt.submission_id}}>{tx("前往任務核對並提交", "Review & submit in mission")}</Link><small>{tx("回執", "Receipt")}: {receipt.id} · {tx("草稿版本", "Draft revision")} {receipt.draft_revision}</small></div>}
-      </section>}
-      <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}
-        onUseText={text => {
-          if (!actions?.composer.current?.insert({text})) return false;
-          composer.current?.focus(); return true;
-        }}/></div>
-
-        {tab !== "chat" && <button className="cs-action cs-return" onClick={() => { setTab("chat"); composer.current?.focus(); }}>
-          <MessageCircle/>{tx("返回對話", "Back to chat")}</button>}
-        {workspace.data && submissionId && <StudioProgress state={workspace.data.workflow.state} reward={workspace.data.pendingReward?.status}/>}
-        {!!detail.briefs.length && <details className="cs-versions" open={tab === "brief"}>
-          <summary>{tx("已保存成果", "Saved outputs")} · {detail.briefs.length}</summary>
-          <SavedOutputCards threadId={detail.thread.id} briefs={detail.briefs} sources={detail.sources} disabledReason={copyDisabled} onCopy={requestCopy}/>
-        </details>}
-        </div>
-      </div>
-    </div>
+      {outputs}
+    </BriefWorkspace>}
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
-      {tab === "chat" && !following && <button type="button" className="cs-action cs-jump" onClick={jumpToLatest}>
+      {dirty && !briefOpen && <button type="button" className="cs-quiet cs-resume-brief"
+        aria-label={tx("繼續編輯未保存的簡報", "Resume unsaved brief")} onClick={() => {
+          focusCopied.current = true;
+          setTab("brief");
+        }}>
+        <FileText aria-hidden="true"/>{tx("未保存的簡報", "Unsaved brief")}
+      </button>}
+      {chatVisible && !following && <button type="button" className="cs-action cs-jump" onClick={jumpToLatest}>
         <ArrowDown aria-hidden="true"/>{tx("回到最新訊息", "Jump to latest")}
       </button>}
       {tooLong && <p className="cs-overflow" role="alert">
