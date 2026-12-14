@@ -94,6 +94,19 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   const submitting = useRef(false);
   const [loginRequired, setLoginRequired] = useState(false);
   const questionRef = useRef<HTMLTextAreaElement>(null);
+  // A saved brief can pre-fill the composer when a creator opens a fresh chat
+  // from the library. The storage is tab-local and cleared once consumed.
+  useEffect(() => {
+    let carried = "";
+    try {
+      carried = sessionStorage.getItem("studio.reuseBrief") ?? "";
+      if (carried) sessionStorage.removeItem("studio.reuseBrief");
+    } catch { carried = ""; }
+    if (!carried) return;
+    setDraft(carried); setBeforeAddition(null); setPicks([]); setTooLong(false);
+    requestAnimationFrame(() => questionRef.current?.focus());
+    // Read on mount only. The sessionStorage key is removed immediately.
+  }, []);
   const selected = missions.data?.find(mission => mission.id === missionId);
   useImperativeHandle(actions?.composer, () => ({
     insert(item) {
