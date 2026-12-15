@@ -55,6 +55,7 @@ beforeEach(() => {
   vi.stubEnv("STUDIO_THREADS", "true");
   vi.stubEnv("STUDIO_MCP_ENABLED", "false");
   vi.stubEnv("STUDIO_ASSISTANT_PROPOSALS", "false");
+  sessionStorage.clear();
   h.invalidate.mockReset();
   h.chat.mockReset();
   h.detail = {
@@ -164,6 +165,31 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(await screen.findByRole("heading", { name: "Plan completed" })).toBeVisible();
     expect(screen.getByText("2 of 2 steps")).toBeVisible();
     expect(draft).toHaveValue("");
+  });
+
+  it("restores the unsent request after a reload discards an unconfirmed plan", async () => {
+    const base = createLocalSkillPlanClient(localRequest);
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan: base,
+    };
+    const first = render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const message = "Check my points and draft a caption for the weekend.";
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: message } });
+    fireEvent.keyDown(draft, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    expect(draft).toHaveValue(message);
+    first.unmount();
+
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const restored = screen.getByRole("textbox", { name: "Continue the conversation" });
+    expect(restored).toHaveValue(message);
+    expect(screen.queryByRole("heading", { name: "Proposed plan" })).not.toBeInTheDocument();
+    fireEvent.keyDown(restored, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    expect(restored).toHaveValue(message);
   });
 
   it.each(["PLAN_UNAVAILABLE", "PLAN_REQUEST_MISMATCH"])("offers Plan again when run fails with %s", async code => {

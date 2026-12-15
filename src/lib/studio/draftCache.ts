@@ -7,11 +7,36 @@ export type CachedBriefDraft = {
 };
 
 const PREFIX = "studio.briefDraft.";
+const COMPOSER_PREFIX = "studio.composerDraft.";
 const MAX_SECTIONS = 12;
 const MAX_SECTION_CHARS = 3000;
+const MAX_COMPOSER_CHARS = 4000;
 
 export function briefDraftKey(workspace: string, owner: string, threadId: string) {
   return `${PREFIX}${workspace}.${owner}.${threadId}`;
+}
+
+export function composerDraftKey(workspace: string, owner: string, threadId: string) {
+  return `${COMPOSER_PREFIX}${workspace}.${owner}.${threadId}`;
+}
+
+/** Tab-scoped unsent chat note. Restored only for the same signed-in owner and thread. */
+export function readComposerDraft(key: string): string | undefined {
+  try {
+    const text = sessionStorage.getItem(key);
+    return text && text.trim() && text.length <= MAX_COMPOSER_CHARS ? text : undefined;
+  } catch { return; }
+}
+
+export function writeComposerDraft(key: string, text: string) {
+  try {
+    if (!text.trim() || text.length > MAX_COMPOSER_CHARS) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, text);
+  } catch { /* tab storage may be unavailable */ }
+}
+
+export function clearComposerDraft(key: string) {
+  try { sessionStorage.removeItem(key); } catch { /* tab storage may be unavailable */ }
 }
 
 function validSection(value: unknown): value is StudioSection {

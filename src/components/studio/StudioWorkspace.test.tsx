@@ -4,7 +4,7 @@ import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
-import { briefDraftKey, writeBriefDraft } from "@/lib/studio/draftCache";
+import { briefDraftKey, composerDraftKey, readComposerDraft, writeBriefDraft } from "@/lib/studio/draftCache";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
@@ -324,6 +324,21 @@ it("enables router unload protection only for actual unsaved work",()=>{
   const dirty=new Event("beforeunload",{cancelable:true});window.dispatchEvent(dirty);expect(dirty.defaultPrevented).toBe(true);
   fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:""}});
   expect(h.blocker?.enableBeforeUnload).toBe(false);
+});
+it("restores an unsent composer note after reload and clears it after a saved reply",async()=>{
+  const first=render(<StudioWorkspace threadId="thread"/>);
+  const key=composerDraftKey("demo","creator-a","thread");
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"保留這段未送出的草稿"}});
+  expect(readComposerDraft(key)).toBe("保留這段未送出的草稿");
+  first.unmount();
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"req-note",conversation_id:"conversation",answer:"收到"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const restored=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(restored).toHaveValue("保留這段未送出的草稿");
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(restored).toHaveValue(""));
+  await waitFor(()=>expect(readComposerDraft(key)).toBeUndefined());
+  expect(h.chat).toHaveBeenCalledOnce();
 });
 it("retains input after terminal context change and waits for a new explicit send with a fresh UUID",async()=>{
   h.chat.mockResolvedValue({persistence:"failed",code:"studio_context_changed"});
