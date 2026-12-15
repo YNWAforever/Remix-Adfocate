@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import type { Env } from "./app.js";
 import { assistantRoutes } from "./routes/assistant.js";
 import type { AssistantProvider } from "./lib/assistant/chat.js";
@@ -72,6 +72,7 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
   const planner = options.planner ?? createEvaluationPlanner();
   const executor = options.executor ?? createEvaluationExecutor();
   const requests = new Map<string, RequestRecord>();
+  const planBindings = new Map<string, Row>();
   const savedTurns: Row[] = [];
   const seenConversations = new Set<string>();
   const conversationByThreadId = new Map<string, string>();
@@ -174,6 +175,7 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
     if (table === "studio_sources") return [...seenConversations].map(conversationSourceRow);
     if (table === "studio_briefs") return savedBriefs;
     if (table === "assistant_requests") return savedTurns;
+    if (table === "studio_commands") return [...planBindings.values()];
     if (table === "missions") return [missionRow];
     if (table === "mission_submissions") return [submissionRow];
     if (table === "point_balances") return [{ balance: 200, available_to: null }];
@@ -194,7 +196,19 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
       order: () => query,
       limit: () => query,
       maybeSingle: () => { single = true; return query; },
-      insert: () => Promise.resolve({ data: null, error: null }),
+      insert: (value: Row | Row[]) => {
+        if (table !== "studio_commands") return Promise.resolve({ data: null, error: null });
+        const records = Array.isArray(value) ? value : [value];
+        for (const record of records) {
+          const key = `${String(record.workspace_id)}:${String(record.creator_id)}:${String(record.request_id)}`;
+          if (planBindings.has(key)) return Promise.resolve({ data: null, error: { code: "23505", message: "IDEMPOTENCY_CONFLICT" } });
+        }
+        for (const record of records) {
+          const key = `${String(record.workspace_id)}:${String(record.creator_id)}:${String(record.request_id)}`;
+          planBindings.set(key, record);
+        }
+        return Promise.resolve({ data: null, error: null });
+      },
       upsert: () => Promise.resolve({ data: null, error: null }),
       update: () => Promise.resolve({ data: null, error: null }),
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => {
@@ -216,7 +230,7 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
       if (existing) {
         if (existing.payloadHash !== payloadHash) return { data: null, error: { message: "IDEMPOTENCY_CONFLICT" } };
         if (existing.state === "saved" && existing.result) return { data: { action: "replay", result: existing.result }, error: null };
-        if (existing.state === "reserved" || existing.state === "generating") return { data: { action: "reserved", request_id: requestId }, error: null };
+        if (existing.state === "reserved") return { data: { action: "reserved", request_id: requestId }, error: null };
         return { data: { action: "wait", request_id: requestId, persistence: "unknown" }, error: null };
       }
       requests.set(requestId, {
@@ -273,12 +287,28 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
 
   const client = { from, rpc } as unknown as never;
   const app = new Hono<Env>().basePath("/api");
-  app.use("/assistant/*", async (c, next) => {
+  const localIdentity: MiddlewareHandler<Env> = async (c, next) => {
     c.header("Cache-Control", "private, no-store");
     c.set("jwt", "local-plan-harness");
     c.set("userId", LOCAL_CREATOR);
     c.set("workspaceId", LOCAL_WORKSPACE);
     await next();
+  };
+  app.use("/assistant/*", localIdentity);
+  app.use("/studio/*", localIdentity);
+  app.get("/studio/threads/:id/context-version", async c => {
+    const requestedThread = c.req.param("id");
+    if (!UUID.test(requestedThread)) return c.json({ code: "not_found" }, 404);
+    const headerConversation = c.req.header("x-local-plan-conversation") ?? "";
+    const mapped = conversationByThreadId.get(requestedThread);
+    const saved = savedThreads.find(thread => thread.id === requestedThread)?.conversation_id;
+    const known = typeof mapped === "string" ? mapped : typeof saved === "string" ? saved : null;
+    if (known && headerConversation && headerConversation !== known) return c.json({ code: "not_found" }, 404);
+    const conversationId = known ?? headerConversation;
+    if (!UUID.test(conversationId)) return c.json({ code: "not_found" }, 404);
+    const studio = await loadStudioContext(client, client, LOCAL_CREATOR, LOCAL_WORKSPACE, conversationId);
+    if (!studio) return c.json({ code: "not_found" }, 404);
+    return c.json({ thread_id: studio.threadId, context_version: studio.contextVersion });
   });
   app.get("/assistant/plans/context", async c => {
     const conversationId = c.req.query("conversation_id") ?? "";

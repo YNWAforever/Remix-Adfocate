@@ -46,7 +46,7 @@ describe("review skill planner fixture", () => {
     }))!;
     const result = await client.run({
       plan, message: "Check open missions, review trends and draft a caption.",
-      requestId: "request-1", selectedStepIds: plan.steps.map(step => step.id),
+      requestId: plan.executionRequestId, selectedStepIds: plan.steps.map(step => step.id),
       instruction: "Keep it warm and practical.", conversationId: "conversation",
     });
     expect(result.results).toEqual([
@@ -66,7 +66,7 @@ describe("review skill planner fixture", () => {
       locale: "en", threadId: "thread", conversationId: "conversation", contextVersion: "review:1",
     }))!;
     const result = await client.run({
-      plan, message: plan.intent, requestId: "request-two",
+      plan, message: plan.intent, requestId: plan.executionRequestId,
       selectedStepIds: ["creative-draft"], instruction: "", conversationId: "conversation",
     });
     expect(result.results).toEqual([
@@ -85,13 +85,21 @@ describe("review skill planner fixture", () => {
       locale: "en", threadId: "thread", conversationId: "conversation", contextVersion: "review:1",
     }))!;
     const input = {
-      plan, message: "Check open missions and draft a caption.", requestId: "request-idempotent",
+      plan, message: "Check open missions and draft a caption.", requestId: plan.executionRequestId,
       selectedStepIds: plan.steps.map(step => step.id), instruction: "", conversationId: "conversation",
     };
     const first = await client.run(input);
     expect(await client.run(input)).toEqual(first);
     expect(complete).toHaveBeenCalledTimes(1);
-    await expect(client.run({ ...input, requestId: "empty", selectedStepIds: [] })).rejects.toThrow("plan_selection_empty");
+    await expect(client.run({ ...input, instruction: "Make it urgent instead." })).rejects.toThrow("plan_request_mismatch");
+    await expect(client.run({ ...input, selectedStepIds: ["creative-draft"] })).rejects.toThrow("plan_request_mismatch");
+    expect(complete).toHaveBeenCalledTimes(1);
+    await expect(client.run({ ...input, requestId: "fresh-request-id" })).rejects.toThrow("plan_request_mismatch");
+    const emptyPlan = (await client.propose({
+      message: "Check open missions and draft a caption.",
+      locale: "en", threadId: "thread", conversationId: "conversation", contextVersion: "review:1",
+    }))!;
+    await expect(client.run({ ...input, plan: emptyPlan, requestId: emptyPlan.executionRequestId, selectedStepIds: [] })).rejects.toThrow("plan_selection_empty");
     await expect(client.run({
       ...input, requestId: "expired", plan: { ...plan, expiresAt: "2020-01-01T00:00:00Z" },
     })).rejects.toThrow("plan_unavailable");

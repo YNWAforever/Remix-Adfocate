@@ -159,6 +159,7 @@ export function parseSubmittedPlan(value: unknown): StudioPlan | null {
   const raw = value as Record<string, unknown>;
   if (raw.schemaVersion !== 1) return null;
   if (typeof raw.token !== "string" || !raw.token || raw.token.length > MAX_TOKEN_CHARS) return null;
+  if (typeof raw.executionRequestId !== "string" || !raw.executionRequestId || raw.executionRequestId.length > 200) return null;
   if (raw.locale !== "en" && raw.locale !== "zh-HK") return null;
   if (typeof raw.contextVersion !== "string" || !raw.contextVersion || raw.contextVersion.length > 80) return null;
   if (typeof raw.expiresAt !== "string" || !Number.isFinite(Date.parse(raw.expiresAt))) return null;
@@ -183,7 +184,7 @@ export function parseSubmittedPlan(value: unknown): StudioPlan | null {
       steps.push({ id: step.id, title: step.title, detail: step.detail, kind: "creative", selected: step.selected });
     }
   }
-  return { schemaVersion: 1, token: raw.token, intent: raw.intent, steps, contextVersion: raw.contextVersion, locale: raw.locale, expiresAt: raw.expiresAt };
+  return { schemaVersion: 1, token: raw.token, executionRequestId: raw.executionRequestId, intent: raw.intent, steps, contextVersion: raw.contextVersion, locale: raw.locale, expiresAt: raw.expiresAt };
 }
 
 export function parseSelectedStepIds(plan: Pick<StudioPlan, "steps">, value: unknown): { selectedStepIds: string[] } | { code: "PLAN_SELECTION_EMPTY" | "PLAN_SELECTION_INVALID" } {

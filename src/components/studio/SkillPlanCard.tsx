@@ -7,6 +7,7 @@ import {
   ListChecks,
   Play,
   Plus,
+  RotateCcw,
   X,
 } from "lucide-react";
 import {
@@ -21,19 +22,25 @@ import "./skill-plan.css";
 
 type Phase = "preview" | "running" | "complete";
 
-export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCancel, onDismiss }: {
+export function SkillPlanCard({ plan, phase, results = [], error, instruction: instructionProp, requiresReplan = false, replanning = false, onInstructionChange, onRun, onReplan, onCancel, onDismiss }: {
   plan: StudioPlan;
   phase: Phase;
   results?: PlanStepResult[];
   error?: string;
+  instruction?: string;
+  requiresReplan?: boolean;
+  replanning?: boolean;
+  onInstructionChange?: (value: string) => void;
   onRun: (selectedStepIds: string[], instruction: string) => void;
+  onReplan?: () => void;
   onCancel: () => void;
   onDismiss: () => void;
 }) {
   const tx = useStudioText();
   const [selected, setSelected] = useState<string[]>(() => plan.steps.filter(step => step.selected).map(step => step.id));
-  const [instruction, setInstruction] = useState("");
-  const [showInstruction, setShowInstruction] = useState(false);
+  const [localInstruction, setLocalInstruction] = useState(instructionProp ?? "");
+  const instruction = instructionProp ?? localInstruction;
+  const [showInstruction, setShowInstruction] = useState(() => Boolean(instructionProp));
   const heading = useRef<HTMLHeadingElement>(null);
   const byId = new Map(results.map(result => [result.stepId, result]));
   const count = completedPlanCount(results);
@@ -68,6 +75,11 @@ export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCance
     setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
   }
 
+  function changeInstruction(value: string) {
+    if (instructionProp === undefined) setLocalInstruction(value);
+    onInstructionChange?.(value);
+  }
+
   const stepList = <ol className="cs-plan-steps">
     {plan.steps.map(step => {
       const result = byId.get(step.id);
@@ -75,7 +87,7 @@ export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCance
         {phase === "preview"
           ? <label className="cs-plan-check">
               <input type="checkbox" checked={selected.includes(step.id)} aria-label={step.title}
-                onChange={() => toggle(step.id)}/>
+                disabled={requiresReplan || replanning} onChange={() => toggle(step.id)}/>
               <span><strong>{step.title}</strong><small>{step.detail}</small></span>
             </label>
           : <div className="cs-plan-step-result">
@@ -91,7 +103,8 @@ export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCance
     })}
   </ol>;
 
-  return <section className={`cs-skill-plan is-${phase}`} aria-labelledby={`skill-plan-${plan.token}`}>
+  return <section className={`cs-skill-plan is-${phase}`} aria-labelledby={`skill-plan-${plan.token}`}
+    aria-busy={phase === "running" || replanning || undefined}>
     <header className="cs-plan-head">
       <div>
         <span className="cs-plan-icon"><ListChecks aria-hidden="true"/></span>
@@ -103,27 +116,33 @@ export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCance
     {phase === "complete"
       ? <details className="cs-plan-receipt"><summary>{tx("查看詳情", "Show details")}</summary>{stepList}</details>
       : stepList}
-    {phase === "preview" && showInstruction && <div className="cs-plan-instruction">
+    {phase === "preview" && showInstruction && !requiresReplan && <div className="cs-plan-instruction">
       <label htmlFor={`plan-instruction-${plan.token}`}>{tx("補充指示（可省略）", "Additional instruction (optional)")}</label>
       <textarea id={`plan-instruction-${plan.token}`} rows={2} value={instruction} maxLength={PLAN_INSTRUCTION_LENGTH}
-        onChange={event => setInstruction(event.target.value)}/>
+        disabled={replanning} onChange={event => changeInstruction(event.target.value)}/>
       <small>{instruction.length} / {PLAN_INSTRUCTION_LENGTH}</small>
     </div>}
     {error && <p className="cs-plan-error" role="alert">{error}</p>}
     {phase === "running" && <p className="cs-plan-live" role="status">{tx("正在執行計劃…", "Running plan…")}</p>}
+    {phase === "preview" && replanning && <p className="cs-plan-live" role="status">{tx("正在重新準備計劃…", "Preparing a fresh plan…")}</p>}
     {phase !== "running" && <footer className="cs-plan-footer">
       {phase === "preview" ? <>
         <div className="cs-plan-secondary">
-          <button type="button" className="cs-plan-action" onClick={onCancel}><X aria-hidden="true"/>{tx("取消", "Cancel")}</button>
-          {!showInstruction && <button type="button" className="cs-plan-action" onClick={() => setShowInstruction(true)}>
+          <button type="button" className="cs-plan-action" disabled={replanning} onClick={onCancel}><X aria-hidden="true"/>{tx("取消", "Cancel")}</button>
+          {!showInstruction && !requiresReplan && !replanning && <button type="button" className="cs-plan-action" onClick={() => setShowInstruction(true)}>
             <Plus aria-hidden="true"/>{tx("加入指示", "Add instruction")}
           </button>}
         </div>
-        <button type="button" className="cs-plan-run" disabled={!selected.length}
-          onClick={() => onRun(plan.steps.filter(step => selected.includes(step.id)).map(step => step.id), planInstruction(instruction))}>
-          <Play aria-hidden="true"/>{tx(`執行 ${selected.length} 個步驟`, `Run ${selected.length} ${selected.length === 1 ? "step" : "steps"}`)}
-        </button>
-        {!selected.length && <span className="cs-plan-hint">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
+        {requiresReplan && onReplan
+          ? <button type="button" className="cs-plan-run" disabled={replanning} onClick={onReplan}>
+              {replanning ? <span className="cs-plan-dot" aria-hidden="true"/> : <RotateCcw aria-hidden="true"/>}
+              {replanning ? tx("正在重新準備…", "Preparing a fresh plan…") : tx("重新準備計劃", "Plan again")}
+            </button>
+          : <button type="button" className="cs-plan-run" disabled={!selected.length || requiresReplan || replanning}
+              onClick={() => onRun(plan.steps.filter(step => selected.includes(step.id)).map(step => step.id), planInstruction(instruction))}>
+              <Play aria-hidden="true"/>{tx(`執行 ${selected.length} 個步驟`, `Run ${selected.length} ${selected.length === 1 ? "step" : "steps"}`)}
+            </button>}
+        {!requiresReplan && !selected.length && <span className="cs-plan-hint">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
       </> : <button type="button" className="cs-plan-action" onClick={onDismiss}>{tx("知道了", "Dismiss")}</button>}
     </footer>}
   </section>;

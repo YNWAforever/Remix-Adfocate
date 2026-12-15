@@ -48,6 +48,7 @@ vi.mock("@tanstack/react-query", () => ({
 import { StudioWorkspace } from "./StudioWorkspace";
 
 const CONVERSATION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const THREAD = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 beforeEach(() => {
   vi.stubEnv("PROPOSAL_SIGNING_KEY", Buffer.alloc(32, 24).toString("base64"));
@@ -58,7 +59,7 @@ beforeEach(() => {
   h.chat.mockReset();
   h.detail = {
     thread: {
-      id: "thread", title: "Local coffee", topic: "creation", mission_id: null,
+      id: THREAD, title: "Local coffee", topic: "creation", mission_id: null,
       conversation_id: CONVERSATION, revision: 0, created_at: "2026-12-15T00:00:00.000Z",
     },
     sources: [], briefs: [], shares: [], messages: [],
@@ -87,7 +88,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
       reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
       plan,
     };
-    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread" /></StudioReview.Provider>);
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
     const message = "Check my points and saved briefs, and draft a caption for the weekend.";
     const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
     fireEvent.change(draft, { target: { value: message } });
@@ -109,10 +110,82 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(await screen.findByRole("heading", { name: "Plan completed" })).toBeVisible();
     expect(screen.getByText("2 of 2 steps")).toBeVisible();
     expect(draft).toHaveValue("");
-    await waitFor(() => expect(h.invalidate).toHaveBeenCalledWith({ queryKey: ["thread"] }));
+    await waitFor(() => expect(h.invalidate).toHaveBeenCalledWith({ queryKey: [THREAD] }));
     fireEvent.click(screen.getByText("Show details"));
     expect(screen.getAllByText("Completed")).toHaveLength(2);
     expect(screen.getByText("Skipped")).toBeVisible();
+  });
+
+  it("recovers an out-of-date plan with a fresh signed plan while preserving the message", async () => {
+    const base = createLocalSkillPlanClient(localRequest);
+    let proposals = 0;
+    let failOnce = true;
+    const plan = {
+      propose: async (input: Parameters<typeof base.propose>[0]) => {
+        proposals += 1;
+        return base.propose(input);
+      },
+      run: async (input: Parameters<typeof base.run>[0]) => {
+        if (failOnce) {
+          failOnce = false;
+          throw new ApiError(409, "PLAN_CONTEXT_CHANGED", "The conversation changed");
+        }
+        return base.run(input);
+      },
+    };
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan,
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const message = "Check my points and draft a caption for the weekend.";
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: message } });
+    fireEvent.keyDown(draft, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    expect(draft).toHaveValue(message);
+    fireEvent.click(screen.getByRole("button", { name: "Add instruction" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Additional instruction (optional)" }), { target: { value: "Keep it warm." } });
+    fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The conversation changed, so this plan is out of date. Prepare a fresh plan.");
+    expect(screen.queryByRole("button", { name: "Run 2 steps" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Check your points balance" })).toBeDisabled();
+    expect(draft).toHaveValue(message);
+    fireEvent.click(screen.getByRole("button", { name: "Plan again" }));
+
+    await waitFor(() => expect(proposals).toBe(2));
+    expect(await screen.findByRole("button", { name: "Run 2 steps" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Plan again" })).not.toBeInTheDocument();
+    expect(draft).toHaveValue(message);
+    expect(screen.getByRole("textbox", { name: "Additional instruction (optional)" })).toHaveValue("Keep it warm.");
+    fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
+    expect(await screen.findByRole("heading", { name: "Plan completed" })).toBeVisible();
+    expect(screen.getByText("2 of 2 steps")).toBeVisible();
+    expect(draft).toHaveValue("");
+  });
+
+  it.each(["PLAN_UNAVAILABLE", "PLAN_REQUEST_MISMATCH"])("offers Plan again when run fails with %s", async code => {
+    const base = createLocalSkillPlanClient(localRequest);
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan: {
+        propose: base.propose,
+        run: async () => { throw new ApiError(409, code, code); },
+      },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: "Check my points and draft a caption for the weekend." } });
+    fireEvent.keyDown(draft, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Plan again" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Run 2 steps" })).not.toBeInTheDocument();
+    expect(draft).toHaveValue("Check my points and draft a caption for the weekend.");
   });
 });
 

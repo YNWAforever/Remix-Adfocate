@@ -18,6 +18,7 @@ const base = {
   threadId: "thread-1",
   conversationId: "conversation-1",
   requestId: "plan-request-1",
+  executionRequestId: "run-request-1",
   contextVersion: "studio:abc123",
   message: "PRIVATE original creator message",
   locale: "en" as const,
@@ -41,6 +42,7 @@ describe("signed Skill Planner plans", () => {
       threadId: base.threadId,
       conversationId: base.conversationId,
       requestId: base.requestId,
+      executionRequestId: base.executionRequestId,
       contextVersion: base.contextVersion,
       locale: "en",
       messageHash: planMessageHash(base.message),
@@ -61,10 +63,13 @@ describe("signed Skill Planner plans", () => {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
     const tamperedPayload = Buffer.from(JSON.stringify({ ...payload, creatorId: "other-creator" })).toString("base64url");
     expect(verifyPlanToken(`${tamperedPayload}.${signature}`, now)).toBeNull();
+    const tamperedExecution = Buffer.from(JSON.stringify({ ...payload, executionRequestId: "other-run" })).toString("base64url");
+    expect(verifyPlanToken(`${tamperedExecution}.${signature}`, now)).toBeNull();
     vi.stubEnv("PROPOSAL_SIGNING_KEY", Buffer.alloc(32, 12).toString("base64"));
     expect(verifyPlanToken(signed.token, now)).toBeNull();
     vi.stubEnv("PROPOSAL_SIGNING_KEY", KEY);
     expect(verifyPlanToken(signed.token, now + 10 * 60_000 + 1)).toBeNull();
+    expect(signPlanToken({ ...base, executionRequestId: "" }, now)).toBeNull();
     vi.stubEnv("PROPOSAL_SIGNING_KEY", "");
     expect(planSigningConfigured()).toBe(false);
     expect(signPlanToken(base, now)).toBeNull();

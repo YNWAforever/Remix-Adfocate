@@ -84,7 +84,7 @@ describe("local Studio preview signed Plan Card wiring", () => {
     });
     expect(simple).toBeNull();
 
-    const requestId = crypto.randomUUID();
+    const requestId = plan!.executionRequestId;
     const result = await planClient.run({
       plan: plan!, message, requestId, selectedStepIds: ["step-1", "step-3"],
       instruction: "Keep it warm and practical.", conversationId: thread.conversation_id,
@@ -102,6 +102,15 @@ describe("local Studio preview signed Plan Card wiring", () => {
     expect(saved.messages.at(-2)).toMatchObject({ role: "user", content: message });
     expect(saved.messages.at(-1)).toMatchObject({ role: "assistant", content: result.answer, tools: ["get_my_points"] });
     const messageCount = saved.messages.length;
+
+    await expect(planClient.run({
+      plan: plan!, message, requestId, selectedStepIds: ["step-1", "step-3"],
+      instruction: "Make it urgent instead.", conversationId: thread.conversation_id,
+    })).rejects.toMatchObject({ status: 409, code: "PLAN_REQUEST_MISMATCH" });
+    await expect(planClient.run({
+      plan: plan!, message, requestId, selectedStepIds: ["step-3"],
+      instruction: "Keep it warm and practical.", conversationId: thread.conversation_id,
+    })).rejects.toMatchObject({ status: 409, code: "PLAN_REQUEST_MISMATCH" });
 
     const replay = await planClient.run({
       plan: plan!, message, requestId, selectedStepIds: ["step-1", "step-3"],

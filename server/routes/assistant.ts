@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { draftEdit } from "../lib/assistant/draftEdit.js";
 import type { Context } from "hono";
@@ -157,7 +158,9 @@ async function loadUnconnectedSkills(store: ReturnType<typeof serviceClient>, wo
 
 const PLAN_UNAVAILABLE_MESSAGE = "This plan is unavailable or out of date. Plan again. Your input is retained.";
 const PLAN_CONTEXT_CHANGED_MESSAGE = "The conversation context changed. Plan again. Your input is retained.";
+const PLAN_REQUEST_MISMATCH_MESSAGE = "This plan can only run once with the confirmed steps and instruction. Plan again. Your input is retained.";
 const PLAN_DISABLED_MESSAGE = "Skill planning is disabled. Your input is retained.";
+const PLAN_CONFIRMATION_ACTION = "skill_plan_confirmation";
 
 type PlanProposalRequest = {
   message: string;
@@ -173,6 +176,64 @@ type PlanConfirmation = {
   selectedStepIds: string[];
   instruction: string;
 };
+
+type PlanConfirmationIdentity = {
+  p_workspace: string;
+  p_creator: string;
+  p_request: string;
+};
+
+function planConfirmationFingerprint(confirmation: PlanConfirmation, conversationId: string, locale: string): string {
+  return createHash("sha256").update(JSON.stringify({
+    version: 1,
+    executionRequestId: confirmation.payload.executionRequestId,
+    creatorId: confirmation.payload.creatorId,
+    workspaceId: confirmation.payload.workspaceId,
+    threadId: confirmation.payload.threadId,
+    conversationId,
+    contextVersion: confirmation.payload.contextVersion,
+    messageHash: confirmation.payload.messageHash,
+    planHash: confirmation.payload.planHash,
+    locale,
+    selectedStepIds: confirmation.selectedStepIds,
+    instruction: confirmation.instruction,
+  }), "utf8").digest("hex");
+}
+
+/**
+ * The shared assistant reservation hashes only the original message and context.
+ * Bind the creator's confirmed selections and instruction to the signed execution
+ * ID in the existing Studio receipt ledger before any provider work starts.
+ */
+async function bindPlanConfirmation(
+  store: ReturnType<typeof serviceClient>,
+  identity: PlanConfirmationIdentity,
+  fingerprint: string,
+): Promise<"bound" | "conflict" | "unavailable"> {
+  const inserted = await store.from("studio_commands").insert({
+    workspace_id: identity.p_workspace,
+    creator_id: identity.p_creator,
+    request_id: identity.p_request,
+    action: PLAN_CONFIRMATION_ACTION,
+    payload: { version: 1, fingerprint },
+    result: { confirmed: true },
+  });
+  if (!inserted.error) return "bound";
+  const duplicate = inserted.error.code === "23505" || /duplicate key/i.test(inserted.error.message ?? "");
+  if (!duplicate) return "unavailable";
+  const existing = await store.from("studio_commands")
+    .select("action,payload")
+    .eq("workspace_id", identity.p_workspace)
+    .eq("creator_id", identity.p_creator)
+    .eq("request_id", identity.p_request)
+    .maybeSingle();
+  if (existing.error || !existing.data) return "unavailable";
+  const payload = existing.data.payload;
+  const bound = payload && typeof payload === "object" && !Array.isArray(payload)
+    ? payload as Record<string, unknown> : null;
+  return existing.data.action === PLAN_CONFIRMATION_ACTION && bound?.version === 1 && bound.fingerprint === fingerprint
+    ? "bound" : "conflict";
+}
 
 function parsePlanProposalBody(value: unknown): PlanProposalRequest | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -253,8 +314,12 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       if (payload.creatorId !== userId || payload.workspaceId !== workspaceId || payload.conversationId !== input.conversationId
         || payload.locale !== input.locale || payload.messageHash !== planMessageHash(input.message)
         || payload.planHash !== planContentHash(plan) || payload.contextVersion !== plan.contextVersion
+        || payload.executionRequestId !== plan.executionRequestId
         || Date.parse(plan.expiresAt) !== payload.exp) {
         return done({ code: "PLAN_UNAVAILABLE", error: PLAN_UNAVAILABLE_MESSAGE }, 403);
+      }
+      if (input.requestId !== payload.executionRequestId) {
+        return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
       }
       const selection = parseSelectedStepIds(plan, body.selected_step_ids);
       if ("code" in selection) {
@@ -298,6 +363,14 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       }
     }
     const identity = { p_workspace: workspaceId, p_creator: c.get("userId"), p_request: input.requestId };
+    if (planConfirmation) {
+      const fingerprint = planConfirmationFingerprint(planConfirmation, input.conversationId!, input.locale);
+      const binding = await bindPlanConfirmation(store, identity, fingerprint);
+      if (binding === "conflict") return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
+      if (binding === "unavailable") {
+        return done({ error: "Assistant request storage unavailable", code: "request_store_unavailable", request_id: input.requestId, persistence: "unknown" }, 503);
+      }
+    }
     const reportProgress = (step: string) => {
       void recordAssistantProgress(store, { requestId: input.requestId, creatorId: c.get("userId"), workspaceId, step });
       if (sendEvent) void sendEvent({ type: "progress", step });
@@ -306,7 +379,10 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       p_locale: input.locale, p_conversation: input.conversationId ?? null, p_context_version: studio?.contextVersion ?? "r1" });
     if (reserved.error) {
       const code = reserved.error.message;
-      if(studio && code === "IDEMPOTENCY_CONFLICT") {
+      if (planConfirmation && code === "IDEMPOTENCY_CONFLICT") {
+        return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
+      }
+      if(studio && !planConfirmation && code === "IDEMPOTENCY_CONFLICT") {
         const recovered=await store.rpc("resolve_studio_request_context",{...identity,p_message:input.message,p_locale:input.locale,p_conversation:input.conversationId,p_context_version:studio.contextVersion});
         if(!recovered.error && recovered.data) return done(recovered.data);
       }
@@ -316,6 +392,9 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       return done({ error: "Assistant request storage unavailable", code: "request_store_unavailable", request_id: input.requestId, persistence: "unknown" }, 503);
     }
     if (reserved.data?.action === "replay") return done(reserved.data.result);
+    if (planConfirmation && reserved.data?.action === "wait") {
+      return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
+    }
     if (reserved.data?.action !== "reserved") return done({ request_id: input.requestId, persistence: "unknown", code: "request_pending" }, 202);
 
     let history: ChatMessage[] = studio?.history ?? [];
@@ -328,7 +407,14 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
         .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
     }
     const claimed = await store.rpc("claim_assistant_request", identity);
-    if (claimed.error || claimed.data !== true) return done({ request_id: input.requestId, persistence: "unknown", code: "request_pending" }, 202);
+    if (claimed.error) {
+      if (planConfirmation) return done({ error: "Assistant request storage unavailable", code: "request_store_unavailable", request_id: input.requestId, persistence: "unknown" }, 503);
+      return done({ request_id: input.requestId, persistence: "unknown", code: "request_pending" }, 202);
+    }
+    if (claimed.data !== true) {
+      if (planConfirmation) return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
+      return done({ request_id: input.requestId, persistence: "unknown", code: "request_pending" }, 202);
+    }
     const markUnknown = async () => { try { await store.rpc("mark_assistant_request_unknown", identity); } catch { /* Outcome remains unknown; never regenerate automatically. */ } };
     let result;
     let planResults: PlanStepResult[] | undefined;
@@ -444,15 +530,17 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       });
       if (parsed.status === "none") return c.json({ plan: null });
       if (parsed.status === "invalid") return c.json({ code: "PLAN_UNAVAILABLE", error: "Planning did not return a usable plan. Your input is retained." }, 503);
+      const executionRequestId = randomUUID();
       const signed = signPlanToken({
         creatorId, workspaceId, threadId: loaded.threadId, conversationId: input.conversationId,
-        requestId: input.requestId, contextVersion: loaded.contextVersion, message: input.message,
+        requestId: input.requestId, contextVersion: loaded.contextVersion, executionRequestId, message: input.message,
         locale: input.locale, plan: { intent: parsed.intent, steps: parsed.steps },
       });
       if (!signed) return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
       const plan: StudioPlan = {
         schemaVersion: 1,
         token: signed.token,
+        executionRequestId,
         intent: parsed.intent,
         steps: parsed.steps,
         contextVersion: loaded.contextVersion,

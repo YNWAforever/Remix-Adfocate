@@ -17,6 +17,7 @@ const connectedDef = (name: string) => ({
 const basePlan = {
   schemaVersion: 1 as const,
   token: "signed-token",
+  executionRequestId: "11111111-1111-4111-8111-111111111111",
   intent: "Check your points, then draft a caption.",
   contextVersion: "studio:test",
   locale: "en" as const,
@@ -102,6 +103,7 @@ describe("Skill Planner plan validation", () => {
     }), allowed);
     expect(duplicate).toEqual({ status: "invalid", reason: "duplicate_skill" });
     expect(parseSubmittedPlan({ ...basePlan, steps: [basePlan.steps[0], { ...basePlan.steps[1], id: "step-1" }] })).toBeNull();
+    expect(parseSubmittedPlan({ ...basePlan, executionRequestId: "" })).toBeNull();
     expect(parseSubmittedPlan(JSON.parse(JSON.stringify(basePlan)))).toEqual(basePlan);
   });
 

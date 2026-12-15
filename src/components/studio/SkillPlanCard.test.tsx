@@ -8,6 +8,7 @@ vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) =>
 const plan: StudioPlan = {
   schemaVersion: 1,
   token: "review-plan-test",
+  executionRequestId: "review-run-test",
   intent: "查看指定資料，然後草擬文案方向。",
   contextVersion: "review:1",
   locale: "zh-HK",
@@ -71,5 +72,25 @@ describe("SkillPlanCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("未能執行這個計劃");
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces Run with Plan again when a stale plan needs recovery", () => {
+    const onReplan = vi.fn();
+    const onCancel = vi.fn();
+    const view = render(<SkillPlanCard plan={plan} phase="preview" error="這個計劃已失效。" requiresReplan
+      onRun={vi.fn()} onReplan={onReplan} onCancel={onCancel} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("alert")).toHaveTextContent("這個計劃已失效");
+    expect(screen.queryByRole("button", { name: "執行 3 個步驟" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "查看公開任務" })).toBeDisabled();
+    const replan = screen.getByRole("button", { name: "重新準備計劃" });
+    expect(replan).toBeEnabled();
+    fireEvent.click(replan);
+    expect(onReplan).toHaveBeenCalledTimes(1);
+
+    view.rerender(<SkillPlanCard plan={plan} phase="preview" error="" requiresReplan replanning
+      onRun={vi.fn()} onReplan={onReplan} onCancel={onCancel} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("button", { name: /正在重新準備/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
   });
 });

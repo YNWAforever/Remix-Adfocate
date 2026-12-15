@@ -19,6 +19,7 @@ export type PlanTokenPayload = Readonly<{
   threadId: string;
   conversationId: string;
   requestId: string;
+  executionRequestId: string;
   contextVersion: string;
   messageHash: string;
   locale: SkillPlanLocale;
@@ -34,6 +35,7 @@ export type SignPlanTokenInput = Readonly<{
   conversationId: string;
   requestId: string;
   contextVersion: string;
+  executionRequestId: string;
   message: string;
   locale: SkillPlanLocale;
   plan: PlanTokenContent;
@@ -79,6 +81,7 @@ export function signPlanToken(input: SignPlanTokenInput, now = Date.now()): { to
   if (!input.threadId || input.threadId.length > MAX_ID_FIELD) return null;
   if (!input.conversationId || input.conversationId.length > MAX_ID_FIELD) return null;
   if (!input.requestId || input.requestId.length > MAX_ID_FIELD) return null;
+  if (!input.executionRequestId || input.executionRequestId.length > MAX_ID_FIELD) return null;
   if (!input.contextVersion || input.contextVersion.length > MAX_CONTEXT_VERSION) return null;
   if (input.locale !== "en" && input.locale !== "zh-HK") return null;
   if (!input.plan.intent || !input.plan.steps.length) return null;
@@ -92,6 +95,7 @@ export function signPlanToken(input: SignPlanTokenInput, now = Date.now()): { to
     threadId: input.threadId,
     conversationId: input.conversationId,
     requestId: input.requestId,
+    executionRequestId: input.executionRequestId,
     contextVersion: input.contextVersion,
     messageHash: planMessageHash(input.message),
     locale: input.locale,
@@ -135,6 +139,7 @@ export function verifyPlanToken(token: string, now = Date.now()): PlanTokenPaylo
   if (!boundedString(payload.threadId, MAX_ID_FIELD)) return null;
   if (!boundedString(payload.conversationId, MAX_ID_FIELD)) return null;
   if (!boundedString(payload.requestId, MAX_ID_FIELD)) return null;
+  if (!boundedString(payload.executionRequestId, MAX_ID_FIELD)) return null;
   if (!boundedString(payload.contextVersion, MAX_CONTEXT_VERSION)) return null;
   if (!hashString(payload.messageHash) || !hashString(payload.planHash)) return null;
   if (payload.locale !== "en" && payload.locale !== "zh-HK") return null;

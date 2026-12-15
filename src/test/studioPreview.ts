@@ -120,16 +120,19 @@ function assistantFixtureStream(reply:unknown) {
 const fail = (code:string,status=409) => result({code,error:code},status);
 function isLocalPlanRequest(path:string, method:string, body:Record<string,unknown>) {
   return (path==="/assistant/plans/context"&&method==="GET")
+    || (/^\/studio\/threads\/[^/]+\/context-version$/.test(path)&&method==="GET")
     || (path==="/assistant/plans/propose"&&method==="POST")
     || (path==="/assistant/chat"&&method==="POST"&&Boolean(body.plan)&&Array.isArray(body.selected_step_ids));
 }
 async function forwardLocalPlan(url:URL, init:RequestInit|undefined, path:string, method:string, body:Record<string,unknown>):Promise<Response|null> {
   if(!isLocalPlanRequest(path,method,body))return null;
   if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname))return fail("LOCAL_PLAN_HARNESS_UNAVAILABLE",503);
-  const conversationId=path==="/assistant/plans/context"?url.searchParams.get("conversation_id")??"":typeof body.conversation_id==="string"?body.conversation_id:"";
-  if(foreignThread(conversationId,true))return fail("STUDIO_OWNER_REQUIRED",403);
   const state=studioState();
-  const detail=state.threads.find(entry=>entry.thread.conversation_id===conversationId);
+  const contextThreadId=/^\/studio\/threads\/([^/]+)\/context-version$/.exec(path)?.[1]??"";
+  const conversationId=path==="/assistant/plans/context"?url.searchParams.get("conversation_id")??"":typeof body.conversation_id==="string"?body.conversation_id:"";
+  const threadId=contextThreadId?decodeURIComponent(contextThreadId):state.threads.find(entry=>entry.thread.conversation_id===conversationId)?.thread.id??"";
+  if(!threadId||foreignThread(threadId,contextThreadId?false:true))return fail("STUDIO_OWNER_REQUIRED",403);
+  const detail=state.threads.find(entry=>entry.thread.id===threadId);
   if(!detail)return fail("NOT_FOUND",404);
   const headers=new Headers(init?.headers);
   headers.set("X-Local-Plan-Harness","1");

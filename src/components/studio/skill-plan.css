@@ -127,7 +127,8 @@
 }
 .cs-plan-action svg, .cs-plan-run svg { width: 14px; height: 14px; }
 .cs-plan-run { border-color: var(--s-purple); background: var(--s-purple); color: white; }
-.cs-plan-run:disabled { opacity: .45; }
+.cs-plan-run:disabled, .cs-plan-action:disabled { opacity: .45; }
+.cs-plan-check input:disabled, .cs-plan-instruction textarea:disabled { cursor: not-allowed; opacity: .6; }
 .cs-plan-hint { flex-basis: 100%; color: #8b2424; font-size: 12px; text-align: right; }
 @media (max-width: 420px) {
   .cs-skill-plan { padding: 11px; }

@@ -164,9 +164,12 @@ type PlanState = {
   plan: StudioPlan;
   message: string;
   requestId: string;
+  instruction?: string;
   phase: "preview" | "running" | "complete";
   results?: PlanStepResult[];
   error?: string;
+  requiresReplan?: boolean;
+  replanning?: boolean;
 };
 
 function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, reviewed, skipSuggestion }: {
@@ -338,6 +341,43 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     onLoginRequired();
     return true;
   }
+  function planProposeError(error: unknown) {
+    const code = error instanceof ApiError ? error.code : "";
+    if (code === "PLAN_CONTEXT_CHANGED") {
+      return tx("對話內容已更新，請再按一次送出，系統會重新準備最新計劃。", "The conversation changed. Press Send again to prepare the latest plan.");
+    }
+    if (code === "PLAN_UNAVAILABLE") {
+      return tx("暫時未能準備計劃。文字已保留，請稍後再試。", "Could not prepare a plan right now. Your text is retained. Please try again.");
+    }
+    return tx("未能準備計劃，請再試一次。", "Could not prepare a plan. Please try again.");
+  }
+  function planRunFailure(error: unknown) {
+    const code = error instanceof ApiError ? error.code : "";
+    if (code === "PLAN_CONTEXT_CHANGED") {
+      return { message: tx("對話內容已更新，這個計劃已失效。請重新準備計劃。", "The conversation changed, so this plan is out of date. Prepare a fresh plan."), recoverable: true };
+    }
+    if (code === "PLAN_UNAVAILABLE") {
+      return { message: tx("這個計劃已過期或不可用。請重新準備計劃。", "This plan is expired or unavailable. Prepare a fresh plan."), recoverable: true };
+    }
+    if (code === "PLAN_REQUEST_MISMATCH") {
+      return { message: tx("這個計劃已執行過，或要求編號已改變。請重新準備計劃。", "This plan has already run or its request ID changed. Prepare a fresh plan."), recoverable: true };
+    }
+    if (code === "PLAN_SELECTION_EMPTY" || code === "PLAN_SELECTION_INVALID") {
+      return { message: tx("所選步驟已失效。請重新準備計劃。", "The selected steps are no longer valid. Prepare a fresh plan."), recoverable: true };
+    }
+    return { message: tx("未能執行這個計劃，請再試一次。", "Could not run this plan. Please try again."), recoverable: false };
+  }
+  async function proposePlanFor(message: string) {
+    if (!planClient) return null;
+    return planClient.propose({
+      message,
+      locale: lang === "en" ? "en" : "zh-HK",
+      threadId: detail.thread.id,
+      conversationId: detail.thread.conversation_id,
+      contextVersion: `review:${detail.thread.id}:${detail.thread.revision}`,
+      brandName: brand?.profile.name,
+    });
+  }
   async function mutate(action: "save_brief"|"share_brief", payload: Record<string,unknown>) {
     const fingerprint = JSON.stringify({ action,payload });
     if (pendingCommand.current && pendingCommand.current.fingerprint !== fingerprint) throw new Error("PENDING_COMMAND_CHANGED");
@@ -413,32 +453,26 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   async function send(text = input) {
     const message = text.trim();
-    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || planState?.phase === "running") return;
+    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || planState?.phase === "running" || planState?.replanning) return;
     if (planState?.phase === "preview" && planState.message === message) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     if (planState) setPlanState(null);
     if (planClient) {
       setPlanChecking(true);
       try {
-        const proposed = await planClient.propose({
-          message,
-          locale: lang === "en" ? "en" : "zh-HK",
-          threadId: detail.thread.id,
-          conversationId: detail.thread.conversation_id,
-          contextVersion: `review:${detail.thread.id}:${detail.thread.revision}`,
-          brandName: brand?.profile.name,
-        });
+        const proposed = await proposePlanFor(message);
         if (proposed) {
           clearSuggestions();
           setFollowing(true);
           if (!split) setTab("chat");
           setRetryMessage(null);
           setFeedback("");
-          setPlanState({ plan: proposed, message, requestId: crypto.randomUUID(), phase: "preview" });
+          setPlanState({ plan: proposed, message, requestId: proposed.executionRequestId, instruction: "", phase: "preview" });
           return;
         }
-      } catch {
-        setFeedback(tx("未能準備計劃，請再試一次。", "Could not prepare a plan. Please try again."));
+      } catch (error) {
+        if (rejectUnauthorized(error)) return;
+        setFeedback(planProposeError(error));
         return;
       } finally { setPlanChecking(false); }
     }
@@ -491,8 +525,37 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         persistence: "saved",
       }, current.message);
       setPlanState({ ...current, phase: "complete", results: result.results });
-    } catch {
-      setPlanState({ ...current, phase: "preview", error: tx("未能執行這個計劃，請再試一次。", "Could not run this plan. Please try again.") });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setPlanState({ ...current, phase: "preview", error: tx("登入狀態已失效，請重新登入。", "Your session expired. Sign in again."), requiresReplan: false, replanning: false });
+        rejectUnauthorized(error);
+        return;
+      }
+      const failure = planRunFailure(error);
+      setPlanState({ ...current, phase: "preview", error: failure.message, requiresReplan: failure.recoverable, replanning: false });
+    }
+  }
+  async function replanSkillPlan() {
+    if (!planClient || !planState || planState.phase !== "preview" || !planState.requiresReplan || planState.replanning) return;
+    const current = planState;
+    setPlanState({ ...current, replanning: true, error: "" });
+    try {
+      const proposed = await proposePlanFor(current.message);
+      if (proposed) {
+        setPlanState({ plan: proposed, message: current.message, requestId: proposed.executionRequestId, instruction: current.instruction ?? "", phase: "preview" });
+        setFeedback("");
+      } else {
+        setPlanState(null);
+        setFeedback(tx("這個要求現在可以直接回覆。請再按一次送出。", "This request can now be answered directly. Press Send again."));
+        composer.current?.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setPlanState({ ...current, replanning: false, error: tx("登入狀態已失效，請重新登入。", "Your session expired. Sign in again.") });
+        rejectUnauthorized(error);
+        return;
+      }
+      setPlanState({ ...current, replanning: false, error: planProposeError(error) });
     }
   }
   function cancelPlan() {
@@ -614,7 +677,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
-  const busy = chat.isPending || streaming || planChecking || planState?.phase === "running";
+  const busy = chat.isPending || streaming || planChecking || planState?.phase === "running" || Boolean(planState?.replanning);
   const actions = useStudioActions();
   const canInsert = !busy && !planState && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
@@ -890,7 +953,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
       {planState && planClient && <SkillPlanCard key={planState.plan.token} plan={planState.plan}
         phase={planState.phase} results={planState.results} error={planState.error}
+        instruction={planState.instruction ?? ""} onInstructionChange={value => setPlanState(current => current ? { ...current, instruction: value } : current)}
+        requiresReplan={planState.requiresReplan} replanning={planState.replanning}
         onRun={(selectedStepIds, instruction) => void runSkillPlan(selectedStepIds, instruction)}
+        onReplan={() => void replanSkillPlan()}
         onCancel={cancelPlan} onDismiss={dismissPlan}/>}
       {dirty && !briefOpen && <button type="button" className="cs-quiet cs-resume-brief"
         aria-label={tx("繼續編輯未保存的簡報", "Resume unsaved brief")} onClick={() => {

@@ -4,11 +4,11 @@ import { createLocalStudioPlanApp } from "../localStudioPlanApp";
 import { verifyPlanToken } from "../lib/assistant/planToken";
 import { createEvaluationExecutor, createEvaluationPlanner, LOCAL_EVALUATION_CREATOR, LOCAL_EVALUATION_WORKSPACE } from "../lib/assistant/skillPlanEvaluation";
 import type { AssistantProvider } from "../lib/assistant/chat";
+import { isLocalStudioPlanRequest } from "../localStudioPlanMiddleware";
 
 const KEY = Buffer.alloc(32, 22).toString("base64");
 const CONVERSATION = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PROPOSE_REQUEST = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const CHAT_REQUEST = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const MESSAGE = "Check my points and saved briefs, and draft a caption for the weekend.";
 
 beforeEach(() => {
@@ -37,6 +37,34 @@ async function contextVersion(app: ReturnType<typeof createLocalStudioPlanApp>) 
 }
 
 describe("local signed Skill Planner harness", () => {
+  it("forwards only the local plan, confirmation and context-version routes", () => {
+    expect(isLocalStudioPlanRequest("/api/assistant/plans/propose")).toBe(true);
+    expect(isLocalStudioPlanRequest("/api/assistant/chat")).toBe(true);
+    expect(isLocalStudioPlanRequest("/api/assistant/chat/stream?local=1")).toBe(true);
+    expect(isLocalStudioPlanRequest("/api/studio/threads/11111111-1111-4111-8111-111111111111/context-version")).toBe(true);
+    expect(isLocalStudioPlanRequest("/api/studio/threads/11111111-1111-4111-8111-111111111111/context-version?refresh=1")).toBe(true);
+    expect(isLocalStudioPlanRequest("/api/studio/commands")).toBe(false);
+    expect(isLocalStudioPlanRequest("/api/studio/threads/11111111-1111-4111-8111-111111111111")).toBe(false);
+    expect(isLocalStudioPlanRequest("/api/assistant/chat-other")).toBe(false);
+  });
+
+  it("serves the Studio context-version route without exposing local context", async () => {
+    const app = createLocalStudioPlanApp();
+    const fixtureThread = crypto.randomUUID();
+    const response = await app.request(`/api/studio/threads/${fixtureThread}/context-version`, {
+      headers: { "X-Local-Plan-Conversation": CONVERSATION },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const body = await response.json() as { thread_id: string; context_version: string };
+    expect(body.thread_id).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-8[a-f0-9]{3}-[a-f0-9]{12}$/);
+    expect(body.context_version).toMatch(/^studio:[a-f0-9]{64}$/);
+    expect(JSON.stringify(body)).not.toContain("LOCAL EXAMPLE ONLY");
+    expect((await app.request("/api/studio/threads/not-a-uuid/context-version", {
+      headers: { "X-Local-Plan-Conversation": CONVERSATION },
+    })).status).toBe(404);
+  });
+
   it("proposes a signed plan and confirms it through the real assistant route with mock providers", async () => {
     const basePlanner = createEvaluationPlanner();
     const plannerChat = vi.fn<AssistantProvider["chat"]>(opts => basePlanner.chat(opts));
@@ -75,7 +103,7 @@ describe("local signed Skill Planner harness", () => {
       message: MESSAGE,
       locale: "en",
       conversation_id: CONVERSATION,
-      client_request_id: CHAT_REQUEST,
+      client_request_id: String(plan.executionRequestId),
       plan,
       selected_step_ids: ["step-1", "step-2", "step-3"],
       instruction: "Keep it warm and practical.",
@@ -101,7 +129,7 @@ describe("local signed Skill Planner harness", () => {
 
     const replay = await jsonRequest(app, "/assistant/chat", "POST", confirmation);
     expect(replay.status).toBe(200);
-    expect(await replay.json()).toMatchObject({ answer: body.answer, request_id: CHAT_REQUEST, persistence: "saved" });
+    expect(await replay.json()).toMatchObject({ answer: body.answer, request_id: String(plan.executionRequestId), persistence: "saved" });
     expect(executorChat).toHaveBeenCalledTimes(2);
     expect(plannerChat).toHaveBeenCalledOnce();
   });
@@ -137,7 +165,7 @@ describe("local signed Skill Planner harness", () => {
       message: "Check my points and draft a caption for the weekend.",
       locale: "zh-HK",
       conversation_id: CONVERSATION,
-      client_request_id: CHAT_REQUEST,
+      client_request_id: String(plan.executionRequestId),
       plan,
       selected_step_ids: [creativeId],
       instruction: "",

@@ -6,6 +6,7 @@ import tsconfigPaths from "vite-tsconfig-paths";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { isLocalStudioPlanRequest } from "./server/localStudioPlanMiddleware";
 
 export default defineConfig(({ command, mode }) => {
   const review = command === "build" && studioReviewEnabled({
@@ -94,7 +95,7 @@ export default defineConfig(({ command, mode }) => {
           const localPlanMiddleware=createViteApiMiddleware(createLocalStudioPlanApp());
           server.middlewares.use((req,res,next)=>{
             const url=req.url??"";
-            if(!url.startsWith("/api/assistant/plans/") && !/^\/api\/assistant\/chat(?:\/stream)?(?:[?#]|$)/.test(url))return next();
+            if(!isLocalStudioPlanRequest(url))return next();
             return localPlanMiddleware(req,res,next);
           });
           return;

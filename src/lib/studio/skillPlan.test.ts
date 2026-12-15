@@ -9,6 +9,7 @@ import {
 const plan: StudioPlan = {
   schemaVersion: 1,
   token: "review-plan-demo",
+  executionRequestId: "review-run-demo",
   intent: "Check and draft.",
   contextVersion: "review:1",
   locale: "en",

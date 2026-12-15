@@ -19,6 +19,20 @@ type CompletePlanTurn = (input: {
 
 const DEMO_WAIT_MS = 250;
 
+function runFingerprint(input: PlanRunInput) {
+  return JSON.stringify({
+    plan: input.plan.token,
+    steps: input.plan.steps,
+    planExecutionRequestId: input.plan.executionRequestId,
+    executionRequestId: input.requestId,
+    conversationId: input.conversationId,
+    message: input.message,
+    locale: input.plan.locale,
+    selectedStepIds: selectedPlanSteps(input.plan, input.selectedStepIds).map(step => step.id),
+    instruction: planInstruction(input.instruction),
+  });
+}
+
 function proposal(input: PlanProposalInput): StudioPlan | null {
   const en = input.locale === "en";
   const message = input.message;
@@ -63,6 +77,7 @@ function proposal(input: PlanProposalInput): StudioPlan | null {
   return {
     schemaVersion: 1,
     token: "review-plan-" + crypto.randomUUID(),
+    executionRequestId: "review-run-" + crypto.randomUUID(),
     intent: en
       ? creative
         ? `Check the requested context, then draft ${script ? "a short video direction" : caption ? "caption directions" : "creative directions"}.`
@@ -105,17 +120,22 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
 }
 
 export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPlanClient {
-  const completed = new Map<string, PlanRunOutput>();
+  const completed = new Map<string, { fingerprint: string; output: PlanRunOutput }>();
   return {
     async propose(input) {
       return proposal(input);
     },
     async run(input) {
+      const fingerprint = runFingerprint(input);
       const cached = completed.get(input.requestId);
-      if (cached) return structuredClone(cached);
+      if (cached) {
+        if (cached.fingerprint !== fingerprint) throw new Error("plan_request_mismatch");
+        return structuredClone(cached.output);
+      }
       if (!input.plan.token.startsWith("review-plan-") || Date.parse(input.plan.expiresAt) <= Date.now()) {
         throw new Error("plan_unavailable");
       }
+      if (input.requestId !== input.plan.executionRequestId) throw new Error("plan_request_mismatch");
       const selected = selectedPlanSteps(input.plan, input.selectedStepIds);
       if (!selected.length) throw new Error("plan_selection_empty");
       await new Promise(resolve => setTimeout(resolve, DEMO_WAIT_MS));
@@ -144,7 +164,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         requestId: input.requestId,
         conversationId: input.conversationId,
       };
-      completed.set(input.requestId, output);
+      completed.set(input.requestId, { fingerprint, output });
       return structuredClone(output);
     },
   };

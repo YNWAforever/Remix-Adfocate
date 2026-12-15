@@ -14,6 +14,7 @@ export type SkillPlanStep = {
 export type StudioPlan = {
   schemaVersion: 1;
   token: string;
+  executionRequestId: string;
   intent: string;
   steps: SkillPlanStep[];
   contextVersion: string;

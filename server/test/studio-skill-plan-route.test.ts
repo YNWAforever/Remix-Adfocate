@@ -26,6 +26,7 @@ const BRAND = "77777777-7777-4777-8777-777777777777";
 const MISSION = "88888888-8888-4888-8888-888888888888";
 const SOURCE = "99999999-9999-4999-8999-999999999999";
 const MESSAGE = "Check my points and draft a caption for our coffee shop.";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 type Row = Record<string, unknown>;
 type Reply = { content: string | null; toolCalls: Array<{ id: string; name: string; arguments: string }> };
@@ -61,6 +62,7 @@ function setup() {
     assistant_messages: [],
     assistant_progress: [],
     assistant_tool_traces: [],
+    studio_commands: [],
     point_balances: [{ balance: 120 }],
     mission_submissions: [],
     mcp_servers: [],
@@ -80,7 +82,15 @@ function setup() {
       order() { return query; },
       limit() { return query; },
       maybeSingle() { single = true; return query; },
-      insert(value: Row) { inserts.push({ table, value }); return Promise.resolve({ data: null, error: null }); },
+      insert(value: Row) {
+        inserts.push({ table, value });
+        if (table === "studio_commands" && (tables[table] ?? []).some(row =>
+          row.workspace_id === value.workspace_id && row.creator_id === value.creator_id && row.request_id === value.request_id)) {
+          return Promise.resolve({ data: null, error: { code: "23505", message: "duplicate key" } });
+        }
+        tables[table]?.push(value);
+        return Promise.resolve({ data: null, error: null });
+      },
       upsert(value: Row) { upserts.push({ table, value }); return Promise.resolve({ data: null, error: null }); },
       then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
         const matches = (tables[table] ?? []).filter(row => read.filters.every(([key, value]) => row[key] === value));
@@ -89,7 +99,7 @@ function setup() {
     };
     return query;
   };
-  const requests = new Map<string, { payloadHash: string; conversation: unknown; result?: Row }>();
+  const requests = new Map<string, { payloadHash: string; conversation: unknown; state: "reserved" | "generating" | "saved" | "unknown"; result?: Row }>();
   const rpcCalls: Array<{ name: string; args: Row }> = [];
   const rpc = vi.fn(async (name: string, args: Row) => {
     rpcCalls.push({ name, args });
@@ -99,13 +109,19 @@ function setup() {
       const existing = requests.get(id);
       if (existing) {
         if (existing.payloadHash !== payloadHash) return { data: null, error: { message: "IDEMPOTENCY_CONFLICT" } };
-        if (existing.result) return { data: { action: "replay", result: existing.result }, error: null };
+        if (existing.state === "saved" && existing.result) return { data: { action: "replay", result: existing.result }, error: null };
+        if (existing.state !== "reserved") return { data: { action: "wait", request_id: id, persistence: "unknown" }, error: null };
         return { data: { action: "reserved", request_id: id }, error: null };
       }
-      requests.set(id, { payloadHash, conversation: args.p_conversation });
+      requests.set(id, { payloadHash, conversation: args.p_conversation, state: "reserved" });
       return { data: { action: "reserved", request_id: id }, error: null };
     }
-    if (name === "claim_assistant_request") return { data: true, error: null };
+    if (name === "claim_assistant_request") {
+      const existing = requests.get(String(args.p_request));
+      if (!existing || existing.state !== "reserved") return { data: false, error: null };
+      existing.state = "generating";
+      return { data: true, error: null };
+    }
     if (name === "save_assistant_turn") {
       const id = String(args.p_request);
       const existing = requests.get(id);
@@ -113,10 +129,17 @@ function setup() {
         answer: args.p_answer, citations: args.p_citations, persistence: "saved",
         conversation_id: existing?.conversation ?? CONVERSATION, request_id: id,
       };
-      if (existing) existing.result = result;
+      if (existing) {
+        existing.state = "saved";
+        existing.result = result;
+      }
       return { data: result, error: null };
     }
-    if (name === "mark_assistant_request_unknown") return { data: null, error: null };
+    if (name === "mark_assistant_request_unknown") {
+      const existing = requests.get(String(args.p_request));
+      if (existing && existing.state !== "saved") existing.state = "unknown";
+      return { data: null, error: null };
+    }
     return { data: null, error: { message: "UNEXPECTED_RPC" } };
   });
   const store = { from, rpc };
@@ -175,9 +198,12 @@ async function propose(app: Hono<Env>, fixture: ReturnType<typeof setup>, overri
 }
 
 async function confirm(app: Hono<Env>, plan: unknown, overrides: Row = {}) {
+  const executionRequestId = plan && typeof plan === "object" && typeof (plan as Row).executionRequestId === "string"
+    ? String((plan as Row).executionRequestId)
+    : CHAT_REQUEST;
   const response = await post(app, "/chat", {
     message: MESSAGE,
-    client_request_id: CHAT_REQUEST,
+    client_request_id: executionRequestId,
     conversation_id: CONVERSATION,
     locale: "en",
     plan,
@@ -254,6 +280,7 @@ describe("signed Skill Planner routes", () => {
       contextVersion,
       locale: "en",
     });
+    expect(String(plan!.executionRequestId)).toMatch(UUID);
     expect((plan!.steps as Row[]).map(step => [step.id, step.kind, step.skillId])).toEqual([
       ["step-1", "lookup", "get_my_points"],
       ["step-2", "creative", undefined],
@@ -261,7 +288,7 @@ describe("signed Skill Planner routes", () => {
     const payload = verifyPlanToken(String(plan!.token));
     expect(payload).toMatchObject({
       creatorId: CREATOR, workspaceId: WORKSPACE, threadId: THREAD, conversationId: CONVERSATION,
-      requestId: PROPOSE_REQUEST, contextVersion, locale: "en",
+      requestId: PROPOSE_REQUEST, executionRequestId: plan!.executionRequestId, contextVersion, locale: "en",
     });
     expect(Date.parse(String(plan!.expiresAt)) - payload!.iat).toBeLessThanOrEqual(10 * 60_000);
     expect(fixture.rpc).not.toHaveBeenCalled();
@@ -369,6 +396,77 @@ describe("signed Skill Planner routes", () => {
     expect(replay.body.answer).toBe("You have 120 points. Caption: First pour, one detail.");
     expect(executor.chat).toHaveBeenCalledTimes(2);
     expect(fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(1);
+
+    const freshRequest = await confirm(app, plan, { client_request_id: crypto.randomUUID() });
+    expect(freshRequest.response.status).toBe(409);
+    expect(freshRequest.body).toMatchObject({ code: "PLAN_REQUEST_MISMATCH" });
+    expect(executor.chat).toHaveBeenCalledTimes(2);
+    expect(fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(1);
+  });
+
+  it("binds one execution ID to the confirmed steps and instruction before replay", async () => {
+    const fixture = setup();
+    const planProvider = planner();
+    const executor = mockProvider([
+      { content: null, toolCalls: [toolCall("get_my_points")] },
+      { content: "You have 120 points. Caption: First pour, one detail.", toolCalls: [] },
+    ]);
+    const app = makeApp(executor.provider, planProvider.provider);
+    const { plan } = await propose(app, fixture);
+    const first = await confirm(app, plan);
+    expect(first.response.status).toBe(200);
+    expect(executor.chat).toHaveBeenCalledTimes(2);
+    expect(fixture.tables.studio_commands).toHaveLength(1);
+    expect(fixture.tables.studio_commands[0]).toMatchObject({
+      workspace_id: WORKSPACE, creator_id: CREATOR, request_id: plan!.executionRequestId,
+      action: "skill_plan_confirmation", payload: { version: 1 },
+    });
+    expect(JSON.stringify(fixture.tables.studio_commands[0])).not.toContain("warm");
+
+    const same = await confirm(app, plan);
+    expect(same.response.status).toBe(200);
+    expect(same.body.answer).toBe(first.body.answer);
+    expect(executor.chat).toHaveBeenCalledTimes(2);
+    const rpcCountAfterReplay = fixture.rpcCalls.length;
+
+    const changedInstruction = await confirm(app, plan, { instruction: "Make it urgent instead." });
+    expect(changedInstruction.response.status).toBe(409);
+    expect(changedInstruction.body).toMatchObject({ code: "PLAN_REQUEST_MISMATCH" });
+    const changedSelection = await confirm(app, plan, { selected_step_ids: ["step-2"] });
+    expect(changedSelection.response.status).toBe(409);
+    expect(changedSelection.body).toMatchObject({ code: "PLAN_REQUEST_MISMATCH" });
+    expect(executor.chat).toHaveBeenCalledTimes(2);
+    expect(fixture.rpcCalls).toHaveLength(rpcCountAfterReplay);
+  });
+
+  it("allows only one provider execution for concurrent identical confirmations", async () => {
+    const fixture = setup();
+    const planProvider = planner();
+    let start!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>(resolve => { start = resolve; });
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const chat = vi.fn<AssistantProvider["chat"]>(async () => {
+      start();
+      await gate;
+      return { content: "Creative-only answer.", toolCalls: [] };
+    });
+    const executor = { provider: { chat, embed: vi.fn() } as AssistantProvider, chat };
+    const app = makeApp(executor.provider, planProvider.provider);
+    const { plan } = await propose(app, fixture);
+
+    const first = confirm(app, plan, { selected_step_ids: ["step-2"] });
+    await entered;
+    const second = await confirm(app, plan, { selected_step_ids: ["step-2"] });
+    expect(second.response.status).toBe(409);
+    expect(second.body).toMatchObject({ code: "PLAN_REQUEST_MISMATCH" });
+    release();
+    const winner = await first;
+    expect(winner.response.status).toBe(200);
+    expect(winner.body.answer).toBe("Creative-only answer.");
+    expect(chat).toHaveBeenCalledOnce();
+    expect(fixture.tables.studio_commands).toHaveLength(1);
+    expect(fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(1);
   });
 
   it("lets a selected creative-only plan run with zero tools and marks the lookup skipped", async () => {
@@ -443,6 +541,8 @@ describe("signed Skill Planner routes", () => {
     expect((await confirm(app, badStep)).response.status).toBe(403);
     const badExpiry = { ...plan, expiresAt: new Date(Date.parse(String(plan!.expiresAt)) + 1_000).toISOString() };
     expect((await confirm(app, badExpiry)).response.status).toBe(403);
+    const badExecution = { ...plan, executionRequestId: crypto.randomUUID() };
+    expect((await confirm(app, badExecution)).response.status).toBe(403);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse(String(plan!.expiresAt)) + 1_000);
