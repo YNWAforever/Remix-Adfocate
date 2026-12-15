@@ -75,6 +75,7 @@ function setup() {
     const read = { table, filters: [] as Array<[string, unknown]> };
     reads.push(read);
     let single = false;
+    let updateValues: Row | null = null;
     const query: Record<string, unknown> = {
       select() { return query; },
       eq(key: string, value: unknown) { read.filters.push([key, value]); return query; },
@@ -82,6 +83,7 @@ function setup() {
       order() { return query; },
       limit() { return query; },
       maybeSingle() { single = true; return query; },
+      update(value: Row) { updateValues = value; return query; },
       insert(value: Row) {
         inserts.push({ table, value });
         if (table === "studio_commands" && (tables[table] ?? []).some(row =>
@@ -94,6 +96,10 @@ function setup() {
       upsert(value: Row) { upserts.push({ table, value }); return Promise.resolve({ data: null, error: null }); },
       then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
         const matches = (tables[table] ?? []).filter(row => read.filters.every(([key, value]) => row[key] === value));
+        if (updateValues) {
+          for (const row of matches) Object.assign(row, updateValues);
+          return Promise.resolve({ data: single ? matches[0] ?? null : matches, error: null }).then(resolve, reject);
+        }
         return Promise.resolve({ data: single ? matches[0] ?? null : matches, error: null }).then(resolve, reject);
       },
     };
@@ -394,6 +400,8 @@ describe("signed Skill Planner routes", () => {
     const replay = await confirm(app, plan);
     expect(replay.response.status).toBe(200);
     expect(replay.body.answer).toBe("You have 120 points. Caption: First pour, one detail.");
+    expect(replay.body.tools_used).toEqual(["get_my_points"]);
+    expect(replay.body.plan_results).toEqual(body.plan_results);
     expect(executor.chat).toHaveBeenCalledTimes(2);
     expect(fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(1);
 
@@ -505,6 +513,30 @@ describe("signed Skill Planner routes", () => {
       { stepId: "step-1", status: "blocked", note: "Stopped by the turn limit." },
       { stepId: "step-2", status: "blocked", note: "Stopped by the turn limit." },
     ]);
+
+    const replay = await confirm(app, plan);
+    expect(replay.response.status).toBe(200);
+    expect(replay.body.limitations).toEqual(["tool_request_denied"]);
+    expect(replay.body.plan_results).toEqual(body.plan_results);
+    expect(replay.body.tools_used).toBeUndefined();
+    expect(executor.chat).toHaveBeenCalledOnce();
+
+    fixture.tables.studio_commands[0].result = { confirmed: true };
+    const legacyReplay = await confirm(app, plan);
+    expect(legacyReplay.response.status).toBe(200);
+    expect(legacyReplay.body.answer).toBe(body.answer);
+    expect(legacyReplay.body.plan_results).toBeUndefined();
+    expect(executor.chat).toHaveBeenCalledOnce();
+
+    fixture.tables.studio_commands[0].result = {
+      confirmed: true,
+      plan_results: [{ stepId: "step-1", status: "invented" }],
+    };
+    const malformedReplay = await confirm(app, plan);
+    expect(malformedReplay.response.status).toBe(200);
+    expect(malformedReplay.body.answer).toBe(body.answer);
+    expect(malformedReplay.body.plan_results).toBeUndefined();
+    expect(executor.chat).toHaveBeenCalledOnce();
   });
 
   it("rejects empty and unknown step selections before reserving or calling providers", async () => {
