@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { StudioPlan } from "@/lib/studio/skillPlan";
+import { SkillPlanCard } from "./SkillPlanCard";
+
+vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
+
+const plan: StudioPlan = {
+  schemaVersion: 1,
+  token: "review-plan-test",
+  executionRequestId: "review-run-test",
+  intent: "查看指定資料，然後草擬文案方向。",
+  contextVersion: "review:1",
+  locale: "zh-HK",
+  expiresAt: "2026-12-15T08:00:00Z",
+  steps: [
+    { id: "lookup-missions", title: "查看公開任務", detail: "讀取任務資料", kind: "lookup", skillId: "get_my_missions", selected: true },
+    { id: "lookup-trends", title: "查看內容趨勢", detail: "已連接技能", kind: "lookup", skillId: "mcp__trends__content", selected: true },
+    { id: "creative-draft", title: "草擬文案方向", detail: "在回覆中創作", kind: "creative", selected: true },
+  ],
+};
+
+describe("SkillPlanCard", () => {
+  it("lets creators remove a step, add an instruction and confirm the remaining plan", () => {
+    const onRun = vi.fn();
+    render(<SkillPlanCard plan={plan} phase="preview" onRun={onRun} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("heading", { name: "建議計劃" })).toBeVisible();
+    expect(screen.getByText("3 個步驟")).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox", { name: "查看公開任務" }));
+    expect(screen.getByRole("button", { name: "執行 2 個步驟" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "加入指示" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "補充指示（可省略）" }), { target: { value: "  保持親切簡短。  " } });
+    fireEvent.click(screen.getByRole("button", { name: "執行 2 個步驟" }));
+    expect(onRun).toHaveBeenCalledWith(["lookup-trends", "creative-draft"], "保持親切簡短。");
+  });
+
+  it("blocks Run when every step is deselected", () => {
+    render(<SkillPlanCard plan={plan} phase="preview" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    for (const label of ["查看公開任務", "查看內容趨勢", "草擬文案方向"]) fireEvent.click(screen.getByRole("checkbox", { name: label }));
+    expect(screen.getByRole("button", { name: "執行 0 個步驟" })).toBeDisabled();
+    expect(screen.getByText("請至少選一個步驟。")).toBeVisible();
+  });
+
+  it("announces running and renders exact completed, unavailable and skipped receipts", () => {
+    const view = render(<SkillPlanCard plan={plan} phase="running" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("heading", { name: "正在執行計劃" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("正在執行計劃…");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    const onDismiss = vi.fn();
+    view.rerender(<SkillPlanCard plan={plan} phase="complete" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={onDismiss}
+      results={[
+        { stepId: "lookup-missions", status: "completed" },
+        { stepId: "lookup-trends", status: "unavailable", note: "示例中的已連接技能暫時不可用" },
+        { stepId: "creative-draft", status: "skipped" },
+      ]}/>);
+    expect(screen.getByRole("heading", { name: "計劃完成" })).toHaveFocus();
+    expect(screen.getByText("1 / 2 步完成")).toBeVisible();
+    fireEvent.click(screen.getByText("查看詳情"));
+    const steps = screen.getAllByRole("listitem");
+    expect(within(steps[0]).getByText("已完成")).toBeVisible();
+    expect(within(steps[1]).getByText("不可用")).toBeVisible();
+    expect(within(steps[1]).getByText("示例中的已連接技能暫時不可用")).toBeVisible();
+    expect(within(steps[2]).getByText("已略過")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "知道了" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the preview open after an execution error and offers cancel", () => {
+    const onCancel = vi.fn();
+    render(<SkillPlanCard plan={plan} phase="preview" error="未能執行這個計劃，請再試一次。" onRun={vi.fn()} onCancel={onCancel} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("alert")).toHaveTextContent("未能執行這個計劃");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces Run with Plan again when a stale plan needs recovery", () => {
+    const onReplan = vi.fn();
+    const onCancel = vi.fn();
+    const view = render(<SkillPlanCard plan={plan} phase="preview" error="這個計劃已失效。" requiresReplan
+      onRun={vi.fn()} onReplan={onReplan} onCancel={onCancel} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("alert")).toHaveTextContent("這個計劃已失效");
+    expect(screen.queryByRole("button", { name: "執行 3 個步驟" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "查看公開任務" })).toBeDisabled();
+    const replan = screen.getByRole("button", { name: "重新準備計劃" });
+    expect(replan).toBeEnabled();
+    fireEvent.click(replan);
+    expect(onReplan).toHaveBeenCalledTimes(1);
+
+    view.rerender(<SkillPlanCard plan={plan} phase="preview" error="" requiresReplan replanning
+      onRun={vi.fn()} onReplan={onReplan} onCancel={onCancel} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("button", { name: /正在重新準備/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
+  });
+});

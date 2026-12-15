@@ -26,6 +26,9 @@ export const TOOL_DEFS: ToolDef[] = [
 
 const missionStatusDef = TOOL_DEFS[1];
 
+/** Connected skills replace the built-in tool with the same capability when both exist. */
+export const MCP_EQUIVALENT_BUILTINS: Readonly<Record<string, string>> = { get_open_missions: "list_open_missions" };
+
 /** Studio chat may only read the creator's own account state. Every tool below is read-only:
  * no writes, no approvals, no publication or reward actions can be reached from a model turn. */
 export const STUDIO_TOOL_DEFS: ToolDef[] = [

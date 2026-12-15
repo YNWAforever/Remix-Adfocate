@@ -118,6 +118,43 @@ function assistantFixtureStream(reply:unknown) {
   return new Response(body,{status:200,headers:{"Content-Type":"text/event-stream","Cache-Control":"no-store"}});
 }
 const fail = (code:string,status=409) => result({code,error:code},status);
+function isLocalPlanRequest(path:string, method:string, body:Record<string,unknown>) {
+  return (path==="/assistant/plans/context"&&method==="GET")
+    || (/^\/studio\/threads\/[^/]+\/context-version$/.test(path)&&method==="GET")
+    || (path==="/assistant/plans/propose"&&method==="POST")
+    || (path==="/assistant/chat"&&method==="POST"&&Boolean(body.plan)&&Array.isArray(body.selected_step_ids));
+}
+async function forwardLocalPlan(url:URL, init:RequestInit|undefined, path:string, method:string, body:Record<string,unknown>):Promise<Response|null> {
+  if(!isLocalPlanRequest(path,method,body))return null;
+  if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname))return fail("LOCAL_PLAN_HARNESS_UNAVAILABLE",503);
+  const state=studioState();
+  const contextThreadId=/^\/studio\/threads\/([^/]+)\/context-version$/.exec(path)?.[1]??"";
+  const conversationId=path==="/assistant/plans/context"?url.searchParams.get("conversation_id")??"":typeof body.conversation_id==="string"?body.conversation_id:"";
+  const threadId=contextThreadId?decodeURIComponent(contextThreadId):state.threads.find(entry=>entry.thread.conversation_id===conversationId)?.thread.id??"";
+  if(!threadId||foreignThread(threadId,contextThreadId?false:true))return fail("STUDIO_OWNER_REQUIRED",403);
+  const detail=state.threads.find(entry=>entry.thread.id===threadId);
+  if(!detail)return fail("NOT_FOUND",404);
+  const headers=new Headers(init?.headers);
+  headers.set("X-Local-Plan-Harness","1");
+  const response=await localNativeFetch(url,{...init,headers});
+  if(path==="/assistant/chat"&&response.ok){
+    const reply=await response.clone().json().catch(()=>null) as Record<string,unknown>|null;
+    if(reply){
+      const requestId=typeof reply.request_id==="string"?reply.request_id:String(body.client_request_id??"");
+      const answer=typeof reply.answer==="string"?reply.answer:"";
+      if(requestId&&answer&&!detail.messages.some(message=>message.id===`assistant-${requestId}`)){
+        const createdAt=new Date().toISOString();
+        const tools=Array.isArray(reply.tools_used)?reply.tools_used.filter((tool):tool is string=>typeof tool==="string"):[];
+        detail.messages.push(
+          {id:`user-${requestId}`,role:"user",content:String(body.message??""),created_at:createdAt},
+          {id:`assistant-${requestId}`,role:"assistant",content:answer,created_at:createdAt,...(tools.length?{tools}:{})},
+        );
+      }
+      if(requestId)state.receipts.set(requestId,{fingerprint:String(body.message??""),result:reply});
+    }
+  }
+  return response;
+}
 const currentItem = () => workspace.workItems[0];
 const settled = () => workspace.pendingReward?.status==="settled";
 
@@ -165,6 +202,8 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
   if(/^\/(my-missions|creator-growth|publish)(\/|$)/.test(path)&&!ownsOriginal())return fail("STUDIO_OWNER_REQUIRED",403);
   if(path.startsWith("/studio/threads/")&&foreignThread(path.split("/")[3]))return fail("STUDIO_OWNER_REQUIRED",403);
   const {threads,receipts,integration:integrationPreview}=studioState();
+  const planResponse=await forwardLocalPlan(url,init,path,method,body);
+  if(planResponse)return planResponse;
   if(path.startsWith("/admin/")) {
     if(creatorRole()||role==="brand"||role==="brand_member")return fail("NOT_STAFF",403);
     const requirement=staffRouteRequirement(method,path.slice(7));
@@ -290,9 +329,9 @@ async function fixtureFetch(input:RequestInfo|URL,init?:RequestInit):Promise<Res
   }
   const path=url.pathname.replace(/^\/api/, ""), method=init?.method??(input instanceof Request?input.method:"GET");
   const identity=/^\/(workspace|me$|me\/consents|me\/bootstrap|onboarding\/status|admin\/(me|access|workspaces)$|brand\/me$)/.test(path);
-  if(scenario==="studio_login_required" && path.startsWith("/studio/"))return fail("LOCAL_STUDIO_LOGIN_REQUIRED",401);
+  if(scenario==="studio_login_required" && (path.startsWith("/studio/")||path.startsWith("/assistant/plans/")))return fail("LOCAL_STUDIO_LOGIN_REQUIRED",401);
   if(scenario==="source_login_required" && path.startsWith("/me/integrations"))return fail("LOCAL_SOURCE_LOGIN_REQUIRED",401);
-  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path==="/assistant/chat/stream" || path.startsWith("/assistant/requests/") || path.startsWith("/assistant/progress/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
+  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path==="/assistant/chat/stream" || path.startsWith("/assistant/requests/") || path.startsWith("/assistant/progress/") || path.startsWith("/assistant/plans/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
   if(!identity && scenario==="error")return fail("LOCAL_EXAMPLE_UNAVAILABLE",503);
   if(!identity && scenario==="denied")return fail("STAFF_CAPABILITY_REQUIRED",403);
   if(!identity && scenario==="stale" && method!=="GET")return fail(path.includes("content")||path.includes("academy")||path.includes("missions")?"STALE_EDIT":"WORKFLOW_STALE",409);

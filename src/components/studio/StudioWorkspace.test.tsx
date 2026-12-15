@@ -5,6 +5,8 @@ import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } fr
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
 import { briefDraftKey, writeBriefDraft } from "@/lib/studio/draftCache";
+import { StudioReview } from "@/lib/studio/review";
+import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
@@ -1333,4 +1335,62 @@ it("copies the whole brief and a single section to the clipboard",async()=>{
   await waitFor(()=>expect(writeText).toHaveBeenCalledWith("Private observation\n\nMy own idea"));
   fireEvent.click(screen.getByRole("button",{name:"複製段落 1 文字"}));
   await waitFor(()=>expect(writeText).toHaveBeenLastCalledWith("Private observation"));
+});
+
+async function mountReviewThread() {
+  const review=createReviewClient();
+  const created=await review.request<{result:{id:string;conversation_id:string}}>("/studio/commands",{
+    method:"POST",body:JSON.stringify({action:"create_thread",payload:{brandId:null,topic:"creation",title:"Coffee launch",initialPrompt:"Coffee launch"}}),
+  });
+  h.detail=await review.request<StudioDetail>("/studio/threads/"+created.result.id);
+  return {review,threadId:created.result.id};
+}
+
+it("previews a multi-skill plan before running only the selected steps with an instruction",async()=>{
+  h.invalidate.mockClear();
+  const {review,threadId}=await mountReviewThread();
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(draft,{target:{value:"Check my open missions, review current content trends, and draft a caption for the best fit."}});
+  fireEvent.keyDown(draft,{key:"Enter"});
+  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  expect(draft).toHaveValue("Check my open missions, review current content trends, and draft a caption for the best fit.");
+  expect(h.invalidate).not.toHaveBeenCalled();
+  expect(screen.getByRole("checkbox",{name:"查看你的公開任務"})).toBeChecked();
+  expect(screen.getByRole("checkbox",{name:"查看目前內容趨勢"})).toBeChecked();
+  expect(screen.getByRole("checkbox",{name:"草擬文案方向"})).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox",{name:"查看目前內容趨勢"}));
+  fireEvent.click(screen.getByRole("button",{name:"加入指示"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"補充指示（可省略）"}),{target:{value:"保持親切簡短。"}});
+  fireEvent.click(screen.getByRole("button",{name:"執行 2 個步驟"}));
+  expect(await screen.findByRole("heading",{name:"計劃完成"},{timeout:3000})).toBeVisible();
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
+  expect(draft).toHaveValue("");
+  expect(screen.getByText("2 / 2 步完成")).toBeVisible();
+  const stored=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(stored.messages.at(-1)).toMatchObject({role:"assistant"});
+  expect(stored.messages.at(-1)?.content).toContain("已套用你的指示：保持親切簡短。");
+  expect(stored.messages.at(-1)?.content).not.toContain("內容趨勢");
+});
+
+it("cancels or replans when the creator edits a pending plan message",async()=>{
+  h.invalidate.mockClear();
+  const {review,threadId}=await mountReviewThread();
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(draft,{target:{value:"Check my open missions and draft a caption."}});
+  fireEvent.keyDown(draft,{key:"Enter"});
+  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"取消"}));
+  expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
+  expect(draft).toHaveValue("Check my open missions and draft a caption.");
+  expect(draft).toHaveFocus();
+
+  fireEvent.keyDown(draft,{key:"Enter"});
+  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  fireEvent.change(draft,{target:{value:"Write a caption"}});
+  expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
+  fireEvent.keyDown(draft,{key:"Enter"});
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
+  expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
 });
