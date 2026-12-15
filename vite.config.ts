@@ -5,6 +5,8 @@ import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
+import { isLocalStudioPlanRequest } from "./server/localStudioPlanMiddleware";
 
 export default defineConfig(({ command, mode }) => {
   const review = command === "build" && studioReviewEnabled({
@@ -81,6 +83,20 @@ export default defineConfig(({ command, mode }) => {
             if(!req.url?.startsWith("/api/controlled-pilot-mock/"))return next();
             if(pilotClosing){res.statusCode=503;res.end('LOCAL_PILOT_RESTARTING');return;}
             return fixtureMiddleware(req,res,next);
+          });
+          // Local DEV fixture only. The production API entrypoint never mounts this harness.
+          if (!process.env.PROPOSAL_SIGNING_KEY) {
+            process.env.PROPOSAL_SIGNING_KEY = randomBytes(32).toString("base64");
+          }
+          // Explicit local DEV fixture process only; production API never runs this hook.
+          process.env.STUDIO_THREADS = "true";
+          process.env.STUDIO_MCP_ENABLED = "false";
+          const {createLocalStudioPlanApp}=await import("./server/localStudioPlanApp.js");
+          const localPlanMiddleware=createViteApiMiddleware(createLocalStudioPlanApp());
+          server.middlewares.use((req,res,next)=>{
+            const url=req.url??"";
+            if(!isLocalStudioPlanRequest(url))return next();
+            return localPlanMiddleware(req,res,next);
           });
           return;
         }

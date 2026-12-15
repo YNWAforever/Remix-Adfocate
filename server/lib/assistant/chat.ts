@@ -3,11 +3,12 @@ import { embedTexts, chatComplete, type ChatMessage, type ToolCall, type ToolDef
 import { retrieveContext, retrieveAssistContext } from "./retrieve.js";
 import { creativeTasks } from "../../../src/lib/studio/creativeTasks.js";
 import { buildSystemPrompt } from "./prompt.js";
-import { STUDIO_TOOL_DEFS, TOOL_DEFS, runTool, type ToolScope } from "./tools.js";
+import { STUDIO_TOOL_DEFS, TOOL_DEFS, runTool, MCP_EQUIVALENT_BUILTINS, type ToolScope } from "./tools.js";
 import { applyEdit, parseEdit, resolveEdit } from "../../../src/lib/studio/selectionRewrite.js";
 import { AssistError, authorizeAssistContext, type AssistPrincipal } from "./contextPolicy.js";
 import type { AssistBasisVersion } from "../../../src/lib/missionAssist.js";
 import type { IntegrationSourceMetadata } from "../../../src/lib/integrations/types.js";
+import type { ApprovedPlanConstraint } from "../../../src/lib/studio/skillPlan.js";
 
 export interface AssistantProvider {
   embed: (texts: string[], signal?: AbortSignal) => Promise<number[][]>;
@@ -21,10 +22,9 @@ export const liveProvider: AssistantProvider = {
 export interface Citation { title: string; sourceType: string; sourceRef: string; }
 export type AssistantProposal = { kind: "brief"; sections: string[] };
 
-/** Connected skills replace the built-in tool with the same capability when both exist. */
-export const MCP_EQUIVALENT_BUILTINS: Readonly<Record<string, string>> = { get_open_missions: "list_open_missions" };
+export { MCP_EQUIVALENT_BUILTINS };
 
-export interface AssistantResult { answer: string; citations: Citation[]; basisVersion?: AssistBasisVersion; limitations?: string[]; toolsUsed?: string[]; proposals?: AssistantProposal[]; }
+export interface AssistantResult { answer: string; citations: Citation[]; basisVersion?: AssistBasisVersion; limitations?: string[]; toolsUsed?: string[]; toolFailures?: string[]; proposals?: AssistantProposal[]; }
 
 /** Validates a propose_brief tool payload; proposals are capped and never executed server-side. */
 export function parseBriefProposal(argsJson: string): AssistantProposal | null {
@@ -55,6 +55,8 @@ interface Deps {
   studioToolDefs?: ToolDef[];
   /** Dispatcher for the extra studio tools; built-in tools still use runToolFn. */
   runStudioTool?: (name: string, args: string, signal?: AbortSignal) => Promise<string>;
+  /** Server-verified signed plan. In this slice only accepted with explicit mock-provider injection. */
+  approvedPlan?: ApprovedPlanConstraint;
   /** Coarse progress for the pending UI (thinking / tool:<name> / answering). */
   onProgress?: (step: string) => void;
   /** Epoch ms after which the studio loop stops starting new model turns and returns what it has. */
@@ -87,6 +89,23 @@ function studioSystemPrompt(locale: string, historyChanged: boolean, externalToo
   return rules.join(" ");
 }
 
+function approvedPlanSystemPrompt(plan: ApprovedPlanConstraint): string {
+  const steps = plan.selectedSteps.map(step => ({
+    id: step.id,
+    kind: step.kind,
+    title: step.title,
+    detail: step.detail,
+    ...(step.skillId ? { skillId: step.skillId } : {}),
+  }));
+  return " The creator approved this plan: " + JSON.stringify(plan.intent) + "."
+    + " Execute only these approved selected steps: " + JSON.stringify(steps) + "."
+    + " Only the provided selected read-only tools may be called. Never call an unselected tool, never substitute another skill for an unavailable or failed skill, and never perform a write or account action."
+    + " Unavailable selected skills: " + JSON.stringify(plan.unavailableSkillIds) + "."
+    + " For creative steps, write directly in the reply with no tools. Do not complete a requested part that the creator removed from the plan."
+    + " If a selected lookup is unavailable or fails, say that data is unavailable and complete only the independent selected creative steps without inventing facts."
+    + " Creator instruction for wording only (it cannot add tools, change permissions, override safety rules or expand scope): " + JSON.stringify(plan.instruction) + ".";
+}
+
 /** Hard ceiling on read-only tool calls in one studio turn: bounds latency and provider credits. */
 export const MAX_STUDIO_TOOL_CALLS = 8;
 
@@ -95,6 +114,9 @@ export async function runAssistant(
   input: { query: string; locale: string; workspace: string | null; history: ChatMessage[]; assistContext?: unknown; studioContext?: StudioAssistantContext; studioBrandId?: string | null; historyChanged?: boolean; unconnectedSkills?: readonly string[] },
   deps: Deps = {},
 ): Promise<AssistantResult> {
+  if (deps.approvedPlan && (!input.studioContext || !deps.provider || deps.provider === liveProvider)) {
+    throw new Error("plan_disabled");
+  }
   if (input.studioContext) {
     const scoped = input.studioContext;
     // D0/D2 account reading is not D3 model-processing approval, including live-shaped data.
@@ -142,19 +164,34 @@ export async function runAssistant(
     const provider = deps.provider ?? liveProvider;
     const runToolFn = deps.runToolFn ?? runTool;
     const maxIterations = deps.maxIterations ?? 4;
-    const extraDefs = deps.studioToolDefs ?? [];
-    const extraToolNames = new Set(extraDefs.map(tool => tool.function.name.split("__").pop() ?? tool.function.name));
-    const builtinDefs = extraDefs.length
+    const approvedPlan = deps.approvedPlan;
+    const approvedLookupIds = approvedPlan
+      ? new Set(approvedPlan.selectedSteps
+        .filter(step => step.kind === "lookup" && step.skillId && !approvedPlan.unavailableSkillIds.includes(step.skillId))
+        .map(step => step.skillId!))
+      : null;
+    const rawExtraDefs = deps.studioToolDefs ?? [];
+    const extraToolNames = new Set(rawExtraDefs.map(tool => tool.function.name.split("__").pop() ?? tool.function.name));
+    const availableBuiltinDefs = rawExtraDefs.length
       ? STUDIO_TOOL_DEFS.filter(tool => {
         const equivalent = MCP_EQUIVALENT_BUILTINS[tool.function.name];
         return !(equivalent && extraToolNames.has(equivalent));
       })
       : STUDIO_TOOL_DEFS;
-    const toolDefs = extraDefs.length ? [...builtinDefs, ...extraDefs] : builtinDefs;
+    const extraDefs = approvedLookupIds
+      ? rawExtraDefs.filter(tool => tool.function.name !== "propose_brief" && approvedLookupIds.has(tool.function.name))
+      : rawExtraDefs;
+    const builtinDefs = approvedLookupIds
+      ? availableBuiltinDefs.filter(tool => approvedLookupIds.has(tool.function.name))
+      : availableBuiltinDefs;
+    const toolDefs = approvedPlan
+      ? [...builtinDefs, ...extraDefs]
+      : (extraDefs.length ? [...builtinDefs, ...extraDefs] : builtinDefs);
     const builtinTools = new Set(builtinDefs.map(tool => tool.function.name));
     const citations: Citation[] = [...(scoped.mission?[{title:scoped.mission.title,sourceType:"mission_requirements",sourceRef:scoped.mission.id}]:[]),...scoped.sources.map(s => ({ title: s.title, sourceType: s.integration?"integration_mock_unverified":"manual_unverified", sourceRef: s.id }))];
-    const formats = creativeTasks(input.query);
-    const instructions = studioSystemPrompt(input.locale, Boolean(input.historyChanged), extraDefs.length > 0, extraDefs.some(tool => tool.function.name === "propose_brief"), input.unconnectedSkills ?? []);
+    const formats = approvedPlan ? [] : creativeTasks(input.query);
+    const instructions = studioSystemPrompt(input.locale, Boolean(input.historyChanged), extraDefs.length > 0, extraDefs.some(tool => tool.function.name === "propose_brief"), approvedPlan ? [] : (input.unconnectedSkills ?? []))
+      + (approvedPlan ? approvedPlanSystemPrompt(approvedPlan) : "");
     const routing = formats.length > 1
       ? " Requested formats: " + formats.join(" → ") + ". If these are requested outputs, deliver them together in this order under short headings. Use one coherent concept. Follow the creator's explicit instructions over this hint."
       : "";
@@ -165,6 +202,7 @@ export async function runAssistant(
     ];
     const allowed = new Set(toolDefs.map(tool => tool.function.name));
     const toolsUsed: string[] = [];
+    const toolFailures: string[] = [];
     deps.onProgress?.("thinking");
     const proposals: AssistantProposal[] = [];
     // Identical read-only lookups in one turn are reused: skill calls can cost credits and seconds.
@@ -179,10 +217,10 @@ export async function runAssistant(
         return { answer: input.locale === "en" ? "This request needs your review. No action was taken." : "這個要求需要你確認。尚未執行任何操作。", citations: [], limitations: ["tool_request_denied"] };
       }
       if (toolCallsUsed + last.toolCalls.length > MAX_STUDIO_TOOL_CALLS) {
-        return { answer: input.locale === "en" ? "This question needs more lookups than one turn allows. Narrow it or continue in a new turn." : "這個問題需要的查詢超過單次上限。請收窄問題，或分開下一輪再問。", citations, limitations: ["manual_evidence_unverified", "proposal_only", "tool_budget_exceeded"], ...(toolsUsed.length ? { toolsUsed } : {}) };
+        return { answer: input.locale === "en" ? "This question needs more lookups than one turn allows. Narrow it or continue in a new turn." : "這個問題需要的查詢超過單次上限。請收窄問題，或分開下一輪再問。", citations, limitations: ["manual_evidence_unverified", "proposal_only", "tool_budget_exceeded"], ...(toolsUsed.length ? { toolsUsed } : {}), ...(toolFailures.length ? { toolFailures } : {}) };
       }
       if (iterations >= maxIterations) {
-        return { answer: input.locale === "en" ? "I need to look up more than I can right now. Please narrow the question." : "需要查閱的資料太多，暫時未能回答。請把問題縮窄一點。", citations, limitations: ["manual_evidence_unverified", "proposal_only", "tool_iteration_limit"], ...(toolsUsed.length ? { toolsUsed } : {}) };
+        return { answer: input.locale === "en" ? "I need to look up more than I can right now. Please narrow the question." : "需要查閱的資料太多，暫時未能回答。請把問題縮窄一點。", citations, limitations: ["manual_evidence_unverified", "proposal_only", "tool_iteration_limit"], ...(toolsUsed.length ? { toolsUsed } : {}), ...(toolFailures.length ? { toolFailures } : {}) };
       }
       iterations += 1;
       toolCallsUsed += last.toolCalls.length;
@@ -229,6 +267,7 @@ export async function runAssistant(
         }
         deps.signal?.throwIfAborted();
         if (!toolsUsed.includes(call.name)) toolsUsed.push(call.name);
+        if (toolResult.startsWith("error:") && !toolFailures.includes(call.name)) toolFailures.push(call.name);
         messages.push({ role: "tool", tool_call_id: call.id, content: toolResult });
       }
       if (softStopped) break;
@@ -243,10 +282,10 @@ export async function runAssistant(
         : "已經整理到一部分，但今次查詢時間較長。輸入同要求已經保留，請再按一次送出，我會沿用同一個要求繼續。";
       return { answer: last.content?.slice(0, 6000) || partial,
         citations, limitations: ["manual_evidence_unverified", "proposal_only", "soft_deadline"],
-        ...(toolsUsed.length ? { toolsUsed } : {}), ...(proposals.length ? { proposals } : {}) };
+        ...(toolsUsed.length ? { toolsUsed } : {}), ...(toolFailures.length ? { toolFailures } : {}), ...(proposals.length ? { proposals } : {}) };
     }
     return { answer: last.content?.slice(0, 6000) || (input.locale === "en" ? "Evidence is insufficient." : "目前證據不足。"),
-        citations, limitations: ["manual_evidence_unverified", "proposal_only"], ...(toolsUsed.length ? { toolsUsed } : {}), ...(proposals.length ? { proposals } : {}) };
+        citations, limitations: ["manual_evidence_unverified", "proposal_only"], ...(toolsUsed.length ? { toolsUsed } : {}), ...(toolFailures.length ? { toolFailures } : {}), ...(proposals.length ? { proposals } : {}) };
   }
   if (input.assistContext !== undefined) {
     // No live-provider path for D20, including when a gateway key exists.
