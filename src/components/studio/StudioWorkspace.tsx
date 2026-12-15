@@ -35,7 +35,15 @@ import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
 import { maxBriefSections, replySections } from "@/lib/studio/revision";
 import { followUps, memoryCandidate, nextSkillHint, refreshedThreadTitle, splitChoices } from "@/lib/studio/conversation";
-import { briefDraftKey, clearBriefDraft, readBriefDraft, writeBriefDraft } from "@/lib/studio/draftCache";
+import {
+  briefDraftKey,
+  clearBriefDraft,
+  composerDraftKey,
+  readBriefDraft,
+  readComposerDraft,
+  writeBriefDraft,
+  writeComposerDraft,
+} from "@/lib/studio/draftCache";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -201,7 +209,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setTooLong(false);
   }
   const tx = useStudioText(), client = useQueryClient();
-  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat"), [input, setInput] = useState(detail.messages.length ? "" : detail.thread.initial_prompt ?? "");
+  const composerDraftCacheKey = composerDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
+  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat");
+  const [input, setInput] = useState(() =>
+    readComposerDraft(composerDraftCacheKey) ?? (detail.messages.length ? "" : detail.thread.initial_prompt ?? ""));
   const threadElement = useRef<HTMLDivElement>(null);
   const briefPosition = useRef(0);
   const [wide, setWide] = useState(false);
@@ -292,6 +303,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (!dirty) { clearBriefDraft(draftCacheKey); return; }
     writeBriefDraft(draftCacheKey, localRevision.current, sections);
   }, [dirty, sections, draftCacheKey]);
+  useEffect(() => { writeComposerDraft(composerDraftCacheKey, input); }, [input, composerDraftCacheKey]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
   const editedIds = new Set(sections.flatMap((section, index) => {
