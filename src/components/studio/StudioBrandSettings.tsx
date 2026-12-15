@@ -27,10 +27,11 @@ export function StudioDialog({ title, onClose, onBack, children, className = "" 
   </dialog>;
 }
 
-export function StudioBrandSettings({ brand, adding, memory, messageId, openMemory, onSaved, onClose, onLoginRequired }: {
+export function StudioBrandSettings({ brand, adding, memory, messageId, openMemory, memoryHub, onSaved, onClose, onLoginRequired }: {
   openMemory?: boolean;
   memory?: string;
   messageId?: string;
+  memoryHub?: { activeCount: number; enabled: boolean; onOpen: () => void };
   brand: StudioBrand; adding: boolean; onSaved: (brand: StudioBrand) => void;
   onClose: () => void; onLoginRequired: () => void;
 }) {
@@ -88,7 +89,20 @@ export function StudioBrandSettings({ brand, adding, memory, messageId, openMemo
             <label key={key}>{names[key][0]}<input value={draft[key]} maxLength={brandFields[key]}
               placeholder={names[key][1]} required={key === "name" && !!brand.id}
               onChange={event => change({ [key]: event.target.value })}/></label>)}
-        </> : <>
+        </> : memoryHub ? <div className="cs-memory-hub-entry">
+          <Brain aria-hidden="true"/>
+          <h3>{tx("品牌記憶", "Brand memory")}</h3>
+          <p>{memoryHub.enabled
+            ? tx(`${memoryHub.activeCount} 則使用中的記憶。你可以在對話中查看、編輯、暫停或移除。`, `${memoryHub.activeCount} active memories. Review, edit, pause or remove them from the conversation.`)
+            : tx("記憶現已暫停。你仍然可以查看或編輯已儲存的項目。", "Memory is paused. You can still review or edit saved items.")}</p>
+          <button type="button" className="s-btn s-primary"
+            onClick={() => {
+              if (dirty && !window.confirm(tx("放棄未儲存的品牌修改，開啟品牌記憶？", "Discard unsaved brand edits and open brand memory?"))) return;
+              memoryHub.onOpen();
+            }}>
+            <Brain size={16} aria-hidden="true"/>{tx("開啟品牌記憶", "Open brand memory")}
+          </button>
+        </div> : <>
           <label className="cs-switch"><input type="checkbox" checked={draft.memoryEnabled}
             onChange={event => change({ memoryEnabled: event.target.checked })}/>{tx("在對話中使用已確認的偏好", "Use approved preferences in chats")}</label>
           <p>{tx("只會記住你確認的內容。暫停或移除記憶不會刪除原有對話。", "Only preferences you approve are saved. Pausing or removing them keeps the original chats.")}</p>

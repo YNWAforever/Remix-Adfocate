@@ -25,12 +25,17 @@ import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
+import { BriefCoach } from "./BriefCoach";
+import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
+import { MemoryHub } from "./MemoryHub";
+import { useMemoryHub, type MemoryHubController } from "./useMemoryHub";
+import { defaultBrand, MAX_MEMORIES, MEMORY_LENGTH, type StudioBrand } from "@/lib/studio/brand";
+import { memoryCategories, memoryCategoryFor, memoryCategoryNames, memoryTextKey, type MemoryCategory } from "@/lib/studio/memory";
 import { SkillPlanCard } from "./SkillPlanCard";
 import type { PlanStepResult, StudioPlan } from "@/lib/studio/skillPlan";
-import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
@@ -59,7 +64,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; me: ReturnType<typeof useMe>;
 }) {
   const tx = useStudioText(), client = useQueryClient(), navigate = useNavigate();
-  const apiFetch = useStudioReview()?.request ?? liveRequest;
+  const review = useStudioReview();
+  const apiFetch = review?.request ?? liveRequest;
   const owner = me.data?.id;
   const detail = useStudioThread(threadId ?? "", owner);
   const titleMutation = useRefreshThreadTitle();
@@ -74,6 +80,9 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const saved = profiles.data?.brands ?? [];
   const brands = [saved.find(b => b.id === null) ?? defaultBrand, ...saved.filter(b => b.id !== null)];
   const brand = brandsAvailable && !profiles.isError && !profiles.isPending ? brands.find(b => b.id === brandId) : undefined;
+  const memoryHub = useMemoryHub(review?.memory, brand?.id);
+  const [memoryHubOpen, setMemoryHubOpen] = useState(false);
+  const memoryTrigger = useRef<HTMLElement | null>(null);
   const [settings, setSettings] = useState<{ brand: StudioBrand; adding: boolean; memory?: string; messageId?: string; openMemory?: boolean } | null>(null);
   // Keep skips local. Approved suggestions also survive a fresh sign-in via the brand profile.
   const [reviewed, setReviewed] = useState<ReadonlySet<string>>(() => new Set());
@@ -85,6 +94,30 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   useEffect(() => { if (loginRequired) setCommandLoginRequired(true); }, [loginRequired]);
   if (loginRequired || commandLoginRequired) return <StudioLoginRequired/>;
   const onLoginRequired = () => setCommandLoginRequired(true);
+  function openMemoryHub(trigger?: HTMLElement) {
+    memoryTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setMemoryHubOpen(true);
+  }
+  function closeMemoryHub() {
+    setMemoryHubOpen(false);
+    window.setTimeout(() => {
+      const fallback = document.querySelector<HTMLElement>("[data-memory-trigger]");
+      (memoryTrigger.current ?? fallback)?.focus();
+    }, 0);
+  }
+  async function setMemoryEnabled(enabled: boolean) {
+    if (!brand) throw new Error("brand_unavailable");
+    try {
+      const result = await apiFetch<StudioBrand>("/studio/brands", {
+        method: "PUT",
+        body: JSON.stringify({ ...brand, profile: { ...brand.profile, memoryEnabled: enabled } }),
+      });
+      client.setQueryData(brandKey, { brands: [...saved.filter(b => b.id !== result.id), result] });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onLoginRequired();
+      throw error;
+    }
+  }
   const unavailable = detail.error instanceof ApiError && [403, 404].includes(detail.error.status);
   const readError = unavailable ? <StudioError>
     <p>{tx("目前無法開啟這段討論。你可以返回工作室，繼續自己的創作。", "This chat is unavailable. Return to your studio to continue creating.")}</p>
@@ -131,7 +164,9 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
         brand={brand} reviewed={reviewed} skipSuggestion={finishSuggestion}
         remember={(value, messageId) => openSettings(false, value, messageId)}
-        manageMemory={() => brand && setSettings({brand, adding: false, openMemory: true})}/> :
+        manageMemory={() => brand && setSettings({brand, adding: false, openMemory: true})}
+        memoryHub={memoryHub.available && brand ? memoryHub : undefined}
+        onOpenMemoryHub={openMemoryHub}/> :
       brandId && !brand && !profiles.isPending ? <StudioError><Link to="/creator">{tx("返回我的工作室", "Return to my studio")}</Link></StudioError> :
       <section className="cs-welcome">
         <Sprout/>
@@ -145,12 +180,24 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         <StudioContinueRecent threads={history.data?.threads}/>
       </section>}
     {brandsAvailable && settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
+      memoryHub={memoryHub.available && !settings.adding ? {
+        activeCount: memoryHub.memories.filter(memory => memory.status === "active").length,
+        enabled: settings.brand.profile.memoryEnabled !== false,
+        onOpen: () => {
+          setSettings(null);
+          memoryTrigger.current = document.querySelector<HTMLElement>("[data-memory-trigger]");
+          setMemoryHubOpen(true);
+        },
+      } : undefined}
       onSaved={result => {
         client.setQueryData(brandKey, { brands: [...saved.filter(b => b.id !== result.id), result] });
         if (settings.messageId) finishSuggestion(settings.messageId);
         setSettings(null);
         if (settings.adding) selectBrand(result.id);
       }}/>}
+    {brandsAvailable && memoryHub.available && memoryHubOpen && brand &&
+      <MemoryHub brandName={brand.profile.name} enabled={brand.profile.memoryEnabled !== false} hub={memoryHub}
+        onToggleEnabled={setMemoryEnabled} onClose={closeMemoryHub}/>}
   </StudioFrame>;
 }
 
@@ -169,6 +216,10 @@ function progressLabel(step: string, tx: (zh: string, en: string) => string) {
   return tx("正在處理…", "Working…");
 }
 
+type MemorySuggestionState =
+  | { messageId: string; phase: "edit"; requestId: string; text: string; category: MemoryCategory; saving: boolean; error: string }
+  | { messageId: string; phase: "saved" };
+
 type PlanState = {
   plan: StudioPlan;
   message: string;
@@ -181,12 +232,14 @@ type PlanState = {
   replanning?: boolean;
 };
 
-function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, reviewed, skipSuggestion }: {
+function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
   reviewed: ReadonlySet<string>; skipSuggestion: (messageId: string) => void;
   manageMemory: () => void;
   remember: (value: string, messageId: string) => void;
+  memoryHub?: MemoryHubController;
+  onOpenMemoryHub: (trigger?: HTMLElement) => void;
 }) {
   const { lang } = useI18n();
   const review = useStudioReview();
@@ -196,12 +249,20 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const scrollArea = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const memoryEditor = useRef<HTMLFormElement>(null);
   const [finding, setFinding] = useState(false);
   const targetMessage = useRef<string | null>(null);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
   const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [memorySuggestion, setMemorySuggestion] = useState<MemorySuggestionState | null>(null);
+  const memoryEditingId = memorySuggestion?.phase === "edit" ? memorySuggestion.messageId : null;
+  useEffect(() => {
+    if (!memoryEditingId) return;
+    memoryEditor.current?.scrollIntoView?.({ block: "nearest" });
+    memoryEditor.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  }, [memoryEditingId]);
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [planChecking, setPlanChecking] = useState(false);
   function clearSuggestions() {
@@ -311,6 +372,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const base = baselineSections.find(item => item.id === section.id);
     return !base || base.text !== section.text || baselineSections[index]?.id !== section.id ? [section.id] : [];
   }));
+  const coachIssues = briefCoachIssues(sections, detail.sources, detail.thread.id);
   const leaveRisk = Boolean(dirty || growthDirty || input || pendingChat || commandOutstanding || proposalSaving !== null);
   useBlocker({ enableBeforeUnload: leaveRisk, shouldBlockFn: () => leaveRisk && !window.confirm(tx("還有未保存的修改或進行中的要求。確定離開？", "Leave this conversation with unsaved changes or a pending request?")) });
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || growthDirty || input || pendingChat) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); }, [dirty,growthDirty,input,pendingChat]);
@@ -714,9 +776,21 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     ? [nextSkill.text, ...baseSuggestions.filter(text => text !== nextSkill.text)].slice(0, 3)
     : baseSuggestions;
   const candidate = lastUser && !parseEdit(lastUser.content) && memoryCandidate(lastUser.content);
-  const mayRemember = brand?.profile.memoryEnabled && brand.profile.memories.length < MAX_MEMORIES &&
-    lastUser && !reviewed.has(lastUser.id) && !brand.profile.reviewedMessageIds?.includes(lastUser.id) &&
-    candidate && !brand.profile.memories.some(m => m.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase());
+  const memoryFixture = memoryHub?.available ? memoryHub : undefined;
+  const legacyMemories = brand?.profile.memories ?? [];
+  const memoryTotal = memoryFixture ? memoryFixture.memories.length : legacyMemories.length;
+  const activeMemoryCount = memoryFixture
+    ? memoryFixture.memories.filter(memory => memory.status === "active").length
+    : legacyMemories.length;
+  const duplicateMemory = Boolean(candidate && (memoryFixture
+    ? memoryFixture.memories.some(memory => memoryTextKey(memory.text) === memoryTextKey(candidate))
+    : legacyMemories.some(memory => memory.trim().replace(/[.。!！]+$/, "").toLowerCase() === candidate.toLowerCase())));
+  const mayRemember = Boolean(brand?.profile.memoryEnabled && lastUser && !reviewed.has(lastUser.id) &&
+    !brand.profile.reviewedMessageIds?.includes(lastUser.id) && candidate && !duplicateMemory &&
+    memoryTotal < MAX_MEMORIES && !memoryFixture?.loading && !memoryFixture?.error);
+  const chipMemoryCount = memoryFixture
+    ? memoryFixture.loading && !memoryFixture.memories.length ? "…" : String(activeMemoryCount)
+    : String(brand?.profile.memories.length ?? 0);
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
   const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && chatVisible;
   const choice = canUseReply && replyChoice?.answer === lastAnswer?.id && replyChoice?.revision === detail.thread.revision
@@ -752,6 +826,50 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setInput(next);
     setRetryMessage(null);
     if (!mixing) composer.current?.focus();
+  }
+  function beginMemorySuggestion(messageId: string, text: string) {
+    setMemorySuggestion({
+      messageId,
+      phase: "edit",
+      requestId: crypto.randomUUID(),
+      text,
+      category: memoryCategoryFor(text),
+      saving: false,
+      error: "",
+    });
+  }
+  async function saveMemorySuggestion() {
+    const draft = memorySuggestion;
+    if (!memoryFixture || !lastUser || !draft || draft.phase !== "edit" || draft.saving) return;
+    const text = draft.text.trim();
+    if (!text) {
+      setMemorySuggestion({ ...draft, error: tx("請輸入記憶內容。", "Enter a memory first.") });
+      return;
+    }
+    if (text.length > MEMORY_LENGTH) {
+      setMemorySuggestion({ ...draft, error: tx(`記憶最多 ${MEMORY_LENGTH} 個字。`, `Memories can be up to ${MEMORY_LENGTH} characters.`) });
+      return;
+    }
+    setMemorySuggestion({ ...draft, saving: true, error: "" });
+    try {
+      await memoryFixture.create({
+        requestId: draft.requestId,
+        text,
+        category: draft.category,
+        sourceKind: "chat",
+        sourceThreadId: detail.thread.id,
+        sourceMessageId: lastUser.id,
+      });
+      skipSuggestion(lastUser.id);
+      setMemorySuggestion({ messageId: draft.messageId, phase: "saved" });
+    } catch (error) {
+      const message = error instanceof ApiError && error.code === "DUPLICATE_MEMORY"
+        ? tx("已有相同的記憶。", "That memory already exists.")
+        : error instanceof ApiError && error.code === "MEMORY_LIMIT"
+          ? tx(`每品牌最多可保存 ${MAX_MEMORIES} 則記憶。`, `Each brand can save up to ${MAX_MEMORIES} memories.`)
+          : tx("未能儲存記憶，請再試一次。", "Could not save this memory. Please try again.");
+      setMemorySuggestion({ ...draft, saving: false, error: message });
+    }
   }
   function appendToDraft(text: string) {
     const next = extendDraft(input, text);
@@ -865,9 +983,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
                   {mixing ? tx("取消組合", "Cancel mix") : tx("組合選項", "Combine options")}
                 </button>
               </div> : <span>{tx("下一步可多選", "Combine next steps")}</span>}
-              {brand && <button type="button" className="cs-quiet" onClick={manageMemory}>
+              {brand && <button type="button" className="cs-quiet" data-memory-trigger
+                onClick={event => memoryFixture ? onOpenMemoryHub(event.currentTarget) : manageMemory()}>
                 <Brain aria-hidden="true"/>{brand.profile.memoryEnabled
-                  ? tx(`品牌記憶 · ${brand.profile.memories.length}`, `Brand memory · ${brand.profile.memories.length}`)
+                  ? tx(`品牌記憶 · ${chipMemoryCount}`, `Brand memory · ${chipMemoryCount}`)
                   : tx("記憶已暫停", "Memory paused")}
               </button>}
             </div>
@@ -886,11 +1005,54 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
                 </button>;
               })}
             </div>
-            {mayRemember &&
-              <div className="cs-suggestion"><Brain/><span>{candidate}</span>
-                <button className="cs-action" onClick={() => remember(candidate, lastUser.id)}>{tx("記住這個偏好", "Remember this")}</button>
-                <button className="cs-icon" aria-label={tx("略過", "Skip")} onClick={() => skipSuggestion(lastUser.id)}><X/></button>
-              </div>}
+            {lastUser && memorySuggestion?.messageId === lastUser.id && memorySuggestion.phase === "edit"
+              ? <form ref={memoryEditor} className="cs-memory-suggestion" onSubmit={event => { event.preventDefault(); void saveMemorySuggestion(); }}>
+                  <div className="cs-memory-suggestion-head">
+                    <Brain aria-hidden="true"/><strong>{tx("確認要記住的內容", "Confirm what to remember")}</strong>
+                  </div>
+                  <label>{tx("記憶內容", "Memory text")}
+                    <textarea rows={2} maxLength={MEMORY_LENGTH} value={memorySuggestion.text}
+                      aria-label={tx("記憶內容", "Memory text")} disabled={memorySuggestion.saving}
+                      onChange={event => setMemorySuggestion(current => current?.phase === "edit"
+                        ? { ...current, text: event.target.value, error: "" } : current)}/>
+                  </label>
+                  <div className="cs-memory-suggestion-meta">
+                    <label>{tx("分類", "Category")}
+                      <select value={memorySuggestion.category} aria-label={tx("分類", "Category")} disabled={memorySuggestion.saving}
+                        onChange={event => setMemorySuggestion(current => current?.phase === "edit"
+                          ? { ...current, category: event.target.value as MemoryCategory } : current)}>
+                        {memoryCategories.map(value => <option key={value} value={value}>{tx(...memoryCategoryNames[value])}</option>)}
+                      </select>
+                    </label>
+                    <small>{memorySuggestion.text.length} / {MEMORY_LENGTH}</small>
+                  </div>
+                  {memorySuggestion.error && <p role="alert">{memorySuggestion.error}</p>}
+                  <div className="cs-memory-suggestion-actions">
+                    <button type="button" className="s-btn" disabled={memorySuggestion.saving} onClick={() => setMemorySuggestion(null)}>
+                      {tx("取消", "Cancel")}
+                    </button>
+                    <button type="submit" className="s-btn s-primary" disabled={memorySuggestion.saving || !memorySuggestion.text.trim()}>
+                      {memorySuggestion.saving ? tx("儲存中…", "Saving…") : tx("儲存記憶", "Save memory")}
+                    </button>
+                  </div>
+                </form>
+              : lastUser && memorySuggestion?.messageId === lastUser.id && memorySuggestion.phase === "saved"
+                ? <div className="cs-memory-saved" role="status">
+                    <Brain aria-hidden="true"/><span>{tx("已加入品牌記憶。", "Saved to brand memory.")}</span>
+                    <button type="button" className="cs-action" onClick={event => onOpenMemoryHub(event.currentTarget)}>
+                      {tx("查看記憶", "View memory")}
+                    </button>
+                  </div>
+                : mayRemember && lastUser && candidate
+                  ? <div className="cs-suggestion"><Brain/><span>{candidate}</span>
+                      <button type="button" className="cs-action" onClick={() => memoryFixture
+                        ? beginMemorySuggestion(lastUser.id, candidate) : remember(candidate, lastUser.id)}>
+                        {tx("記住這個偏好", "Remember this")}
+                      </button>
+                      <button type="button" className="cs-icon" aria-label={tx("略過", "Skip")}
+                        onClick={() => { setMemorySuggestion(null); skipSuggestion(lastUser.id); }}><X/></button>
+                    </div>
+                  : null}
           </div>}
         </StudioTranscript>
         <div ref={panel} className="cs-panel">
@@ -930,6 +1092,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         setTab("chat");
         composer.current?.focus({preventScroll:true});
       }}
+      coach={sections.length ? onReview => <BriefCoach issues={coachIssues} dirty={dirty} onReview={onReview}/> : undefined}
       preview={onEdit => <BriefPreview sections={sections} sources={detail.sources} onEdit={onEdit}/>}>
       {restoreNotice && <div className="s-note s-row" role="status">
         <span>{tx("已還原上次未保存的簡報草稿。準備好就保存。", "Restored your unsaved brief draft. Save when you're ready.")}</span>
