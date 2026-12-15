@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
@@ -822,7 +822,7 @@ it("sends a private selection reference without sending or clearing the chat not
     await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
     expect(note).toHaveValue("未送出的文字");
     expect(h.mutate).not.toHaveBeenCalled();
-  } finally { restore(); }
+  } finally { cleanup(); restore(); }
 });
 
 it("collapses and resumes the brief with unsaved sections, undo and composer intact", () => {
@@ -1368,6 +1368,80 @@ it("copies the whole brief and a single section to the clipboard",async()=>{
   await waitFor(()=>expect(writeText).toHaveBeenCalledWith("Private observation\n\nMy own idea"));
   fireEvent.click(screen.getByRole("button",{name:"複製段落 1 文字"}));
   await waitFor(()=>expect(writeText).toHaveBeenLastCalledWith("Private observation"));
+});
+
+it("opens the fixture Memory Hub from chat without losing the unsent note", async()=>{
+  const restore=mockStudioDialog();
+  const review=createReviewClient();
+  h.detail={...h.detail!,messages:[
+    {id:"u-hub",role:"user",content:"Plan my café launch",created_at:"2026-12-15"},
+    {id:"a-hub",role:"assistant",content:"Here are three directions.",created_at:"2026-12-15"},
+  ]};
+  try {
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const trigger=await screen.findByRole("button",{name:"品牌記憶 · 3"});
+    const draft=screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"Keep this chat note"}});
+    fireEvent.click(trigger);
+    const dialog=await screen.findByRole("dialog",{name:"品牌記憶"});
+    expect(within(dialog).getByText("Use short, warm Cantonese sentences in captions.")).toBeVisible();
+    expect(within(dialog).getByText("3 則使用中 · 1 則已暫停")).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button",{name:"關閉"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(()=>expect(trigger).toHaveFocus());
+    expect(draft).toHaveValue("Keep this chat note");
+  } finally { restore(); }
+});
+
+it("confirms a memory suggestion in place without opening settings", async()=>{
+  const restore=mockStudioDialog();
+  const review=createReviewClient();
+  brandSupport.brands=[{
+    id:null,revision:1,
+    profile:{...approvedBrand.profile,name:"Island Coffee",memoryEnabled:true,memories:[]},
+  }];
+  h.detail={...h.detail!,messages:[
+    {id:"u-memory",role:"user",content:"Remember that I prefer short Cantonese captions.",created_at:"2026-12-15"},
+    {id:"a-memory",role:"assistant",content:"Got it.",created_at:"2026-12-15"},
+  ]};
+  try {
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const remember=await screen.findByRole("button",{name:"記住這個偏好"});
+    fireEvent.click(remember);
+    const field=screen.getByRole("textbox",{name:"記憶內容"});
+    expect(field).toHaveValue("I prefer short Cantonese captions");
+    expect(screen.getByRole("combobox",{name:"分類"})).toHaveValue("voice");
+    fireEvent.change(field,{target:{value:"Use short, friendly Cantonese captions."}});
+    fireEvent.click(screen.getByRole("button",{name:"儲存記憶"}));
+    expect(await screen.findByText("已加入品牌記憶。")).toBeVisible();
+    expect(screen.getByRole("button",{name:"品牌記憶 · 4"})).toBeVisible();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:"查看記憶"}));
+    const dialog=await screen.findByRole("dialog",{name:"品牌記憶"});
+    expect(within(dialog).getByText("Use short, friendly Cantonese captions.")).toBeVisible();
+    expect(within(dialog).getAllByText(/對話建議/).length).toBeGreaterThanOrEqual(2);
+  } finally { cleanup(); restore(); }
+});
+
+it("opens the fixture Memory Hub from the settings memory tab", async()=>{
+  const restore=mockStudioDialog();
+  const review=createReviewClient();
+  h.detail={...h.detail!,messages:[
+    {id:"u-hub",role:"user",content:"Plan my café launch",created_at:"2026-12-15"},
+    {id:"a-hub",role:"assistant",content:"Here are three directions.",created_at:"2026-12-15"},
+  ]};
+  try {
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button",{name:"品牌記憶 · 3"});
+    fireEvent.click(screen.getAllByRole("button",{name:"設定 · 我的品牌"})[0]);
+    const settings=await screen.findByRole("dialog",{name:"設定 · 我的品牌"});
+    fireEvent.click(within(settings).getByRole("button",{name:"記憶"}));
+    expect(within(settings).getByText(/3 則使用中的記憶/)).toBeVisible();
+    expect(within(settings).queryByRole("button",{name:"新增偏好"})).not.toBeInTheDocument();
+    fireEvent.click(within(settings).getByRole("button",{name:"開啟品牌記憶"}));
+    const hub=await screen.findByRole("dialog",{name:"品牌記憶"});
+    expect(within(hub).getByText("Use short, warm Cantonese sentences in captions.")).toBeVisible();
+  } finally { cleanup(); restore(); }
 });
 
 it("previews current brief text and sources before returning to the unsaved edit",()=>{
