@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { briefDraftKey, clearBriefDraft, readBriefDraft, writeBriefDraft } from "./draftCache";
+import {
+  briefDraftKey,
+  clearBriefDraft,
+  clearComposerDraft,
+  composerDraftKey,
+  readBriefDraft,
+  readComposerDraft,
+  writeBriefDraft,
+  writeComposerDraft,
+} from "./draftCache";
 
 describe("brief draft autosave", () => {
   beforeEach(() => sessionStorage.clear());
@@ -24,5 +33,39 @@ describe("brief draft autosave", () => {
     expect(readBriefDraft(key, 2)).toBeUndefined();
     sessionStorage.setItem(key, "{");
     expect(readBriefDraft(key, 2)).toBeUndefined();
+  });
+});
+
+describe("composer draft autosave", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it("round-trips an unsent note within the composer limit and clears it explicitly", () => {
+    const key = composerDraftKey("space", "owner", "thread");
+    const note = "  保留這段未送出的想法\n第二行  ";
+    writeComposerDraft(key, note);
+    expect(readComposerDraft(key)).toBe(note);
+    clearComposerDraft(key);
+    expect(readComposerDraft(key)).toBeUndefined();
+  });
+
+  it("keeps notes isolated by workspace, owner and thread", () => {
+    const first = composerDraftKey("space", "owner-a", "thread-a");
+    const second = composerDraftKey("space", "owner-b", "thread-a");
+    const third = composerDraftKey("other", "owner-a", "thread-a");
+    writeComposerDraft(first, "Owner A note");
+    expect(readComposerDraft(first)).toBe("Owner A note");
+    expect(readComposerDraft(second)).toBeUndefined();
+    expect(readComposerDraft(third)).toBeUndefined();
+  });
+
+  it("rejects empty, whitespace-only and oversized stored notes", () => {
+    const key = composerDraftKey("space", "owner", "thread");
+    writeComposerDraft(key, "Keep this");
+    writeComposerDraft(key, "   ");
+    expect(readComposerDraft(key)).toBeUndefined();
+    writeComposerDraft(key, "x".repeat(4001));
+    expect(readComposerDraft(key)).toBeUndefined();
+    sessionStorage.setItem(key, "x".repeat(4001));
+    expect(readComposerDraft(key)).toBeUndefined();
   });
 });

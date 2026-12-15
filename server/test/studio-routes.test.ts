@@ -3,19 +3,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Env } from "../app";
 import { defaultBrand } from "../../src/lib/studio/brand";
 const mock=vi.hoisted(()=>({rpc:vi.fn(),reads:[] as Array<{table:string;filters:Array<[string,unknown]>;selection:string}>,rows:{} as Record<string,unknown>,errors:[] as {code:string;message:string}[]}));
-vi.mock("../lib/supabase",()=>({serviceClient:()=>({rpc:mock.rpc,from:(table:string)=>{
-  const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
-  const filter = (key:string,value:unknown)=>{read.filters.push([key,value]);return q;};
-  const write:{values?:Record<string,unknown>}={};
-  const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
-    update:(values:Record<string,unknown>)=>{write.values=values;return q;},
-    then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({
-      data:write.values&&mock.rows[table]&&typeof mock.rows[table]==="object"
-        ? {...(mock.rows[table] as Record<string,unknown>),...write.values}
-        : mock.rows[table]??null,
-      error:mock.errors.shift()??null,
-    }).then(resolve)};return q;
-}})}));
+vi.mock("../lib/supabase",()=>{
+  const from=(table:string)=>{
+    const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
+    const filter = (key:string,value:unknown)=>{read.filters.push([key,value]);return q;};
+    const write:{values?:Record<string,unknown>}={};
+    const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
+      update:(values:Record<string,unknown>)=>{write.values=values;return q;},
+      then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({
+        data:write.values&&mock.rows[table]&&typeof mock.rows[table]==="object"
+          ? {...(mock.rows[table] as Record<string,unknown>),...write.values}
+          : mock.rows[table]??null,
+        error:mock.errors.shift()??null,
+      }).then(resolve)};return q;
+  };
+  return {serviceClient:()=>({rpc:mock.rpc,from}),makeUserClient:()=>({from})};
+});
 import { studioRoutes } from "../routes/studio";
 import { publicRoutes } from "../routes/public";
 const actor="00000000-0000-4000-8000-000000000011",workspace="00000000-0000-4000-8000-000000000001";

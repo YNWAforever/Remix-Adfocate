@@ -10,6 +10,7 @@ import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/
 import type { StudioCommand } from "@/lib/studio/queries";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
 import { createReviewMemoryClient } from "./memory";
+import { createReviewPlanClient } from "./plan";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -146,6 +147,16 @@ export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
+  const plan = createReviewPlanClient(({ conversationId, message, answer, requestId }) => {
+    const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
+    if (!detail) return false;
+    const createdAt = now();
+    detail.messages.push(
+      { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt },
+      { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt },
+    );
+    return true;
+  });
 
   function command({action,payload}: StudioCommand) {
     if (action === "create_thread") {
@@ -252,6 +263,7 @@ export function createReviewClient(): StudioReviewClient {
   return {
     examples: reviewExamples,
     memory,
+    plan,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
