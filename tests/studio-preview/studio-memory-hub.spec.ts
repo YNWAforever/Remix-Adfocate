@@ -95,6 +95,12 @@ for (const width of [320, 375, 768, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(draft).toHaveValue("Unsent chat note");
       expect(page.url()).toBe(thread);
+      await draft.fill(en ? "Write another caption" : "再寫一篇文案");
+      await draft.press("Enter");
+      await expect(page.getByText(en
+        ? "Sample memory used · Use short, warm Cantonese captions."
+        : "示例使用的品牌記憶 · Use short, warm Cantonese captions.", { exact: true })).toBeVisible();
+      expect(page.url()).toBe(thread);
     });
   }
 }

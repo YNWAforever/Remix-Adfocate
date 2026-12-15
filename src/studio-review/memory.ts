@@ -67,8 +67,13 @@ function invalid(message: string) {
   return new ApiError(400, "INVALID_MEMORY", message);
 }
 
-export function createReviewMemoryClient(initial: StudioMemory[] = structuredClone(seedMemories)): MemoryHubClient {
+type ReviewMemoryClient = MemoryHubClient & {
+  activeTexts(brandId: string | null): string[] | undefined;
+};
+
+export function createReviewMemoryClient(initial: StudioMemory[] = structuredClone(seedMemories)): ReviewMemoryClient {
   const memories = new Map(initial.map(memory => [memory.id, memory]));
+  const managedBrands = new Set(initial.map(memory => memory.brandId));
   const requests = new Map<string, string>();
 
   function owned(id: string) {
@@ -95,6 +100,15 @@ export function createReviewMemoryClient(initial: StudioMemory[] = structuredClo
   }
 
   return {
+    activeTexts(brandId) {
+      // Once a brand has used the Hub, an empty list must stay empty even
+      // after all entries are paused or removed.
+      if (!managedBrands.has(brandId)) return undefined;
+      return [...memories.values()].reverse()
+        .filter(memory => memory.brandId === brandId && memory.status === "active")
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map(memory => memory.text);
+    },
     async list(brandId) {
       const rows = [...memories.values()]
         .filter(memory => memory.brandId === brandId)
@@ -126,6 +140,7 @@ export function createReviewMemoryClient(initial: StudioMemory[] = structuredClo
         revision: 1,
       };
       memories.set(memory.id, memory);
+      managedBrands.add(memory.brandId);
       requests.set(input.requestId, memory.id);
       return structuredClone(memory);
     },

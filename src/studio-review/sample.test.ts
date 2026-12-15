@@ -50,6 +50,58 @@ it("runs the interactive walkthrough in memory, keeps brands separate and never 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("uses the current brand's active sample memory, with no fallback after pausing or removal", async () => {
+  const { memory, request, reply } = createReviewClient();
+  if (!memory) throw new Error("Missing review memory client");
+  const profile = await request<StudioBrand>("/studio/brands", {
+    method: "PUT", body: JSON.stringify({
+      ...defaultBrand, id: "cafe", profile: { ...defaultBrand.profile, name: "Island Coffee", memories: ["Legacy preference"] },
+    }),
+  });
+  const start = async (brandId: string | null) => {
+    const { result } = await request<{ result: StudioThread }>("/studio/commands", {
+      method: "POST", body: JSON.stringify({ action: "create_thread", payload: {
+        brandId, topic: "creation", title: "Weekend café", initialPrompt: "Weekend café",
+      } }),
+    });
+    await reply({ conversation_id: result.conversation_id, message: "Weekend café", locale: "en" });
+    return async () => (await reply({ conversation_id: result.conversation_id, message: "Write a caption", locale: "en" })).answer;
+  };
+  const caption = await start(profile.id);
+  const personalCaption = await start(null);
+  expect(await caption()).toContain("Legacy preference");
+
+  const added = await memory.create({
+    requestId: "cafe-memory", brandId: profile.id, text: "Use short, playful captions.", category: "voice",
+  });
+  expect(await caption()).toContain("Sample memory used · Use short, playful captions.");
+  expect(await personalCaption()).not.toContain(added.text);
+
+  const edited = await memory.update(added.id, {
+    expectedRevision: added.revision, text: "Use a warm closing line.", category: "voice",
+  });
+  expect(await caption()).toContain(edited.text);
+  const paused = await memory.setStatus(edited.id, { expectedRevision: edited.revision, status: "paused" });
+  const pausedReply = await caption();
+  expect(pausedReply).not.toContain(edited.text);
+  expect(pausedReply).not.toContain("Legacy preference");
+
+  await memory.setStatus(paused.id, { expectedRevision: paused.revision, status: "active" });
+  expect(await caption()).toContain(edited.text);
+  const disabled = await request<StudioBrand>("/studio/brands", {
+    method: "PUT", body: JSON.stringify({ ...profile, profile: { ...profile.profile, memoryEnabled: false } }),
+  });
+  expect(await caption()).not.toContain(edited.text);
+  await request<StudioBrand>("/studio/brands", {
+    method: "PUT", body: JSON.stringify({ ...disabled, profile: { ...disabled.profile, memoryEnabled: true } }),
+  });
+  expect(await caption()).toContain(edited.text);
+  await memory.remove(edited.id);
+  const deletedReply = await caption();
+  expect(deletedReply).not.toContain(edited.text);
+  expect(deletedReply).not.toContain("Legacy preference");
+});
+
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
   const { request, reply } = createReviewClient();
   const { result } = await request<{result:StudioThread}>("/studio/commands", {
