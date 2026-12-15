@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, ClipboardCopy, LockKeyhole, PanelRightClose } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Eye, LockKeyhole, PanelRightClose, Pencil } from "lucide-react";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-workspace.css";
 
@@ -17,17 +17,21 @@ type Props = {
   onCopy?: () => void;
   copyState?: "idle" | "done" | "failed";
   onDiscard?: () => void;
+  preview: (onEdit: () => void) => ReactNode;
   children: ReactNode;
 };
 
 export function BriefWorkspace({ split, heading, position, status, feedback, confirmCopy,
-  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, children }: Props) {
+  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, preview, children }: Props) {
   const tx = useStudioText();
   const pane = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const focusEdit = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const Collapse = split ? PanelRightClose : ChevronDown;
   const label = tx("收起簡報", "Collapse brief");
+  const previewLabel = previewing ? tx("編輯簡報", "Edit brief") : tx("預覽簡報", "Preview brief");
 
   useLayoutEffect(() => {
     const el = body.current;
@@ -35,6 +39,12 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
     el.scrollTop = position.current;
     return () => { position.current = el.scrollTop; };
   }, [position]);
+
+  useLayoutEffect(() => {
+    if (previewing || !focusEdit.current) return;
+    focusEdit.current = false;
+    body.current?.querySelector<HTMLElement>("textarea, button:not(:disabled)")?.focus();
+  }, [previewing]);
 
   useEffect(() => {
     const el = pane.current;
@@ -58,6 +68,10 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
         <span>{status}</span>
       </div>
       <div className="cs-brief-tools">
+        <button type="button" className="cs-icon" aria-label={previewLabel} title={previewLabel}
+          onClick={() => { setConfirmDiscard(false); setPreviewing(current => !current); }}>
+          {previewing ? <Pencil aria-hidden="true"/> : <Eye aria-hidden="true"/>}
+        </button>
         {onCopy && <button type="button" className="cs-icon"
           aria-label={copyState === "done" ? tx("已複製整份簡報","Copied the whole brief") : copyState === "failed" ? tx("請手動複製","Copy manually") : tx("複製整份簡報","Copy the whole brief")}
           title={copyState === "failed" ? tx("瀏覽器未允許複製","The browser blocked copying") : tx("複製整份簡報","Copy the whole brief")}
@@ -68,7 +82,10 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
       </div>
     </header>
     <div className="cs-brief-body" ref={body}>
-      <div className="cs-brief-content">{children}</div>
+      <div className="cs-brief-content">{previewing ? preview(() => {
+        focusEdit.current = true;
+        setPreviewing(false);
+      }) : children}</div>
     </div>
     <footer className="cs-brief-footer">
       {confirmDiscard && onDiscard
