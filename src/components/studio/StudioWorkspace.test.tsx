@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
@@ -1368,6 +1368,37 @@ it("copies the whole brief and a single section to the clipboard",async()=>{
   await waitFor(()=>expect(writeText).toHaveBeenCalledWith("Private observation\n\nMy own idea"));
   fireEvent.click(screen.getByRole("button",{name:"複製段落 1 文字"}));
   await waitFor(()=>expect(writeText).toHaveBeenLastCalledWith("Private observation"));
+});
+
+it("previews current brief text and sources before returning to the unsaved edit",()=>{
+  prepare();
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Opening line\n\nSecond line"}});
+  const previewButton=screen.getByRole("button",{name:"預覽簡報"});
+  previewButton.focus();
+  fireEvent.click(previewButton);
+  const preview=screen.getByRole("article",{name:"簡報預覽"});
+  expect(within(preview).getByRole("heading",{name:"段落 1"})).toBeVisible();
+  expect(preview.querySelector(".cs-brief-preview-text")?.textContent).toBe("Opening line\n\nSecond line");
+  expect(within(preview).getByText("Private note")).toBeVisible();
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).not.toBeInTheDocument();
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  const editButton=screen.getByRole("button",{name:"編輯簡報"});
+  expect(editButton).toBe(previewButton);
+  expect(editButton).toHaveFocus();
+  fireEvent.click(editButton);
+  expect(previewButton).toHaveFocus();
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Opening line\n\nSecond line");
+});
+
+it("returns from an empty preview to the brief editor with focus",()=>{
+  h.detail={...h.detail!,briefs:[]};
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"預覽簡報"}));
+  const preview=screen.getByRole("article",{name:"簡報預覽"});
+  expect(within(preview).getByText("還沒有可預覽的段落。")).toBeVisible();
+  fireEvent.click(within(preview).getByRole("button",{name:"開始編輯"}));
+  expect(screen.getByRole("button",{name:"建立拍攝範本"})).toHaveFocus();
 });
 
 async function mountReviewThread() {

@@ -1,0 +1,57 @@
+.cs-brief-preview {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.cs-brief-preview-section h3 {
+  margin: 0;
+  color: var(--s-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+.cs-brief-preview-text {
+  margin: 0;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cs-brief-preview-placeholder {
+  margin: 0;
+  color: var(--s-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.cs-brief-preview-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.cs-brief-preview-sources .s-tag {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.cs-brief-preview-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 16px;
+  border: 1px dashed var(--s-line);
+  border-radius: 16px;
+  background: white;
+  text-align: center;
+}
+.cs-brief-preview-empty p {
+  margin: 0;
+  color: var(--s-muted);
+  font-size: 14px;
+}
+@media (max-width: 420px) {
+  .cs-brief-preview-text { font-size: 15px; }
+  .cs-brief-preview-empty { padding: 22px 12px; }
+}

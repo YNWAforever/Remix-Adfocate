@@ -24,6 +24,7 @@ import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
+import { BriefPreview } from "./BriefPreview";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -928,7 +929,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       onSave={() => void save()} onCollapse={() => {
         setTab("chat");
         composer.current?.focus({preventScroll:true});
-      }}>
+      }}
+      preview={onEdit => <BriefPreview sections={sections} sources={detail.sources} onEdit={onEdit}/>}>
       {restoreNotice && <div className="s-note s-row" role="status">
         <span>{tx("已還原上次未保存的簡報草稿。準備好就保存。", "Restored your unsaved brief draft. Save when you're ready.")}</span>
         <button type="button" className="cs-quiet" onClick={() => setRestoreNotice(false)}>{tx("知道了", "Got it")}</button>
