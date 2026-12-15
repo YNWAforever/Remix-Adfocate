@@ -9,20 +9,28 @@ import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
+import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
 
-function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean) {
+function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
+  activeMemories: readonly string[] | undefined) {
   const tx = (zh: string, english: string) => en ? english : zh;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
   const subject = conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
   const notes = detail.sources.filter(s => !s.revoked_at);
-  const preference = brand?.profile.memoryEnabled && brand.profile.memories[0];
-  const style = preference || brand?.profile.voice;
-  const direction = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
+  const memoryEnabled = brand?.profile.memoryEnabled !== false;
+  const fixtureMemory = memoryEnabled ? activeMemories?.[0] : undefined;
+  const legacyMemory = memoryEnabled && activeMemories === undefined ? brand?.profile.memories[0] : undefined;
+  const style = legacyMemory || brand?.profile.voice;
+  const voice = style ? tx(`\n\n品牌語氣 · ${style}`, `\n\nBrand voice · ${style}`) : "";
+  const memoryNote = fixtureMemory
+    ? tx(`\n\n示例使用的品牌記憶 · ${fixtureMemory}`, `\n\nSample memory used · ${fixtureMemory}`)
+    : "";
+  const direction = voice + memoryNote;
   // In the sample only, show a deterministic example of revising the latest output.
   // No text is read from another thread and the original message stays in history.
   const previous = detail.messages.at(-1);
@@ -50,7 +58,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const lines = [opening, ...(short ? [] : [middle]), ending];
     const bullets = /bullet|條列|列點|重點列出/i.test(message);
     const body = bullets ? lines.map(line => "- " + line).join("\n") : lines.join(reel ? "\n\n" : tx("", " "));
-    return "**" + name + " · " + title + "**\n\n" + body + direction;
+    return "**" + name + " · " + title + "**" + memoryNote + "\n\n" + body + voice;
   }
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
   const ideas = /貼文點子|post ideas/i.exec(message);
@@ -99,11 +107,11 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     if (/咖啡|開張|coffee|café/i.test(subject)) return tx(
       `${brand?.profile.name ? brand.profile.name + "的" : "這篇"}開張貼文，想從哪個角度開始？\n\nA. 用第一杯手沖咖啡的香氣做開場\nB. 介紹主理人的開店故事\nC. 帶大家找出店內最舒服的座位`,
       `How would you introduce ${name}?\n\nA. Open with the first pour-over of the day\nB. Tell the founder’s story\nC. Show the best seat in the café`,
-    ) + direction;
+    ) + voice;
     return tx(
       `「${subject}」可以從哪個方向開始？\n\nA. 寫三個貼文開場\nB. 做一段 30 秒短片腳本\nC. 整理一份拍攝清單`,
       `Where should we start with “${subject}”?\n\nA. Write three opening lines\nB. Draft a 30-second video script\nC. Plan the shots`,
-    ) + direction;
+    ) + voice;
   }
   const scenes = [
     {index:message.search(/主理人|founder/i), text:tx("跟着店主推開店門，說說開店的第一天。", "Follow the founder through the door and share a first-day memory.")},
@@ -138,6 +146,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
+  const memory = createReviewMemoryClient();
   const plan = createReviewPlanClient(({ conversationId, message, answer, requestId }) => {
     const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
     if (!detail) return false;
@@ -253,11 +262,15 @@ export function createReviewClient(): StudioReviewClient {
   }
   return {
     examples: reviewExamples,
+    memory,
     plan,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
       if (!detail) throw unavailable();
+      const brandId = detail.thread.brand_id ?? null;
+      const brand = profiles.get(brandId);
+      const activeMemories = memory.activeTexts(brandId);
       const edit = parseEdit(body.message);
       let answer: string;
       if (edit) {
@@ -265,7 +278,7 @@ export function createReviewClient(): StudioReviewClient {
         const en = body.locale === "en";
         if (source && edit.mode === "regenerate") {
           const prompt = (en ? "Revise the previous reply. Please " : "請調整上一則回覆，") + edit.instruction;
-          answer = sampleReply(detail,prompt,profiles.get(detail.thread.brand_id ?? null),en);
+          answer = sampleReply(detail, prompt, brand, en, activeMemories);
         } else {
           const short = /short|簡短|精簡/i.test(edit.instruction);
           const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
@@ -273,7 +286,7 @@ export function createReviewClient(): StudioReviewClient {
           answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
         }
       } else {
-        answer = sampleReply(detail,body.message,profiles.get(detail.thread.brand_id ?? null),body.locale === "en");
+        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories);
       }
       const created_at = now();
       detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});

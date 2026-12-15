@@ -17,21 +17,35 @@ type Props = {
   onCopy?: () => void;
   copyState?: "idle" | "done" | "failed";
   onDiscard?: () => void;
+  coach?: (onReview: (sectionId: string) => void) => ReactNode;
   preview: (onEdit: () => void) => ReactNode;
   children: ReactNode;
 };
 
 export function BriefWorkspace({ split, heading, position, status, feedback, confirmCopy,
-  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, preview, children }: Props) {
+  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, coach, preview, children }: Props) {
   const tx = useStudioText();
   const pane = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const focusEdit = useRef(false);
+  const pendingFocus = useRef<string | "first" | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const Collapse = split ? PanelRightClose : ChevronDown;
   const label = tx("收起簡報", "Collapse brief");
   const previewLabel = previewing ? tx("編輯簡報", "Edit brief") : tx("預覽簡報", "Preview brief");
+
+  function focusBrief(target: string | "first") {
+    if (previewing) {
+      pendingFocus.current = target;
+      setPreviewing(false);
+      return;
+    }
+    const element = target === "first"
+      ? body.current?.querySelector<HTMLElement>("textarea, button:not(:disabled)")
+      : document.getElementById("brief-" + target);
+    element?.focus();
+    element?.scrollIntoView?.({ block: "center" });
+  }
 
   useLayoutEffect(() => {
     const el = body.current;
@@ -41,9 +55,14 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
   }, [position]);
 
   useLayoutEffect(() => {
-    if (previewing || !focusEdit.current) return;
-    focusEdit.current = false;
-    body.current?.querySelector<HTMLElement>("textarea, button:not(:disabled)")?.focus();
+    if (previewing || pendingFocus.current === null) return;
+    const target = pendingFocus.current;
+    pendingFocus.current = null;
+    const element = target === "first"
+      ? body.current?.querySelector<HTMLElement>("textarea, button:not(:disabled)")
+      : document.getElementById("brief-" + target);
+    element?.focus();
+    element?.scrollIntoView?.({ block: "center" });
   }, [previewing]);
 
   useEffect(() => {
@@ -82,10 +101,8 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
       </div>
     </header>
     <div className="cs-brief-body" ref={body}>
-      <div className="cs-brief-content">{previewing ? preview(() => {
-        focusEdit.current = true;
-        setPreviewing(false);
-      }) : children}</div>
+      {coach && <div className="cs-brief-coach-slot">{coach(focusBrief)}</div>}
+      <div className="cs-brief-content">{previewing ? preview(() => focusBrief("first")) : children}</div>
     </div>
     <footer className="cs-brief-footer">
       {confirmDiscard && onDiscard

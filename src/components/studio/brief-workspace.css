@@ -34,6 +34,7 @@
   min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain;
   padding: var(--brief-pad); scroll-padding: 12px;
 }
+.cs-brief-coach-slot { min-width: 0; margin-bottom: 14px; }
 .cs-brief-content { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 14px; }
 .cs-brief-content > * { min-width: 0; overflow-wrap: anywhere; }
 .cs-brief-content select { max-width: 100%; }
