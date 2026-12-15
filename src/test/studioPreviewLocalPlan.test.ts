@@ -42,7 +42,7 @@ async function install(role = "creator") {
   const { createLocalSkillPlanClient } = await import("./localSkillPlan");
   const roleSelect = document.querySelector<HTMLSelectElement>('select[aria-label="示例角色"]')!;
   const scenarioSelect = document.querySelector<HTMLSelectElement>('select[aria-label="示例資料狀態"]')!;
-  return { planClient: createLocalSkillPlanClient(), serverFetch, roleSelect, scenarioSelect };
+  return { planClient: createLocalSkillPlanClient(), makePlanClient: () => createLocalSkillPlanClient(), serverFetch, roleSelect, scenarioSelect };
 }
 
 async function createThread() {
@@ -67,7 +67,7 @@ async function threadDetail(id: string) {
 
 describe("local Studio preview signed Plan Card wiring", () => {
   it("runs propose and confirm through the signed local harness and saves one same-thread turn", async () => {
-    const { planClient } = await install();
+    const { planClient, makePlanClient } = await install();
     const thread = await createThread();
     const message = "Check my points and saved briefs, and draft a caption for the weekend.";
     const plan = await planClient.propose({
@@ -117,6 +117,14 @@ describe("local Studio preview signed Plan Card wiring", () => {
       instruction: "Keep it warm and practical.", conversationId: thread.conversation_id,
     });
     expect(replay).toEqual(result);
+
+    const freshClient = makePlanClient();
+    const serverReplay = await freshClient.run({
+      plan: plan!, message, requestId, selectedStepIds: ["step-1", "step-3"],
+      instruction: "Keep it warm and practical.", conversationId: thread.conversation_id,
+    });
+    expect(serverReplay).toEqual(result);
+    expect(serverReplay.results).toEqual(result.results);
     expect((await threadDetail(thread.id)).messages).toHaveLength(messageCount);
   });
 

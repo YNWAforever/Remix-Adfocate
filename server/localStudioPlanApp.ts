@@ -188,6 +188,7 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
   const from = (table: string) => {
     const filters: Filter[] = [];
     let single = false;
+    let updateValues: Row | null = null;
     const query: Record<string, unknown> = {
       select: () => query,
       eq: (key: string, value: unknown) => { filters.push([key, "eq", value]); return query; },
@@ -210,9 +211,13 @@ export function createLocalStudioPlanApp(options: LocalStudioPlanAppOptions = {}
         return Promise.resolve({ data: null, error: null });
       },
       upsert: () => Promise.resolve({ data: null, error: null }),
-      update: () => Promise.resolve({ data: null, error: null }),
+      update: (value: Row) => { updateValues = value; return query; },
       then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => {
         const rows = rowsFor(table, filters).filter(row => filters.every(filter => matchesFilter(row, filter)));
+        if (updateValues) {
+          for (const row of rows) Object.assign(row, updateValues);
+          return Promise.resolve({ data: single ? rows[0] ?? null : rows, error: null }).then(resolve, reject);
+        }
         return Promise.resolve({ data: single ? rows[0] ?? null : rows, error: null }).then(resolve, reject);
       },
     };

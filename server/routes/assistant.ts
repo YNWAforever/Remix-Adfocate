@@ -183,6 +183,50 @@ type PlanConfirmationIdentity = {
   p_request: string;
 };
 
+type PlanReceipt = {
+  planResults?: PlanStepResult[];
+  toolsUsed?: string[];
+  limitations?: string[];
+};
+
+const PLAN_RESULT_STATUSES = new Set<PlanStepResult["status"]>(["completed", "unavailable", "skipped", "blocked"]);
+
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function boundedStringList(value: unknown, maxItems: number, maxLength: number): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const values = value.filter((entry): entry is string =>
+    typeof entry === "string" && entry.length > 0 && entry.length <= maxLength).slice(0, maxItems);
+  return values.length ? values : undefined;
+}
+
+function storedPlanResults(value: unknown): PlanStepResult[] | undefined {
+  if (!Array.isArray(value) || !value.length || value.length > 16) return undefined;
+  const results: PlanStepResult[] = [];
+  for (const entry of value) {
+    const raw = objectRecord(entry);
+    if (!raw || typeof raw.stepId !== "string" || !raw.stepId || raw.stepId.length > 40
+      || typeof raw.status !== "string" || !PLAN_RESULT_STATUSES.has(raw.status as PlanStepResult["status"])
+      || (raw.note !== undefined && (typeof raw.note !== "string" || raw.note.length > 300))) return undefined;
+    results.push({
+      stepId: raw.stepId,
+      status: raw.status as PlanStepResult["status"],
+      ...(raw.note ? { note: raw.note } : {}),
+    });
+  }
+  return results;
+}
+
+function planReceiptFields(receipt: PlanReceipt) {
+  return {
+    ...(receipt.planResults ? { plan_results: receipt.planResults } : {}),
+    ...(receipt.toolsUsed?.length ? { tools_used: receipt.toolsUsed } : {}),
+    ...(receipt.limitations?.length ? { limitations: receipt.limitations } : {}),
+  };
+}
+
 function planConfirmationFingerprint(confirmation: PlanConfirmation, conversationId: string, locale: string): string {
   return createHash("sha256").update(JSON.stringify({
     version: 1,
@@ -233,6 +277,58 @@ async function bindPlanConfirmation(
     ? payload as Record<string, unknown> : null;
   return existing.data.action === PLAN_CONFIRMATION_ACTION && bound?.version === 1 && bound.fingerprint === fingerprint
     ? "bound" : "conflict";
+}
+
+async function storePlanReceipt(
+  store: ReturnType<typeof serviceClient>,
+  identity: PlanConfirmationIdentity,
+  receipt: PlanReceipt,
+): Promise<void> {
+  try {
+    const updated = await store.from("studio_commands").update({
+      result: {
+        confirmed: true,
+        ...(receipt.planResults ? { plan_results: receipt.planResults } : {}),
+        ...(receipt.toolsUsed?.length ? { tools_used: receipt.toolsUsed } : {}),
+        ...(receipt.limitations?.length ? { limitations: receipt.limitations } : {}),
+      },
+    })
+      .eq("workspace_id", identity.p_workspace)
+      .eq("creator_id", identity.p_creator)
+      .eq("request_id", identity.p_request)
+      .eq("action", PLAN_CONFIRMATION_ACTION);
+    if (updated.error) console.warn(`[skill-plan] receipt store unavailable (${updated.error.code ?? "error"})`);
+  } catch {
+    console.warn("[skill-plan] receipt store unavailable (exception)");
+  }
+}
+
+async function loadPlanReceipt(
+  store: ReturnType<typeof serviceClient>,
+  identity: PlanConfirmationIdentity,
+  fingerprint: string,
+): Promise<PlanReceipt> {
+  try {
+    const stored = await store.from("studio_commands")
+      .select("action,payload,result")
+      .eq("workspace_id", identity.p_workspace)
+      .eq("creator_id", identity.p_creator)
+      .eq("request_id", identity.p_request)
+      .maybeSingle();
+    if (stored.error || !stored.data || stored.data.action !== PLAN_CONFIRMATION_ACTION) return {};
+    const payload = objectRecord(stored.data.payload);
+    if (payload?.version !== 1 || payload.fingerprint !== fingerprint) return {};
+    const result = objectRecord(stored.data.result);
+    const planResults = storedPlanResults(result?.plan_results);
+    if (!planResults) return {};
+    return {
+      planResults,
+      toolsUsed: boundedStringList(result?.tools_used, 16, 200),
+      limitations: boundedStringList(result?.limitations, 16, 120),
+    };
+  } catch {
+    return {};
+  }
 }
 
 function parsePlanProposalBody(value: unknown): PlanProposalRequest | null {
@@ -363,9 +459,10 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       }
     }
     const identity = { p_workspace: workspaceId, p_creator: c.get("userId"), p_request: input.requestId };
+    let planFingerprint: string | undefined;
     if (planConfirmation) {
-      const fingerprint = planConfirmationFingerprint(planConfirmation, input.conversationId!, input.locale);
-      const binding = await bindPlanConfirmation(store, identity, fingerprint);
+      planFingerprint = planConfirmationFingerprint(planConfirmation, input.conversationId!, input.locale);
+      const binding = await bindPlanConfirmation(store, identity, planFingerprint);
       if (binding === "conflict") return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
       if (binding === "unavailable") {
         return done({ error: "Assistant request storage unavailable", code: "request_store_unavailable", request_id: input.requestId, persistence: "unknown" }, 503);
@@ -391,7 +488,19 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       if (code === "not_found" || code === "FORBIDDEN") return done({ error: "Conversation not found", code: "not_found" }, 404);
       return done({ error: "Assistant request storage unavailable", code: "request_store_unavailable", request_id: input.requestId, persistence: "unknown" }, 503);
     }
-    if (reserved.data?.action === "replay") return done(reserved.data.result);
+    if (reserved.data?.action === "replay") {
+      if (!planConfirmation) return done(reserved.data.result);
+      const savedResult = objectRecord(reserved.data.result);
+      const receipt = await loadPlanReceipt(store, identity, planFingerprint!);
+      if (!savedResult || !receipt.planResults) return done(reserved.data.result);
+      const replayToolDetails = receipt.toolsUsed?.length
+        ? await readRequestToolDetails(store, input.requestId, receipt.toolsUsed) : [];
+      return done({
+        ...savedResult,
+        ...planReceiptFields(receipt),
+        ...(replayToolDetails.length ? { tool_details: replayToolDetails } : {}),
+      });
+    }
     if (planConfirmation && reserved.data?.action === "wait") {
       return done({ code: "PLAN_REQUEST_MISMATCH", error: PLAN_REQUEST_MISMATCH_MESSAGE }, 409);
     }
@@ -462,6 +571,13 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
             ? { code:"PLAN_CONTEXT_CHANGED", persistence:"failed", generation:"completed_discarded", request_id:input.requestId, error:"Conversation context changed. Plan again. Your input is retained." }
             : { code:"studio_context_changed", persistence:"failed", generation:"completed_discarded", request_id:input.requestId, error:"來源已變更，已停止保存回覆。輸入仍保留。" }, 409);
         }
+      }
+      if (planConfirmation && planFingerprint && planResults) {
+        await storePlanReceipt(store, identity, {
+          planResults,
+          ...(result.toolsUsed?.length ? { toolsUsed: [...new Set(result.toolsUsed)] } : {}),
+          ...(result.limitations?.length ? { limitations: [...new Set(result.limitations)] } : {}),
+        });
       }
       const saved = await store.rpc("save_assistant_turn", { ...identity, p_answer: result.answer, p_citations: result.citations });
       if (!saved.error && saved.data?.persistence === "saved") {
