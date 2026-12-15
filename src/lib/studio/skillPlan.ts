@@ -52,6 +52,14 @@ export type PlanRunOutput = {
   conversationId: string;
 };
 
+export type ApprovedPlanConstraint = {
+  intent: string;
+  locale: SkillPlanLocale;
+  selectedSteps: SkillPlanStep[];
+  instruction: string;
+  unavailableSkillIds: string[];
+};
+
 export type SkillPlanClient = {
   propose(input: PlanProposalInput): Promise<StudioPlan | null>;
   run(input: PlanRunInput): Promise<PlanRunOutput>;
