@@ -1,0 +1,130 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  CircleAlert,
+  CircleMinus,
+  CircleSlash,
+  ListChecks,
+  Play,
+  Plus,
+  X,
+} from "lucide-react";
+import {
+  PLAN_INSTRUCTION_LENGTH,
+  completedPlanCount,
+  planInstruction,
+  type PlanStepResult,
+  type StudioPlan,
+} from "@/lib/studio/skillPlan";
+import { useStudioText } from "./StudioPrimitives";
+import "./skill-plan.css";
+
+type Phase = "preview" | "running" | "complete";
+
+export function SkillPlanCard({ plan, phase, results = [], error, onRun, onCancel, onDismiss }: {
+  plan: StudioPlan;
+  phase: Phase;
+  results?: PlanStepResult[];
+  error?: string;
+  onRun: (selectedStepIds: string[], instruction: string) => void;
+  onCancel: () => void;
+  onDismiss: () => void;
+}) {
+  const tx = useStudioText();
+  const [selected, setSelected] = useState<string[]>(() => plan.steps.filter(step => step.selected).map(step => step.id));
+  const [instruction, setInstruction] = useState("");
+  const [showInstruction, setShowInstruction] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const byId = new Map(results.map(result => [result.stepId, result]));
+  const count = completedPlanCount(results);
+  const title = phase === "preview"
+    ? tx("建議計劃", "Proposed plan")
+    : phase === "running"
+      ? tx("正在執行計劃", "Running plan")
+      : tx("計劃完成", "Plan completed");
+  const meta = phase === "complete"
+    ? tx(`${count.completed} / ${count.attempted} 步完成`, `${count.completed} of ${count.attempted} steps`)
+    : tx(`${plan.steps.length} 個步驟`, `${plan.steps.length} steps`);
+
+  useEffect(() => {
+    if (phase === "complete") heading.current?.focus();
+  }, [phase]);
+
+  function statusLabel(result?: PlanStepResult) {
+    if (result?.status === "completed") return tx("已完成", "Completed");
+    if (result?.status === "unavailable") return tx("不可用", "Unavailable");
+    if (result?.status === "skipped") return tx("已略過", "Skipped");
+    return tx("未執行", "Blocked");
+  }
+
+  function statusIcon(result?: PlanStepResult) {
+    if (result?.status === "completed") return <CheckCircle2 aria-hidden="true"/>;
+    if (result?.status === "unavailable") return <CircleAlert aria-hidden="true"/>;
+    if (result?.status === "skipped") return <CircleMinus aria-hidden="true"/>;
+    return <CircleSlash aria-hidden="true"/>;
+  }
+
+  function toggle(id: string) {
+    setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id]);
+  }
+
+  const stepList = <ol className="cs-plan-steps">
+    {plan.steps.map(step => {
+      const result = byId.get(step.id);
+      return <li className={`cs-plan-step is-${phase}${result ? " is-" + result.status : ""}`} key={step.id}>
+        {phase === "preview"
+          ? <label className="cs-plan-check">
+              <input type="checkbox" checked={selected.includes(step.id)} aria-label={step.title}
+                onChange={() => toggle(step.id)}/>
+              <span><strong>{step.title}</strong><small>{step.detail}</small></span>
+            </label>
+          : <div className="cs-plan-step-result">
+              {phase === "running" ? <span className="cs-plan-dot" aria-hidden="true"/> : statusIcon(result)}
+              <div>
+                <strong>{step.title}</strong>
+                <small>{step.detail}</small>
+                {result?.note && <em>{result.note}</em>}
+              </div>
+              {phase === "complete" && <span className={`cs-plan-status is-${result?.status ?? "blocked"}`}>{statusLabel(result)}</span>}
+            </div>}
+      </li>;
+    })}
+  </ol>;
+
+  return <section className={`cs-skill-plan is-${phase}`} aria-labelledby={`skill-plan-${plan.token}`}>
+    <header className="cs-plan-head">
+      <div>
+        <span className="cs-plan-icon"><ListChecks aria-hidden="true"/></span>
+        <h3 ref={heading} tabIndex={-1} id={`skill-plan-${plan.token}`}>{title}</h3>
+      </div>
+      <span className="cs-plan-count">{meta}</span>
+    </header>
+    {phase !== "complete" && <p className="cs-plan-intent">{plan.intent}</p>}
+    {phase === "complete"
+      ? <details className="cs-plan-receipt"><summary>{tx("查看詳情", "Show details")}</summary>{stepList}</details>
+      : stepList}
+    {phase === "preview" && showInstruction && <div className="cs-plan-instruction">
+      <label htmlFor={`plan-instruction-${plan.token}`}>{tx("補充指示（可省略）", "Additional instruction (optional)")}</label>
+      <textarea id={`plan-instruction-${plan.token}`} rows={2} value={instruction} maxLength={PLAN_INSTRUCTION_LENGTH}
+        onChange={event => setInstruction(event.target.value)}/>
+      <small>{instruction.length} / {PLAN_INSTRUCTION_LENGTH}</small>
+    </div>}
+    {error && <p className="cs-plan-error" role="alert">{error}</p>}
+    {phase === "running" && <p className="cs-plan-live" role="status">{tx("正在執行計劃…", "Running plan…")}</p>}
+    {phase !== "running" && <footer className="cs-plan-footer">
+      {phase === "preview" ? <>
+        <div className="cs-plan-secondary">
+          <button type="button" className="cs-plan-action" onClick={onCancel}><X aria-hidden="true"/>{tx("取消", "Cancel")}</button>
+          {!showInstruction && <button type="button" className="cs-plan-action" onClick={() => setShowInstruction(true)}>
+            <Plus aria-hidden="true"/>{tx("加入指示", "Add instruction")}
+          </button>}
+        </div>
+        <button type="button" className="cs-plan-run" disabled={!selected.length}
+          onClick={() => onRun(plan.steps.filter(step => selected.includes(step.id)).map(step => step.id), planInstruction(instruction))}>
+          <Play aria-hidden="true"/>{tx(`執行 ${selected.length} 個步驟`, `Run ${selected.length} ${selected.length === 1 ? "step" : "steps"}`)}
+        </button>
+        {!selected.length && <span className="cs-plan-hint">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
+      </> : <button type="button" className="cs-plan-action" onClick={onDismiss}>{tx("知道了", "Dismiss")}</button>}
+    </footer>}
+  </section>;
+}

@@ -27,6 +27,8 @@ import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./Br
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
+import { SkillPlanCard } from "./SkillPlanCard";
+import type { PlanStepResult, StudioPlan } from "@/lib/studio/skillPlan";
 import { defaultBrand, MAX_MEMORIES, type StudioBrand } from "@/lib/studio/brand";
 import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
@@ -158,6 +160,15 @@ function progressLabel(step: string, tx: (zh: string, en: string) => string) {
   return tx("正在處理…", "Working…");
 }
 
+type PlanState = {
+  plan: StudioPlan;
+  message: string;
+  requestId: string;
+  phase: "preview" | "running" | "complete";
+  results?: PlanStepResult[];
+  error?: string;
+};
+
 function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
@@ -167,6 +178,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
 }) {
   const { lang } = useI18n();
   const review = useStudioReview();
+  const planClient = review?.plan;
   const apiFetch = review?.request ?? liveRequest;
   const replyToMessage = review?.reply ?? assistantChatWithFallback;
   const scrollArea = useRef<HTMLDivElement>(null);
@@ -178,6 +190,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
   const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
   const [tooLong, setTooLong] = useState(false);
+  const [planState, setPlanState] = useState<PlanState | null>(null);
+  const [planChecking, setPlanChecking] = useState(false);
   function clearSuggestions() {
     setSelection(null);
     setBeforeAddition(null);
@@ -399,8 +413,35 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   async function send(text = input) {
     const message = text.trim();
-    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null) return;
+    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || planState?.phase === "running") return;
+    if (planState?.phase === "preview" && planState.message === message) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
+    if (planState) setPlanState(null);
+    if (planClient) {
+      setPlanChecking(true);
+      try {
+        const proposed = await planClient.propose({
+          message,
+          locale: lang === "en" ? "en" : "zh-HK",
+          threadId: detail.thread.id,
+          conversationId: detail.thread.conversation_id,
+          contextVersion: `review:${detail.thread.id}:${detail.thread.revision}`,
+          brandName: brand?.profile.name,
+        });
+        if (proposed) {
+          clearSuggestions();
+          setFollowing(true);
+          if (!split) setTab("chat");
+          setRetryMessage(null);
+          setFeedback("");
+          setPlanState({ plan: proposed, message, requestId: crypto.randomUUID(), phase: "preview" });
+          return;
+        }
+      } catch {
+        setFeedback(tx("未能準備計劃，請再試一次。", "Could not prepare a plan. Please try again."));
+        return;
+      } finally { setPlanChecking(false); }
+    }
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback("");
@@ -427,6 +468,41 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         ? tx(`暫時未能回覆（${code}）。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。`, `No reply yet (${code}). Your input is safe; press Send again to retry the same request, or work on evidence and a brief.`)
         : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
     finally { setStreaming(false); setStreamPreview(""); }
+  }
+  async function runSkillPlan(selectedStepIds: string[], instruction: string) {
+    if (!planClient || !planState || planState.phase !== "preview") return;
+    const current = planState;
+    setPlanState({ ...current, phase: "running", error: "" });
+    setFollowing(true);
+    try {
+      const result = await planClient.run({
+        plan: current.plan,
+        message: current.message,
+        requestId: current.requestId,
+        selectedStepIds,
+        instruction,
+        conversationId: detail.thread.conversation_id,
+      });
+      await receive({
+        conversation_id: result.conversationId,
+        request_id: result.requestId,
+        answer: result.answer,
+        citations: [],
+        persistence: "saved",
+      }, current.message);
+      setPlanState({ ...current, phase: "complete", results: result.results });
+    } catch {
+      setPlanState({ ...current, phase: "preview", error: tx("未能執行這個計劃，請再試一次。", "Could not run this plan. Please try again.") });
+    }
+  }
+  function cancelPlan() {
+    if (planState?.phase !== "preview") return;
+    setPlanState(null);
+    composer.current?.focus({ preventScroll: true });
+  }
+  function dismissPlan() {
+    setPlanState(null);
+    composer.current?.focus({ preventScroll: true });
   }
   const sendCreatedPrompt = useEffectEvent((prompt: string) => {
     onStart();
@@ -538,9 +614,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
-  const busy = chat.isPending || streaming;
+  const busy = chat.isPending || streaming || planChecking || planState?.phase === "running";
   const actions = useStudioActions();
-  const canInsert = !busy && !pendingChat && !requestCheck && proposalSaving === null;
+  const canInsert = !busy && !planState && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
     find: () => setFinding(true),
@@ -812,6 +888,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {outputs}
     </BriefWorkspace>}
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+      {planState && planClient && <SkillPlanCard key={planState.plan.token} plan={planState.plan}
+        phase={planState.phase} results={planState.results} error={planState.error}
+        onRun={(selectedStepIds, instruction) => void runSkillPlan(selectedStepIds, instruction)}
+        onCancel={cancelPlan} onDismiss={dismissPlan}/>}
       {dirty && !briefOpen && <button type="button" className="cs-quiet cs-resume-brief"
         aria-label={tx("繼續編輯未保存的簡報", "Resume unsaved brief")} onClick={() => {
           focusCopied.current = true;
@@ -837,7 +917,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       </div>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
-        onChange={e => { setInput(e.target.value); clearSuggestions(); setRetryMessage(null); }}
+        onChange={e => {
+          const value = e.target.value;
+          setInput(value);
+          clearSuggestions();
+          setRetryMessage(null);
+          if (planState?.phase === "preview" && value !== planState.message) setPlanState(null);
+        }}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (isToolShortcut(event) && actions && canInsert) {
@@ -866,7 +952,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             </button>)}
         </div>
         <button className="cs-send" aria-label={busy ? tx("等待回覆…", "Waiting…") : tx("送出", "Send")}
-          disabled={!input.trim() || busy || !!requestCheck || proposalSaving !== null}>
+          disabled={!input.trim() || busy || !!requestCheck || proposalSaving !== null ||
+            (planState?.phase === "preview" && planState.message === input.trim())}>
           <ArrowUp/></button>
       </div>
     </form>
