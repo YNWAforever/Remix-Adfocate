@@ -19,7 +19,7 @@ export type ProposalTokenPayload = Readonly<{
   exp: number;
 }>;
 
-function signingKey(): Buffer {
+export function proposalSigningKey(): Buffer {
   const key = Buffer.from(process.env[KEY_ENV] ?? "", "base64");
   if (key.length < 32) throw new Error("proposal_signing_key_missing");
   return key;
@@ -37,7 +37,7 @@ export function proposalRequestId(sourceRequestId: string, index: number): strin
 
 export function proposalsConfigured(): boolean {
   try {
-    signingKey();
+    proposalSigningKey();
     return true;
   } catch {
     return false;
@@ -59,7 +59,7 @@ export function proposalContentHash(sections: readonly string[]): string {
 }
 
 function signature(encoded: string): string {
-  return createHmac("sha256", signingKey()).update(encoded).digest("base64url");
+  return createHmac("sha256", proposalSigningKey()).update(encoded).digest("base64url");
 }
 
 /**

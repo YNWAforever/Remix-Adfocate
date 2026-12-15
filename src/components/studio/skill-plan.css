@@ -1,0 +1,140 @@
+.cs-skill-plan {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 13px 14px;
+  border: 1px solid #f0c6dd;
+  border-radius: 16px;
+  background: #fff8fc;
+  color: var(--a-ink);
+}
+.cs-skill-plan.is-complete { border-color: #c9dfb1; background: #f4faea; }
+.cs-plan-head, .cs-plan-head > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cs-plan-head { justify-content: space-between; }
+.cs-plan-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #fde6f3;
+  color: #900056;
+}
+.cs-plan-icon svg { width: 16px; height: 16px; }
+.cs-skill-plan.is-complete .cs-plan-icon { background: #dff0cb; color: #316444; }
+.studio .cs-plan-head h3 { margin: 0; font-size: 14px; line-height: 1.35; letter-spacing: -.01em; outline: none; }
+.cs-plan-head h3:focus-visible { outline: 2px solid var(--a-magenta); outline-offset: 3px; border-radius: 4px; }
+.cs-plan-count { flex: none; color: var(--s-muted); font-size: 12px; }
+.cs-plan-intent { margin: -2px 0 0; color: #5e5360; font-size: 13px; line-height: 1.45; }
+.cs-plan-receipt summary { cursor: pointer; color: #316444; font-size: 12px; font-weight: 650; line-height: 1.4; }
+.cs-plan-receipt[open] summary { margin-bottom: 7px; }
+.cs-plan-steps { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.cs-plan-step {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #ecdde6;
+  border-radius: 12px;
+  background: white;
+}
+.cs-plan-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.cs-plan-check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--a-magenta);
+}
+.cs-plan-check span, .cs-plan-step-result > div { display: grid; gap: 2px; min-width: 0; }
+.cs-plan-step strong { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-plan-step small { color: var(--s-muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-plan-step em { color: #8b4b2d; font-size: 12px; font-style: normal; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-plan-step-result { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.cs-plan-step-result > div { flex: 1; }
+.cs-plan-step-result > svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--s-muted); }
+.cs-plan-step.is-completed > .cs-plan-step-result > svg { color: #316444; }
+.cs-plan-step.is-unavailable > .cs-plan-step-result > svg { color: #9a5b25; }
+.cs-plan-step.is-skipped, .cs-plan-step.is-skipped strong { color: var(--s-muted); }
+.cs-plan-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 5px;
+  border-radius: 50%;
+  background: var(--a-magenta);
+  animation: cs-plan-pulse 900ms ease-in-out infinite alternate;
+}
+@keyframes cs-plan-pulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1); } }
+.cs-plan-status {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.cs-plan-status.is-completed { background: #dff0cb; color: #316444; }
+.cs-plan-status.is-unavailable { background: #fff0df; color: #82532d; }
+.cs-plan-status.is-skipped { background: #ecebea; color: #615f5c; }
+.cs-plan-status.is-blocked { background: #f3e8e8; color: #7b3434; }
+.cs-plan-instruction { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.cs-plan-instruction label { font-weight: 600; }
+.cs-plan-instruction textarea {
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 10px;
+  border: 1px solid #d4d4d2;
+  border-radius: 10px;
+  background: white;
+  color: var(--a-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  resize: vertical;
+}
+.cs-plan-instruction small { justify-self: end; color: var(--s-muted); font-size: 11px; font-weight: 400; }
+.cs-plan-error { margin: 0; color: #8b2424; font-size: 12px; line-height: 1.4; }
+.cs-plan-live { margin: 0; color: #900056; font-size: 13px; font-weight: 600; }
+.cs-plan-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.cs-plan-secondary { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-plan-action, .cs-plan-run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid #e4d4dd;
+  border-radius: 11px;
+  background: white;
+  color: #4f4b50;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+}
+.cs-plan-action svg, .cs-plan-run svg { width: 14px; height: 14px; }
+.cs-plan-run { border-color: var(--s-purple); background: var(--s-purple); color: white; }
+.cs-plan-run:disabled, .cs-plan-action:disabled { opacity: .45; }
+.cs-plan-check input:disabled, .cs-plan-instruction textarea:disabled { cursor: not-allowed; opacity: .6; }
+.cs-plan-hint { flex-basis: 100%; color: #8b2424; font-size: 12px; text-align: right; }
+@media (max-width: 420px) {
+  .cs-skill-plan { padding: 11px; }
+  .cs-plan-step-result { flex-wrap: wrap; }
+  .cs-plan-status { margin-left: 27px; }
+  .cs-plan-footer { align-items: stretch; }
+  .cs-plan-secondary, .cs-plan-run { width: 100%; }
+  .cs-plan-secondary > * { flex: 1; }
+}
