@@ -203,15 +203,24 @@ export function staffMissionAssistRoutes(testProvider?: AssistantProvider) {
   return r;
 }
 
+export type AssistantRouteClients = {
+  makeUserClient: typeof makeUserClient;
+  serviceClient: typeof serviceClient;
+  mcpRuntime?: typeof studioMcpRuntime;
+};
+
 /** Provider remains injectable. The shared DB request record is claimed before any provider call.
  * Skill planning and plan confirmation are only callable when both explicit offline mock providers are injected.
  * No environment flag or live-provider fallback enables them in production. */
-export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvider?: AssistantProvider) {
+export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvider?: AssistantProvider, clients?: AssistantRouteClients) {
   const planEnabled = Boolean(testProvider && testPlanProvider && testProvider !== liveProvider && testPlanProvider !== liveProvider);
+  const userFor = clients?.makeUserClient ?? makeUserClient;
+  const storeFor = clients?.serviceClient ?? serviceClient;
+  const mcpFor = clients?.mcpRuntime ?? studioMcpRuntime;
   const r = new Hono<Env>();
   r.post("/draft-edit", c => draftEdit(c,testProvider));
   r.post("/mission-assist", async c => {
-    const result = await missionAssist(await c.req.json().catch(() => null), { workspaceId: c.get("workspaceId"), userId: c.get("userId"), role: "creator" }, () => makeUserClient(c.get("jwt")), testProvider);
+    const result = await missionAssist(await c.req.json().catch(() => null), { workspaceId: c.get("workspaceId"), userId: c.get("userId"), role: "creator" }, () => userFor(c.get("jwt")), testProvider);
     return c.json(result.body, result.status);
   });
   type ChatOutcome = { status: number; body: unknown };
@@ -225,8 +234,8 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     let input: ReturnType<typeof validateAssistantRequest>;
     try { input = validateAssistantRequest(rawBody); }
     catch { return done({ error: "Use a request UUID and a message of at most 4000 Unicode characters", code: "bad_request" }, 400); }
-    const client = makeUserClient(c.get("jwt"));
-    const store = serviceClient();
+    const client = userFor(c.get("jwt"));
+    const store = storeFor();
     const workspaceId = c.get("workspaceId");
     const planMode = Boolean(rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
       && ("plan" in rawBody || "selected_step_ids" in rawBody));
@@ -328,7 +337,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       const unconnectedSkills = studio ? await loadUnconnectedSkills(store, workspaceId, c.get("userId")) : [];
       result = await withProviderDeadline(async (signal) => {
         if (studio) reportProgress("skills");
-        const mcp = studio ? await studioMcpRuntime({ store, creatorId: c.get("userId"), workspaceId, requestId: input.requestId, signal }) : null;
+        const mcp = studio ? await mcpFor({ store, creatorId: c.get("userId"), workspaceId, requestId: input.requestId, signal }) : null;
         const proposalDefs = studio && !planConfirmation && process.env.STUDIO_ASSISTANT_PROPOSALS === "true" ? PROPOSAL_TOOL_DEFS : [];
         const planRegistry = planConfirmation ? buildPlanSkillRegistry(mcp?.defs ?? []) : null;
         const approvedPlan = planConfirmation && planRegistry
@@ -396,8 +405,8 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     const planner = testPlanProvider;
     const input = parsePlanProposalBody(await c.req.json().catch(() => null));
     if (!input) return c.json({ code: "bad_request", error: "Use a request UUID, Studio conversation, context_version and a message of at most 4000 Unicode characters" }, 400);
-    const client = makeUserClient(c.get("jwt"));
-    const store = serviceClient();
+    const client = userFor(c.get("jwt"));
+    const store = storeFor();
     const workspaceId = c.get("workspaceId");
     const creatorId = c.get("userId");
     let studio: Awaited<ReturnType<typeof import("../lib/studio/assistantContext.js").loadStudioContext>>;
@@ -411,7 +420,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     const loaded = studio;
     try {
       const parsed = await withProviderDeadline(async signal => {
-        const mcp = await studioMcpRuntime({ store, creatorId, workspaceId, requestId: input.requestId, signal });
+        const mcp = await mcpFor({ store, creatorId, workspaceId, requestId: input.requestId, signal });
         const registry = buildPlanSkillRegistry(mcp?.defs ?? []);
         const brandName = typeof loaded.context.brand?.name === "string" ? loaded.context.brand.name : "";
         const messages = buildPlanMessages({
@@ -482,18 +491,18 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
   r.get("/progress/:id", async (c) => {
     const id = c.req.param("id");
     if (!UUID.test(id)) return c.json({ error: "Invalid request", code: "bad_request" }, 400);
-    const steps = await loadAssistantProgress(serviceClient(), id, c.get("userId"), c.get("workspaceId"));
+    const steps = await loadAssistantProgress(storeFor(), id, c.get("userId"), c.get("workspaceId"));
     return c.json({ steps });
   });
   r.get("/requests/:id", async (c) => {
     if (!UUID.test(c.req.param("id"))) return c.json({ error: "Invalid request", code: "bad_request" }, 400);
-    const result = await makeUserClient(c.get("jwt")).rpc("get_assistant_request", { p_workspace: c.get("workspaceId"), p_request: c.req.param("id") });
+    const result = await userFor(c.get("jwt")).rpc("get_assistant_request", { p_workspace: c.get("workspaceId"), p_request: c.req.param("id") });
     if (result.error) return c.json({ error: "Request status unavailable", code: "request_store_unavailable" }, 503);
     if (!result.data) return c.json({ error: "Not found", code: "not_found" }, 404);
     return c.json(result.data);
   });
   r.get("/conversations", async (c) => {
-    const { data, error } = await makeUserClient(c.get("jwt")).from("assistant_conversations")
+    const { data, error } = await userFor(c.get("jwt")).from("assistant_conversations")
       .select("id, started_at, last_message_at").eq("creator_id", c.get("userId")).eq("workspace", c.get("workspaceId"))
       .order("last_message_at", { ascending: false });
     if (error) return c.json({ error: "Conversation history unavailable", code: "history_unavailable" }, 503);
