@@ -9,6 +9,7 @@ import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
+import { createReviewMemoryClient } from "./memory";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -242,6 +243,7 @@ export function createReviewClient(): StudioReviewClient {
   }
   return {
     examples: reviewExamples,
+    memory: createReviewMemoryClient(),
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
