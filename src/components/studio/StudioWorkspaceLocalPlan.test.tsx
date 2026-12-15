@@ -89,7 +89,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
       reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
       plan,
     };
-    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
     const message = "Check my points and saved briefs, and draft a caption for the weekend.";
     const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
     fireEvent.change(draft, { target: { value: message } });
@@ -115,6 +115,25 @@ describe("StudioWorkspace local signed Plan Card", () => {
     fireEvent.click(screen.getByText("Show details"));
     expect(screen.getAllByText("Completed")).toHaveLength(2);
     expect(screen.getByText("Skipped")).toBeVisible();
+
+    h.detail = { ...h.detail!, messages: [
+      { id: "user-plan", role: "user", content: message, created_at: "2026-12-15T00:00:00.000Z" },
+      { id: "assistant-plan", role: "assistant", content: "Plan answer", created_at: "2026-12-15T00:00:01.000Z", plan: {
+        intent: "Check your points, then draft caption directions.",
+        locale: "en",
+        steps: [
+          { id: "step-1", title: "Check your points balance", detail: "Reads your points", kind: "lookup", status: "completed" },
+          { id: "step-2", title: "Review your saved briefs", detail: "Reads saved briefs", kind: "lookup", status: "skipped" },
+          { id: "step-3", title: "Draft caption directions", detail: "Creative work", kind: "creative", status: "completed" },
+        ],
+      } },
+    ] };
+    view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    expect(screen.getAllByRole("heading", { name: "Plan completed" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Completed plan" })).toBeVisible();
+    expect(screen.getByText("Plan answer")).toBeVisible();
   });
 
   it("recovers an out-of-date plan with a fresh signed plan while preserving the message", async () => {

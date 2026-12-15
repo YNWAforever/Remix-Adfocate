@@ -28,6 +28,21 @@ export type PlanStepResult = {
   note?: string;
 };
 
+export type StudioPlanReceiptStep = {
+  id: string;
+  title: string;
+  detail: string;
+  kind: SkillPlanStepKind;
+  status: SkillPlanResultStatus;
+  note?: string;
+};
+
+export type StudioPlanReceipt = {
+  intent: string;
+  locale: SkillPlanLocale;
+  steps: StudioPlanReceiptStep[];
+};
+
 export type PlanProposalInput = {
   message: string;
   locale: SkillPlanLocale;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { StudioPlan } from "@/lib/studio/skillPlan";
-import { SkillPlanCard } from "./SkillPlanCard";
+import { SavedPlanReceipt, SkillPlanCard } from "./SkillPlanCard";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
 
@@ -92,5 +92,26 @@ describe("SkillPlanCard", () => {
     expect(screen.getByRole("button", { name: /正在重新準備/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
     expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
+  });
+
+  it("renders a saved completed plan receipt with exact step outcomes", () => {
+    render(<SavedPlanReceipt receipt={{
+      intent: "查看積分，然後草擬文案。",
+      locale: "zh-HK",
+      steps: [
+        { id: "step-1", title: "查看積分餘額", detail: "讀取積分", kind: "lookup", status: "completed" },
+        { id: "step-2", title: "查看內容趨勢", detail: "已連接技能", kind: "lookup", status: "unavailable", note: "技能暫時不可用" },
+        { id: "step-3", title: "草擬文案方向", detail: "創作內容", kind: "creative", status: "skipped" },
+      ],
+    }}/>);
+    const receipt = screen.getByRole("region", { name: "已完成計劃" });
+    expect(within(receipt).getByRole("heading", { name: "計劃完成" })).toBeVisible();
+    expect(within(receipt).getByText("1 / 2 步完成")).toBeVisible();
+    fireEvent.click(within(receipt).getByText("查看步驟"));
+    const steps = within(receipt).getAllByRole("listitem");
+    expect(within(steps[0]).getByText("已完成")).toBeVisible();
+    expect(within(steps[1]).getByText("不可用")).toBeVisible();
+    expect(within(steps[1]).getByText("技能暫時不可用")).toBeVisible();
+    expect(within(steps[2]).getByText("已略過")).toBeVisible();
   });
 });

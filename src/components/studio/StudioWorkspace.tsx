@@ -832,7 +832,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             <button type="button" className="cs-quiet" onClick={() => setReplyChoice(null)}>{tx("取消", "Cancel")}</button>
           </div>
         </StudioDialog>}
-        <StudioTranscript appliedReply={appliedReply} messages={detail.messages} unsaved={ephemeral} busy={busy} decision={choices.length ? decision?.text : undefined}
+        <StudioTranscript appliedReply={appliedReply} messages={detail.messages} unsaved={ephemeral} busy={busy} hideLatestPlan={planState?.phase === "complete"} decision={choices.length ? decision?.text : undefined}
           onRewrite={canUseReply ? request => void send(request) : undefined}
           onReuse={ready && chatVisible && canInsert ? reuse : undefined}
           onRefine={ready && chatVisible && canInsert && !choices.length && !partialContinuation ? request => {
