@@ -11,7 +11,7 @@ into the deployed bundle by the Vercel build.
 | `VITE_STUDIO_SHELL` | unset (off) | Studio shell replaces the legacy creator layout. |
 | `VITE_STUDIO_THREADS` | unset (off) | Studio discussion routes/panel are shown. |
 | `VITE_PUBLIC_MISSION_PREVIEW` | unset (off) | Public mission preview surface. |
-| `VITE_STUDIO_FIXTURE` | must stay unset in production | Switches the entry to the offline fixture preview. |
+| `VITE_STUDIO_FIXTURE` | must stay unset in production | Switches the entry to the offline fixture preview. In the Vite DEV server only, it also mounts the local signed Skill Planner harness with deterministic mock providers. |
 
 Changing any `VITE_*` value needs a new deployment; refreshing the page is not enough.
 
@@ -49,6 +49,7 @@ Changing any `VITE_*` value needs a new deployment; refreshing the page is not e
 
 - Production currently has `STUDIO_THREADS`, `STUDIO_MCP_ENABLED`, `STUDIO_MCP_REGISTRY` and
   `STUDIO_MCP_OAUTH` on (OAuth provider: Mysocial, read-only scope), while the proposal execution flags remain off. `VITE_STUDIO_FIXTURE` must never be set there.
+- The local Vite DEV fixture (`VITE_STUDIO_FIXTURE=true`) generates a process-local signing key and forces `STUDIO_THREADS=true` and `STUDIO_MCP_ENABLED=false` for its in-memory signed plan harness. The production API entrypoint (`api/index.ts`) never mounts this harness. No server environment flag enables Skill Planner in production.
 - Optional schema (MCP registry, OAuth connections, tool traces) lives in `docs/operations/*.sql` and is
   **not** part of `supabase/migrations`; `scripts/release/optional-schema-contract.test.ts` guards that.
 - Rotating `MCP_PILOT_TOKEN` requires updating both the env var and the `mcp_servers.url` row that embeds

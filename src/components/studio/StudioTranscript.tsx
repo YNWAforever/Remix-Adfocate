@@ -1,12 +1,13 @@
 import { RewriteSelection } from "./RewriteSelection";
 import { parseEdit, rewriteWindow, visibleRequest } from "@/lib/studio/selectionRewrite";
 import { RefineReply } from "./RefineReply";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { CopyPlus } from "lucide-react";
 import { earlierReplies } from "@/lib/studio/revision";
 import { BriefAction, CompareReplies, CopyReply, ReplyText } from "./StudioReplyComparison";
 import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
 import { Sprout, useStudioText } from "./StudioPrimitives";
+import { SavedPlanReceipt } from "./SkillPlanCard";
 
 const toolLabels: Record<string, [string, string]> = {
   get_my_points: ["積分", "Points"],
@@ -61,9 +62,9 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
   </article>;
 }
 
-export function StudioTranscript({ messages, appliedReply, unsaved, busy, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
+export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLatestPlan = false, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
   appliedReply?: number;
-  messages: StudioMessage[]; busy: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
+  messages: StudioMessage[]; busy: boolean; hideLatestPlan?: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
   onRewrite?: (request: string) => void;
   onRefine?: Refine;
@@ -73,12 +74,15 @@ export function StudioTranscript({ messages, appliedReply, unsaved, busy, onDraf
   return <section className="s-chat cs-log" aria-label={tx("對話紀錄", "Messages")} aria-busy={busy}>
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
-      ? <Answer key={m.id} message={m} appliedReply={appliedReply} back={(messages.length-1-i)/2}
-          onRewrite={!busy && !unsaved.length && !decision && m.content.trim() && m.content.length <= 6000 &&
-            (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}
-          onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
-          earlier={i === messages.length-1 && onRefine && !busy && !unsaved.length && decision === undefined ? earlierReplies(messages) : undefined}
-          decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
+      ? <Fragment key={m.id}>
+          {m.plan && !(hideLatestPlan && i === messages.length-1) && <SavedPlanReceipt receipt={m.plan}/>}
+          <Answer message={m} appliedReply={appliedReply} back={(messages.length-1-i)/2}
+            onRewrite={!busy && !unsaved.length && !decision && m.content.trim() && m.content.length <= 6000 &&
+              (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}
+            onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
+            earlier={i === messages.length-1 && onRefine && !busy && !unsaved.length && decision === undefined ? earlierReplies(messages) : undefined}
+            decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
+        </Fragment>
       : <div className="cs-prompt" key={m.id}>
           <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{visibleRequest(m.content)}</div>
           {onReuse && !parseEdit(m.content) && <button type="button" className="cs-icon cs-reuse"

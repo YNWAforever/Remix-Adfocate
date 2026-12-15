@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Env } from "../app.js";
-import { serviceClient } from "../lib/supabase.js";
+import { makeUserClient, serviceClient } from "../lib/supabase.js";
 import { sourceInput } from "../../src/lib/studio/policy.js";
 import { dbError } from "../lib/httpErrors.js";
 import { authorizeStudioCommand, redactRevokedIntegrationOutputs } from "../lib/integrations/evidence.js";
@@ -8,6 +8,8 @@ import { answerFingerprint, readToolTraces } from "../lib/studio/toolTraces.js";
 import { IntegrationError } from "../lib/integrations/policy.js";
 import { parseBrandProfile } from "../../src/lib/studio/brand.js";
 import { missingBrandColumn, missingBrandTable, readOwnedThread } from "../lib/studio/brandSchema.js";
+import { loadStudioContext } from "../lib/studio/assistantContext.js";
+import { parseStoredPlanReceipt, toStudioPlanReceipt } from "../lib/studio/planReceipt.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const studioRoutes = new Hono<Env>();
@@ -122,18 +124,64 @@ studioRoutes.get("/threads/:id", async c => {
     client.from("studio_sources").select("*").eq("thread_id", id).eq("creator_id", creator).eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(100),
     client.from("studio_briefs").select("id,thread_id,version,sections,created_at").eq("thread_id", id).eq("creator_id", creator).eq("workspace_id", workspace).order("version", { ascending: false }).limit(20),
     client.from("studio_shares").select("id,brief_id,submission_id,work_item_id,section_ids,draft_revision,created_at").eq("thread_id", id).eq("creator_id", creator).eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(20),
-    client.from("assistant_messages").select("id,role,content,created_at").eq("conversation_id", thread.data.conversation_id).order("created_at", { ascending: false }).order("turn_order", { ascending: false }).limit(100),
+    client.from("assistant_messages").select("id,role,content,created_at,request_id").eq("conversation_id", thread.data.conversation_id).order("created_at", { ascending: false }).order("turn_order", { ascending: false }).limit(100),
   ]);
   const error = [sources, briefs, shares, messages].find(result => result.error)?.error;
   if (error) return dbError(c, error, "studio_unavailable", 503);
+  const rawMessages = messages.data?.reverse() ?? [];
+  const requestIds = [...new Set(rawMessages
+    .filter(message => message.role === "assistant" && typeof message.request_id === "string" && uuid.test(message.request_id))
+    .map(message => message.request_id as string))];
+  const planReceipts = new Map<string, ReturnType<typeof toStudioPlanReceipt>>();
+  if (requestIds.length) {
+    try {
+      const commands = await client.from("studio_commands")
+        .select("request_id,result")
+        .eq("workspace_id", workspace)
+        .eq("creator_id", creator)
+        .eq("action", "skill_plan_confirmation")
+        .in("request_id", requestIds)
+        .limit(100);
+      if (!commands.error) {
+        for (const row of commands.data ?? []) {
+          const receipt = parseStoredPlanReceipt(row.result);
+          if (receipt && typeof row.request_id === "string") planReceipts.set(row.request_id, toStudioPlanReceipt(receipt));
+        }
+      }
+    } catch { /* Optional receipt enrichment must not block the thread. */ }
+  }
   const traces = await readToolTraces(client, thread.data.conversation_id);
-  const withTools = (messages.data?.reverse() ?? []).map(message => {
-    if (message.role !== "assistant" || typeof message.content !== "string") return message;
+  const withTools = rawMessages.map(message => {
+    const visible: Record<string, unknown> = { ...message };
+    delete visible.request_id;
+    const plan = message.role === "assistant" && typeof message.request_id === "string"
+      ? planReceipts.get(message.request_id) : undefined;
+    if (message.role !== "assistant" || typeof message.content !== "string") return visible;
     const trace = traces.get(answerFingerprint(message.content));
-    return trace?.tools.length ? { ...message, tools: trace.tools, tool_details: trace.details } : message;
+    return {
+      ...visible,
+      ...(trace?.tools.length ? { tools: trace.tools, tool_details: trace.details } : {}),
+      ...(plan ? { plan } : {}),
+    };
   });
   return c.json(redactRevokedIntegrationOutputs({ thread: thread.data, sources: sources.data ?? [], briefs: briefs.data ?? [], shares: shares.data, messages: withTools,
     limits: { sources: 100, versions: 20, messages: 100 } }));
+});
+
+studioRoutes.get("/threads/:id/context-version", async c => {
+  const id = c.req.param("id");
+  if (!uuid.test(id)) return c.json({ code: "not_found" }, 404);
+  const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
+  const thread = await readOwnedThread(client, creator, workspace, "id", id);
+  if (thread.error) return dbError(c, thread.error, "studio_unavailable", 503);
+  if (!thread.data) return c.json({ code: "not_found" }, 404);
+  try {
+    const studio = await loadStudioContext(client, makeUserClient(c.get("jwt")), creator, workspace, thread.data.conversation_id);
+    if (!studio) return c.json({ code: "not_found" }, 404);
+    return c.json({ thread_id: studio.threadId, context_version: studio.contextVersion });
+  } catch {
+    return c.json({ code: "studio_context_unavailable", error: "Studio context is unavailable. Your input is retained." }, 503);
+  }
 });
 
 // Renaming a thread only touches `studio_threads.title`. The command
