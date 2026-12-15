@@ -25,6 +25,8 @@ import { StudioMessageSearch } from "./StudioMessageSearch";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
+import { BriefCoach } from "./BriefCoach";
+import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -282,6 +284,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const base = baselineSections.find(item => item.id === section.id);
     return !base || base.text !== section.text || baselineSections[index]?.id !== section.id ? [section.id] : [];
   }));
+  const coachIssues = briefCoachIssues(sections, detail.sources, detail.thread.id);
   const leaveRisk = Boolean(dirty || growthDirty || input || pendingChat || commandOutstanding || proposalSaving !== null);
   useBlocker({ enableBeforeUnload: leaveRisk, shouldBlockFn: () => leaveRisk && !window.confirm(tx("還有未保存的修改或進行中的要求。確定離開？", "Leave this conversation with unsaved changes or a pending request?")) });
   useEffect(() => { const warn = (event: BeforeUnloadEvent) => { if (dirty || growthDirty || input || pendingChat) { event.preventDefault(); event.returnValue = ""; } }; window.addEventListener("beforeunload",warn); return () => window.removeEventListener("beforeunload",warn); }, [dirty,growthDirty,input,pendingChat]);
@@ -779,6 +782,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         setTab("chat");
         composer.current?.focus({preventScroll:true});
       }}
+      coach={sections.length ? onReview => <BriefCoach issues={coachIssues} dirty={dirty} onReview={onReview}/> : undefined}
       preview={onEdit => <BriefPreview sections={sections} sources={detail.sources} onEdit={onEdit}/>}>
       {restoreNotice && <div className="s-note s-row" role="status">
         <span>{tx("已還原上次未保存的簡報草稿。準備好就保存。", "Restored your unsaved brief draft. Save when you're ready.")}</span>
