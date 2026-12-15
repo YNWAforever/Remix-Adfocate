@@ -385,6 +385,14 @@ describe("signed Skill Planner routes", () => {
       { stepId: "step-1", status: "completed" },
       { stepId: "step-2", status: "completed" },
     ]);
+    expect(body.plan_receipt).toEqual({
+      intent: draft.intent,
+      locale: "en",
+      steps: [
+        { id: "step-1", title: "Check your points", detail: "Reads your points balance", kind: "lookup", status: "completed" },
+        { id: "step-2", title: "Draft a caption", detail: "Creative work in this reply", kind: "creative", status: "completed" },
+      ],
+    });
     expect(executor.chat).toHaveBeenCalledTimes(2);
     const firstRun = executor.chat.mock.calls[0][0];
     expect(firstRun.tools?.map(tool => tool.function.name)).toEqual(["get_my_points"]);
@@ -402,6 +410,7 @@ describe("signed Skill Planner routes", () => {
     expect(replay.body.answer).toBe("You have 120 points. Caption: First pour, one detail.");
     expect(replay.body.tools_used).toEqual(["get_my_points"]);
     expect(replay.body.plan_results).toEqual(body.plan_results);
+    expect(replay.body.plan_receipt).toEqual(body.plan_receipt);
     expect(executor.chat).toHaveBeenCalledTimes(2);
     expect(fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(1);
 
@@ -513,11 +522,13 @@ describe("signed Skill Planner routes", () => {
       { stepId: "step-1", status: "blocked", note: "Stopped by the turn limit." },
       { stepId: "step-2", status: "blocked", note: "Stopped by the turn limit." },
     ]);
+    expect((body.plan_receipt as { steps: Array<{ status: string }> }).steps.map(step => step.status)).toEqual(["blocked", "blocked"]);
 
     const replay = await confirm(app, plan);
     expect(replay.response.status).toBe(200);
     expect(replay.body.limitations).toEqual(["tool_request_denied"]);
     expect(replay.body.plan_results).toEqual(body.plan_results);
+    expect(replay.body.plan_receipt).toEqual(body.plan_receipt);
     expect(replay.body.tools_used).toBeUndefined();
     expect(executor.chat).toHaveBeenCalledOnce();
 

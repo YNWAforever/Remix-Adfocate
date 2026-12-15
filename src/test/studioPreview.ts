@@ -145,9 +145,11 @@ async function forwardLocalPlan(url:URL, init:RequestInit|undefined, path:string
       if(requestId&&answer&&!detail.messages.some(message=>message.id===`assistant-${requestId}`)){
         const createdAt=new Date().toISOString();
         const tools=Array.isArray(reply.tools_used)?reply.tools_used.filter((tool):tool is string=>typeof tool==="string"):[];
+        const plan=reply.plan_receipt&&typeof reply.plan_receipt==="object"
+          ? reply.plan_receipt as NonNullable<StudioDetail["messages"][number]["plan"]> : undefined;
         detail.messages.push(
           {id:`user-${requestId}`,role:"user",content:String(body.message??""),created_at:createdAt},
-          {id:`assistant-${requestId}`,role:"assistant",content:answer,created_at:createdAt,...(tools.length?{tools}:{})},
+          {id:`assistant-${requestId}`,role:"assistant",content:answer,created_at:createdAt,...(tools.length?{tools}:{}),...(plan?{plan}:{})},
         );
       }
       if(requestId)state.receipts.set(requestId,{fingerprint:String(body.message??""),result:reply});

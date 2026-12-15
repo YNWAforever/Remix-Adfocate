@@ -23,6 +23,16 @@ import { loadAssistantProgress, recordAssistantProgress } from "../lib/assistant
 import { planContentHash, planMessageHash, planSigningConfigured, signPlanToken, verifyPlanToken, type PlanTokenPayload } from "../lib/assistant/planToken.js";
 import { buildApprovedPlanConstraint, buildPlanMessages, buildPlanSkillRegistry, buildPlanResults, parsePlannerResponse, parseSelectedStepIds, parseSubmittedPlan } from "../lib/assistant/skillPlanner.js";
 import { planInstruction, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
+import {
+  buildStoredPlanReceipt,
+  parseStoredPlanReceipt,
+  parseStoredPlanResultFields,
+  summarizePlan,
+  toStudioPlanReceipt,
+  type StoredPlanReceiptContents,
+  type StoredPlanReceiptFields,
+  type StoredPlanSummary,
+} from "../lib/studio/planReceipt.js";
 
 /** D20 is offline only. No request flag, env variable or configured gateway key enables this provider. */
 async function missionAssist(body: unknown, principal: AssistPrincipal, getClient: typeof serviceClient, provider?: AssistantProvider) {
@@ -183,40 +193,10 @@ type PlanConfirmationIdentity = {
   p_request: string;
 };
 
-type PlanReceipt = {
-  planResults?: PlanStepResult[];
-  toolsUsed?: string[];
-  limitations?: string[];
-};
-
-const PLAN_RESULT_STATUSES = new Set<PlanStepResult["status"]>(["completed", "unavailable", "skipped", "blocked"]);
+type PlanReceipt = Partial<StoredPlanReceiptContents> & { plan?: StoredPlanSummary };
 
 function objectRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-
-function boundedStringList(value: unknown, maxItems: number, maxLength: number): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const values = value.filter((entry): entry is string =>
-    typeof entry === "string" && entry.length > 0 && entry.length <= maxLength).slice(0, maxItems);
-  return values.length ? values : undefined;
-}
-
-function storedPlanResults(value: unknown): PlanStepResult[] | undefined {
-  if (!Array.isArray(value) || !value.length || value.length > 16) return undefined;
-  const results: PlanStepResult[] = [];
-  for (const entry of value) {
-    const raw = objectRecord(entry);
-    if (!raw || typeof raw.stepId !== "string" || !raw.stepId || raw.stepId.length > 40
-      || typeof raw.status !== "string" || !PLAN_RESULT_STATUSES.has(raw.status as PlanStepResult["status"])
-      || (raw.note !== undefined && (typeof raw.note !== "string" || raw.note.length > 300))) return undefined;
-    results.push({
-      stepId: raw.stepId,
-      status: raw.status as PlanStepResult["status"],
-      ...(raw.note ? { note: raw.note } : {}),
-    });
-  }
-  return results;
 }
 
 function planReceiptFields(receipt: PlanReceipt) {
@@ -224,6 +204,8 @@ function planReceiptFields(receipt: PlanReceipt) {
     ...(receipt.planResults ? { plan_results: receipt.planResults } : {}),
     ...(receipt.toolsUsed?.length ? { tools_used: receipt.toolsUsed } : {}),
     ...(receipt.limitations?.length ? { limitations: receipt.limitations } : {}),
+    ...(receipt.plan && receipt.planResults
+      ? { plan_receipt: toStudioPlanReceipt({ plan: receipt.plan, planResults: receipt.planResults }) } : {}),
   };
 }
 
@@ -282,17 +264,10 @@ async function bindPlanConfirmation(
 async function storePlanReceipt(
   store: ReturnType<typeof serviceClient>,
   identity: PlanConfirmationIdentity,
-  receipt: PlanReceipt,
+  receipt: StoredPlanReceiptFields,
 ): Promise<void> {
   try {
-    const updated = await store.from("studio_commands").update({
-      result: {
-        confirmed: true,
-        ...(receipt.planResults ? { plan_results: receipt.planResults } : {}),
-        ...(receipt.toolsUsed?.length ? { tools_used: receipt.toolsUsed } : {}),
-        ...(receipt.limitations?.length ? { limitations: receipt.limitations } : {}),
-      },
-    })
+    const updated = await store.from("studio_commands").update({ result: { confirmed: true, ...receipt } })
       .eq("workspace_id", identity.p_workspace)
       .eq("creator_id", identity.p_creator)
       .eq("request_id", identity.p_request)
@@ -319,13 +294,9 @@ async function loadPlanReceipt(
     const payload = objectRecord(stored.data.payload);
     if (payload?.version !== 1 || payload.fingerprint !== fingerprint) return {};
     const result = objectRecord(stored.data.result);
-    const planResults = storedPlanResults(result?.plan_results);
-    if (!planResults) return {};
-    return {
-      planResults,
-      toolsUsed: boundedStringList(result?.tools_used, 16, 200),
-      limitations: boundedStringList(result?.limitations, 16, 120),
-    };
+    const full = parseStoredPlanReceipt(result);
+    if (full) return full;
+    return parseStoredPlanResultFields(result) ?? {};
   } catch {
     return {};
   }
@@ -572,17 +543,16 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
             : { code:"studio_context_changed", persistence:"failed", generation:"completed_discarded", request_id:input.requestId, error:"來源已變更，已停止保存回覆。輸入仍保留。" }, 409);
         }
       }
-      if (planConfirmation && planFingerprint && planResults) {
-        await storePlanReceipt(store, identity, {
-          planResults,
-          ...(result.toolsUsed?.length ? { toolsUsed: [...new Set(result.toolsUsed)] } : {}),
-          ...(result.limitations?.length ? { limitations: [...new Set(result.limitations)] } : {}),
-        });
-      }
+      const planReceipt = planConfirmation && planResults
+        ? toStudioPlanReceipt({ plan: summarizePlan(planConfirmation.plan), planResults }) : undefined;
+      const storedPlanReceipt = planConfirmation && planResults
+        ? buildStoredPlanReceipt({ plan: planConfirmation.plan, planResults, toolsUsed: result.toolsUsed, limitations: result.limitations })
+        : undefined;
+      if (storedPlanReceipt && planFingerprint) await storePlanReceipt(store, identity, storedPlanReceipt);
       const saved = await store.rpc("save_assistant_turn", { ...identity, p_answer: result.answer, p_citations: result.citations });
       if (!saved.error && saved.data?.persistence === "saved") {
         await saveToolTrace(store, saved.data.conversation_id ?? input.conversationId, result.answer, result.toolsUsed, input.requestId);
-        return done({ ...saved.data, ...(result.toolsUsed?.length ? { tools_used: result.toolsUsed } : {}), ...(toolDetails.length ? { tool_details: toolDetails } : {}), ...(result.limitations?.length ? { limitations: result.limitations } : {}), ...(planResults ? { plan_results: planResults } : {}), ...proposalEnvelope(result, { threadId: studio?.threadId ?? null, requestId: input.requestId }, c.get("userId"), workspaceId) });
+        return done({ ...saved.data, ...(result.toolsUsed?.length ? { tools_used: result.toolsUsed } : {}), ...(toolDetails.length ? { tool_details: toolDetails } : {}), ...(result.limitations?.length ? { limitations: result.limitations } : {}), ...(planResults ? { plan_results: planResults } : {}), ...(planReceipt ? { plan_receipt: planReceipt } : {}), ...proposalEnvelope(result, { threadId: studio?.threadId ?? null, requestId: input.requestId }, c.get("userId"), workspaceId) });
       }
       await markUnknown();
       if(studio?.integrationSources?.length) return done({code:"studio_context_changed",persistence:"failed",request_id:input.requestId,error:"來源或儲存權限已變更，已停止返回衍生回覆。"},409);
@@ -590,12 +560,13 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
         ...(result.toolsUsed?.length ? { tools_used: result.toolsUsed } : {}),
         ...(toolDetails.length ? { tool_details: toolDetails } : {}),
         ...(planResults ? { plan_results: planResults } : {}),
+        ...(planReceipt ? { plan_receipt: planReceipt } : {}),
         ...proposalEnvelope(result, { threadId: studio?.threadId ?? null, requestId: input.requestId }, c.get("userId"), workspaceId),
         persistence: saved.error?.code && /^(22|23|P0)/.test(saved.error.code) ? "failed" : "unknown" });
     } catch {
       await markUnknown();
       if(studio?.integrationSources?.length) return done({code:"studio_context_changed",persistence:"failed",request_id:input.requestId,error:"來源權限尚未確認；沒有保存或返回衍生回覆。"},409);
-      return done({ ...result, conversation_id: input.conversationId ?? null, request_id: input.requestId, ...(result.toolsUsed?.length ? { tools_used: result.toolsUsed } : {}), ...(toolDetails.length ? { tool_details: toolDetails } : {}), ...(planResults ? { plan_results: planResults } : {}), ...proposalEnvelope(result, { threadId: studio?.threadId ?? null, requestId: input.requestId }, c.get("userId"), workspaceId), persistence: "unknown" });
+      return done({ ...result, conversation_id: input.conversationId ?? null, request_id: input.requestId, ...(result.toolsUsed?.length ? { tools_used: result.toolsUsed } : {}), ...(toolDetails.length ? { tool_details: toolDetails } : {}), ...(planResults ? { plan_results: planResults } : {}), ...(planConfirmation && planResults ? { plan_receipt: toStudioPlanReceipt({ plan: summarizePlan(planConfirmation.plan), planResults }) } : {}), ...proposalEnvelope(result, { threadId: studio?.threadId ?? null, requestId: input.requestId }, c.get("userId"), workspaceId), persistence: "unknown" });
     }
   }
 

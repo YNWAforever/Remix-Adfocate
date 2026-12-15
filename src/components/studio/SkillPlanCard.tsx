@@ -15,12 +15,56 @@ import {
   completedPlanCount,
   planInstruction,
   type PlanStepResult,
+  type StudioPlanReceipt,
   type StudioPlan,
 } from "@/lib/studio/skillPlan";
 import { useStudioText } from "./StudioPrimitives";
 import "./skill-plan.css";
 
 type Phase = "preview" | "running" | "complete";
+
+export function SavedPlanReceipt({ receipt }: { receipt: StudioPlanReceipt }) {
+  const tx = useStudioText();
+  const attempted = receipt.steps.filter(step => step.status !== "skipped").length;
+  const completed = receipt.steps.filter(step => step.status === "completed").length;
+  function label(status: StudioPlanReceipt["steps"][number]["status"]) {
+    if (status === "completed") return tx("已完成", "Completed");
+    if (status === "unavailable") return tx("不可用", "Unavailable");
+    if (status === "skipped") return tx("已略過", "Skipped");
+    return tx("未執行", "Blocked");
+  }
+  function icon(status: StudioPlanReceipt["steps"][number]["status"]) {
+    if (status === "completed") return <CheckCircle2 aria-hidden="true"/>;
+    if (status === "unavailable") return <CircleAlert aria-hidden="true"/>;
+    if (status === "skipped") return <CircleMinus aria-hidden="true"/>;
+    return <CircleSlash aria-hidden="true"/>;
+  }
+  return <section className="cs-skill-plan is-complete cs-plan-saved" aria-label={tx("已完成計劃", "Completed plan")}>
+    <header className="cs-plan-head">
+      <div>
+        <span className="cs-plan-icon"><ListChecks aria-hidden="true"/></span>
+        <h3>{tx("計劃完成", "Plan completed")}</h3>
+      </div>
+      <span className="cs-plan-count">{tx(`${completed} / ${attempted} 步完成`, `${completed} of ${attempted} steps`)}</span>
+    </header>
+    <p className="cs-plan-intent">{receipt.intent}</p>
+    <details className="cs-plan-receipt"><summary>{tx("查看步驟", "Show steps")}</summary>
+      <ol className="cs-plan-steps">
+        {receipt.steps.map(step => <li className={`cs-plan-step is-${step.status}`} key={step.id}>
+          <div className="cs-plan-step-result">
+            {icon(step.status)}
+            <div>
+              <strong>{step.title}</strong>
+              <small>{step.detail}</small>
+              {step.note && <em>{step.note}</em>}
+            </div>
+            <span className={`cs-plan-status is-${step.status}`}>{label(step.status)}</span>
+          </div>
+        </li>)}
+      </ol>
+    </details>
+  </section>;
+}
 
 export function SkillPlanCard({ plan, phase, results = [], error, instruction: instructionProp, requiresReplan = false, replanning = false, onInstructionChange, onRun, onReplan, onCancel, onDismiss }: {
   plan: StudioPlan;

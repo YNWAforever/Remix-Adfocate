@@ -684,6 +684,24 @@ it("shows tools saved with an earlier reply after reload",()=>{
   expect(screen.getByLabelText("已查閱的資料")).toBeVisible();
   expect(screen.getByText("為什麼這個答案？")).toBeVisible();
 });
+it("shows a completed plan receipt saved with an earlier reply",()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"u1",role:"user",content:"睇睇積分再寫文案",created_at:"2026-11-09"},
+    {id:"a1",role:"assistant",content:"你目前有 120 分。以下是三個文案方向。",created_at:"2026-11-09",plan:{
+      intent:"查看積分，然後草擬文案方向。",
+      locale:"zh-HK",
+      steps:[
+        {id:"step-1",title:"查看積分餘額",detail:"讀取積分",kind:"lookup",status:"completed"},
+        {id:"step-2",title:"草擬文案方向",detail:"創作內容",kind:"creative",status:"completed"},
+      ],
+    }},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  const receipt=screen.getByRole("region",{name:"已完成計劃"});
+  expect(receipt).toHaveTextContent("查看積分，然後草擬文案方向。");
+  expect(receipt).toHaveTextContent("2 / 2 步完成");
+  expect(screen.getByText("你目前有 120 分。以下是三個文案方向。")).toBeVisible();
+});
 
 it("suggests the natural next skill from the last assistant answer as a system chip",()=>{
   h.detail={...h.detail!,messages:[
