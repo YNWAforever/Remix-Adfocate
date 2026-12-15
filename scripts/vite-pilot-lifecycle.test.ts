@@ -16,6 +16,7 @@ vi.mock('../server/lib/creatorGrowth/pilot/durableRuntime.js',()=>({openDurableP
 }}));
 vi.mock('../server/lib/creatorGrowth/pilot/mockApp.js',()=>({createControlledPilotMockApp:()=>({})}));
 vi.mock('../server/devApi.js',()=>({createViteApiMiddleware:()=>vi.fn()}));
+vi.mock('../server/localStudioPlanApp.js',()=>({createLocalStudioPlanApp:()=>({})}));
 import config from '../vite.config';
 
 function plugin(){
@@ -27,7 +28,7 @@ async function close(p:Plugin){await (p.closeBundle as ()=>unknown)();}
 function server(restart=vi.fn(async()=>{})){
  return {restart,middlewares:{use:vi.fn()}} as unknown as ViteDevServer;
 }
-beforeEach(()=>{state.owned=false;state.events=[];state.release=undefined;vi.stubEnv('VITE_STUDIO_FIXTURE','true');});
+beforeEach(()=>{state.owned=false;state.events=[];state.release=undefined;vi.stubEnv('VITE_STUDIO_FIXTURE','true');vi.stubEnv('PROPOSAL_SIGNING_KEY',Buffer.alloc(32,2).toString('base64'));vi.stubEnv('STUDIO_THREADS','true');vi.stubEnv('STUDIO_MCP_ENABLED','false');});
 afterEach(()=>vi.unstubAllEnvs());
 
 it('awaits owner close before Vite configures a replacement, and old cleanup cannot close the new owner',async()=>{
