@@ -5,6 +5,7 @@ import {
   buildPlanMessages,
   buildPlanResults,
   buildPlanSkillRegistry,
+  parsePlanContinuation,
   parsePlannerResponse,
   parseSelectedStepIds,
   parseSubmittedPlan,
@@ -43,6 +44,70 @@ describe("Skill Planner plan validation", () => {
     expect(registry.skillIds.has("propose_brief")).toBe(false);
     expect(registry.skillIds.has("save_brief")).toBe(false);
     expect(registry.skillIds.has("award_points")).toBe(false);
+  });
+
+  it("parses bounded continuation metadata and excludes completed lookups from the next registry", () => {
+    const continuation = parsePlanContinuation({
+      completedLookupSkillIds: ["get_my_points", "get_my_points"],
+      completedCreative: true,
+      remaining: [{
+        kind: "lookup", skillId: "mcp__fixture__lookup",
+        title: "Review current angles", detail: "Connected read-only skill", status: "unavailable",
+      }],
+    });
+    expect(continuation).toEqual({
+      completedLookupSkillIds: ["get_my_points"],
+      completedCreative: true,
+      remaining: [{
+        kind: "lookup", skillId: "mcp__fixture__lookup",
+        title: "Review current angles", detail: "Connected read-only skill", status: "unavailable",
+      }],
+    });
+    const registry = buildPlanSkillRegistry([], new Set(["get_my_points"]));
+    expect(registry.skillIds.has("get_my_points")).toBe(false);
+    expect(registry.skillIds.has("get_my_missions")).toBe(true);
+    expect(registry.skillIds.has("propose_brief")).toBe(false);
+    const connectedEquivalent = buildPlanSkillRegistry(
+      [connectedDef("mcp__fixture__list_open_missions")],
+      new Set(["get_open_missions"]),
+    );
+    expect(connectedEquivalent.skillIds.has("get_open_missions")).toBe(false);
+    expect(connectedEquivalent.skillIds.has("mcp__fixture__list_open_missions")).toBe(false);
+    const reverseEquivalent = buildPlanSkillRegistry(
+      [connectedDef("mcp__fixture__list_open_missions")],
+      new Set(["mcp__fixture__list_open_missions"]),
+    );
+    expect(reverseEquivalent.skillIds.has("get_open_missions")).toBe(false);
+    expect(reverseEquivalent.skillIds.has("mcp__fixture__list_open_missions")).toBe(false);
+
+    const messages = buildPlanMessages({
+      message: "Check my points and review current angles.",
+      locale: "en",
+      context: createPlanningContextManifest({
+        scope: CREATOR_STUDIO_PLAN_SCOPE, contextVersion: "studio:test",
+        metadata: { title: "Coffee brief", topic: "creation", hasMission: false, sourceCount: 1, hasMemoryPreferences: false },
+      }),
+      history: [],
+      registry: registry.capabilityRegistry,
+      continuation: continuation!,
+    });
+    expect(messages[0].content).toContain("Continuation metadata lists work already attempted");
+    expect(messages[0].content).toContain("must not be repeated");
+    expect(JSON.parse(messages[1].content).continuation).toEqual(continuation);
+  });
+
+  it.each([
+    ["wrong shape", "bad"],
+    ["too many completed", { completedLookupSkillIds: Array(5).fill("get_my_points"), completedCreative: false, remaining: [] }],
+    ["invalid completed skill", { completedLookupSkillIds: ["bad id"], completedCreative: false, remaining: [] }],
+    ["invalid creative flag", { completedLookupSkillIds: [], completedCreative: "yes", remaining: [] }],
+    ["too many remaining", { completedLookupSkillIds: [], completedCreative: false, remaining: Array(5).fill({ kind: "creative", title: "Draft", detail: "Work", status: "blocked" }) }],
+    ["invalid status", { completedLookupSkillIds: [], completedCreative: false, remaining: [{ kind: "lookup", skillId: "get_my_points", title: "Points", detail: "Balance", status: "completed" }] }],
+    ["lookup without skill", { completedLookupSkillIds: [], completedCreative: false, remaining: [{ kind: "lookup", title: "Points", detail: "Balance", status: "unavailable" }] }],
+    ["creative with skill", { completedLookupSkillIds: [], completedCreative: false, remaining: [{ kind: "creative", skillId: "get_my_points", title: "Draft", detail: "Work", status: "blocked" }] }],
+    ["internal tool in label", { completedLookupSkillIds: [], completedCreative: false, remaining: [{ kind: "creative", title: "Call mcp__fixture__lookup", detail: "Work", status: "blocked" }] }],
+  ])("rejects malformed continuation metadata for %s", (_label, value) => {
+    expect(() => parsePlanContinuation(value)).toThrow("plan_continuation_invalid");
   });
 
   it("builds untrusted planning messages with only metadata, recent history and skill descriptions", () => {

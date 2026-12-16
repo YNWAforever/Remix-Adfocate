@@ -1,6 +1,6 @@
 import type { ChatMessage, ChatUsage } from "../llm.js";
 import type { PlanningCapabilityRegistry, PlanningContextManifest } from "../../../src/lib/planning/contracts.js";
-import type { SkillPlanLocale, SkillPlanStep } from "../../../src/lib/studio/skillPlan.js";
+import type { PlanContinuation, SkillPlanLocale, SkillPlanStep } from "../../../src/lib/studio/skillPlan.js";
 import type { AssistantProvider } from "./chat.js";
 import { buildPlanMessages, parsePlannerResponse } from "./skillPlanner.js";
 
@@ -122,6 +122,7 @@ export async function runShadowSkillPlanner(input: {
   context: PlanningContextManifest;
   registry: PlanningCapabilityRegistry;
   history?: ReadonlyArray<Pick<ChatMessage, "role" | "content">>;
+  continuation?: PlanContinuation;
   timeoutMs?: number;
   now?: () => number;
 }): Promise<ShadowPlanRun> {
@@ -131,6 +132,7 @@ export async function runShadowSkillPlanner(input: {
     context: input.context,
     history: input.history ?? [],
     registry: input.registry,
+    ...(input.continuation ? { continuation: input.continuation } : {}),
   });
   const allowedSkillIds = new Set(input.registry.capabilities.map(capability => capability.id));
   const clock = input.now ?? (() => performance.now());

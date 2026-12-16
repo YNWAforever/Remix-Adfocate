@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildPlanContinuation } from "@/lib/studio/skillPlan";
 import { createReviewPlanClient } from "./plan";
 
 describe("review skill planner fixture", () => {
@@ -77,8 +78,43 @@ describe("review skill planner fixture", () => {
     expect(result.answer).toContain("Suggested directions");
   });
 
+  it("models a recovered connected lookup only in a fresh confirmed continuation plan", async () => {
+    const client = createReviewPlanClient();
+    const message = "Check open missions, review trends and draft a caption.";
+    const first = (await client.propose({
+      message, locale: "en", threadId: "thread", conversationId: "conversation", contextVersion: "review:1",
+    }))!;
+    const firstRun = await client.run({
+      plan: first, message, requestId: first.executionRequestId,
+      selectedStepIds: first.steps.map(step => step.id), instruction: "Keep it warm.", conversationId: "conversation",
+    });
+    const continuation = buildPlanContinuation(first, firstRun.results)!;
+    expect(continuation).toMatchObject({
+      completedLookupSkillIds: ["get_my_missions"],
+      completedCreative: true,
+      remaining: [{ kind: "lookup", skillId: "mcp__social_trends__content_angles", status: "unavailable" }],
+    });
+    const continued = (await client.propose({
+      message, locale: "en", threadId: "thread", conversationId: "conversation", contextVersion: "review:1", continuation,
+    }))!;
+    expect(continued.token).not.toBe(first.token);
+    expect(continued.executionRequestId).not.toBe(first.executionRequestId);
+    expect(continued.steps.map(step => [step.id, step.kind])).toEqual([
+      ["lookup-trends", "lookup"], ["creative-draft", "creative"],
+    ]);
+    const recovered = await client.run({
+      plan: continued, message, requestId: continued.executionRequestId,
+      selectedStepIds: continued.steps.map(step => step.id), instruction: "Keep it warm.", conversationId: "conversation",
+    });
+    expect(recovered.results.every(result => result.status === "completed")).toBe(true);
+    expect(recovered.answer).toContain("connected trend check succeeded");
+    expect(recovered.answer).toContain("Applied your instruction: Keep it warm.");
+  });
+
   it("records a confirmed turn once and rejects invalid selections or expired plans", async () => {
-    const complete = vi.fn(() => true);
+    const complete = vi.fn<(input: {
+      receipt: { intent: string; steps: Array<{ id: string; title: string; kind: string; status: string }> };
+    }) => boolean>(() => true);
     const client = createReviewPlanClient(complete);
     const plan = (await client.propose({
       message: "Check open missions and draft a caption.",
@@ -91,6 +127,10 @@ describe("review skill planner fixture", () => {
     const first = await client.run(input);
     expect(await client.run(input)).toEqual(first);
     expect(complete).toHaveBeenCalledTimes(1);
+    expect(complete.mock.calls[0][0].receipt).toMatchObject({
+      intent: plan.intent,
+      steps: plan.steps.map(step => ({ id: step.id, title: step.title, kind: step.kind, status: "completed" })),
+    });
     await expect(client.run({ ...input, instruction: "Make it urgent instead." })).rejects.toThrow("plan_request_mismatch");
     await expect(client.run({ ...input, selectedStepIds: ["creative-draft"] })).rejects.toThrow("plan_request_mismatch");
     expect(complete).toHaveBeenCalledTimes(1);

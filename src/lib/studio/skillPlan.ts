@@ -50,6 +50,22 @@ export type PlanProposalInput = {
   conversationId: string;
   contextVersion: string;
   brandName?: string;
+  continuation?: PlanContinuation;
+};
+
+export type PlanContinuationRemainingStep = {
+  kind: SkillPlanStepKind;
+  skillId?: string;
+  title: string;
+  detail: string;
+  status: "unavailable" | "blocked";
+};
+
+/** Bounded prior outcomes supplied only while proposing a fresh continuation plan. */
+export type PlanContinuation = {
+  completedLookupSkillIds: string[];
+  completedCreative: boolean;
+  remaining: PlanContinuationRemainingStep[];
 };
 
 export type PlanRunInput = {
@@ -96,6 +112,38 @@ export function planInstruction(value: string) {
 export function completedPlanCount(results: readonly PlanStepResult[]) {
   const attempted = results.filter(result => result.status !== "skipped").length;
   return { completed: results.filter(result => result.status === "completed").length, attempted };
+}
+
+/** Only unavailable or blocked work is carried forward. Completed lookups are excluded and skipped work stays omitted. */
+export function buildPlanContinuation(
+  plan: Pick<StudioPlan, "steps">,
+  results: readonly PlanStepResult[],
+): PlanContinuation | null {
+  const byStep = new Map(results.map(result => [result.stepId, result]));
+  const completedLookupSkillIds: string[] = [];
+  const remaining: PlanContinuationRemainingStep[] = [];
+  let completedCreative = false;
+  for (const step of plan.steps) {
+    const result = byStep.get(step.id);
+    if (!result) continue;
+    if (result.status === "completed") {
+      if (step.kind === "lookup" && step.skillId && !completedLookupSkillIds.includes(step.skillId)) {
+        completedLookupSkillIds.push(step.skillId);
+      } else if (step.kind === "creative") {
+        completedCreative = true;
+      }
+    } else if (result.status === "unavailable" || result.status === "blocked") {
+      remaining.push({
+        kind: step.kind,
+        ...(step.kind === "lookup" && step.skillId ? { skillId: step.skillId } : {}),
+        title: step.title,
+        detail: step.detail,
+        status: result.status,
+      });
+    }
+  }
+  if (!remaining.length) return null;
+  return { completedLookupSkillIds, completedCreative, remaining };
 }
 
 /** Plain user-facing checklist for copying a completed plan. Never includes internal skill IDs. */

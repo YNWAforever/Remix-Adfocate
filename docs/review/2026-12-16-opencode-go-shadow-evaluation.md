@@ -55,6 +55,8 @@ Offline deterministic tests and the 120-case baseline passed after these changes
 
 The guarded internal preview gate is implemented as an admission layer with no default live provider composition. It requires a Vercel preview deployment, an explicit server switch, exact workspace/creator UUID pairs and host-injected planner and executor providers. It never sends creator data to OpenCode Go by itself. The production entrypoint does not enable or compose it, and no allowlisted actors or preview flags were configured.
 
+The repeatable run procedure and acceptance gates are prepared in [`docs/operations/studio-plan-shadow-opencode-go-runbook.md`](../operations/studio-plan-shadow-opencode-go-runbook.md). The normal evaluation shell had no `OPENCODE_GO_API_KEY` when prepared, so no new paid run or network request was made.
+
 Live preview activation remains gated on:
 
 1. a completed measured run of the clarified prompt;

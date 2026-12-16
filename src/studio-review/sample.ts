@@ -147,13 +147,13 @@ export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
-  const plan = createReviewPlanClient(({ conversationId, message, answer, requestId }) => {
+  const plan = createReviewPlanClient(({ conversationId, message, answer, requestId, receipt }) => {
     const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
     if (!detail) return false;
     const createdAt = now();
     detail.messages.push(
       { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt },
-      { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt },
+      { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt, plan: receipt },
     );
     return true;
   });

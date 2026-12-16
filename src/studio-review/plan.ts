@@ -5,6 +5,7 @@ import {
   type PlanRunInput,
   type PlanRunOutput,
   type PlanStepResult,
+  type StudioPlanReceipt,
   type SkillPlanClient,
   type SkillPlanStep,
   type StudioPlan,
@@ -15,6 +16,7 @@ type CompletePlanTurn = (input: {
   message: string;
   answer: string;
   requestId: string;
+  receipt: StudioPlanReceipt;
 }) => boolean;
 
 const DEMO_WAIT_MS = 250;
@@ -37,6 +39,51 @@ function proposal(input: PlanProposalInput): StudioPlan | null {
   const en = input.locale === "en";
   const message = input.message;
   const steps: SkillPlanStep[] = [];
+  if (input.continuation) {
+    const retryable: Record<string, { id: string; title: string; detail: string }> = {
+      get_my_missions: {
+        id: "lookup-missions",
+        title: en ? "Check your open missions" : "查看你的公開任務",
+        detail: en ? "Reads your mission information" : "讀取你的任務資料",
+      },
+      get_my_saved_briefs: {
+        id: "lookup-briefs",
+        title: en ? "Review your saved briefs" : "查看已存簡報",
+        detail: en ? "Reads private Studio output" : "讀取私人工作室成果",
+      },
+      "mcp__social_trends__content_angles": {
+        id: "lookup-trends",
+        title: en ? "Review current content trends" : "查看目前內容趨勢",
+        detail: en ? "Connected skill · Social Trends" : "已連接技能 · 社交趨勢",
+      },
+    };
+    for (const remaining of input.continuation.remaining) {
+      const known = remaining.kind === "lookup" && remaining.skillId ? retryable[remaining.skillId] : undefined;
+      if (!known || steps.some(step => step.id === known.id)) continue;
+      steps.push({
+        id: known.id, kind: "lookup", skillId: remaining.skillId, title: known.title, detail: known.detail, selected: true,
+      });
+    }
+    if (!steps.length) return null;
+    if (input.continuation.completedCreative) steps.push({
+      id: "creative-draft", kind: "creative",
+      title: en ? "Refresh the creative direction" : "更新創作方向",
+      detail: en ? "Creative work in this reply" : "在這次回覆中提供創作內容",
+      selected: true,
+    });
+    return {
+      schemaVersion: 1,
+      token: "review-plan-" + crypto.randomUUID(),
+      executionRequestId: "review-run-" + crypto.randomUUID(),
+      intent: en
+        ? "Recheck the remaining lookups and refresh the creative direction."
+        : "重新查看餘下的資料，再更新創作方向。",
+      steps,
+      contextVersion: input.contextVersion,
+      locale: input.locale,
+      expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
+    };
+  }
   if (/mission|requirement|任務|要求/i.test(message)) steps.push({
     id: "lookup-missions",
     kind: "lookup",
@@ -106,6 +153,9 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
   if (unavailable.has("lookup-trends")) parts.push(en
     ? "Current content trends are unavailable in this sample, so the draft uses no trend claims."
     : "示例中的內容趨勢暫時不可用，因此這次草稿不會引用任何趨勢聲稱。");
+  if (completed.has("lookup-trends")) parts.push(en
+    ? "The connected trend check succeeded on this follow-up, so the refreshed draft can use those example themes."
+    : "這次跟進已成功查看連接的內容趨勢，因此更新後的草稿可以使用這些示例主題。");
   if (completed.has("creative-draft")) {
     const instruction = planInstruction(input.instruction);
     if (instruction) parts.push(en ? `Applied your instruction: ${instruction}` : `已套用你的指示：${instruction}`);
@@ -121,9 +171,12 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
 
 export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPlanClient {
   const completed = new Map<string, { fingerprint: string; output: PlanRunOutput }>();
+  const continuationPlans = new Set<string>();
   return {
     async propose(input) {
-      return proposal(input);
+      const plan = proposal(input);
+      if (plan && input.continuation) continuationPlans.add(plan.token);
+      return plan;
     },
     async run(input) {
       const fingerprint = runFingerprint(input);
@@ -142,7 +195,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
       const selectedIds = new Set(selected.map(step => step.id));
       const results: PlanStepResult[] = input.plan.steps.map(step => {
         if (!selectedIds.has(step.id)) return { stepId: step.id, status: "skipped" };
-        if (step.id === "lookup-trends") return {
+        if (step.id === "lookup-trends" && !continuationPlans.has(input.plan.token)) return {
           stepId: step.id,
           status: "unavailable",
           note: input.plan.locale === "en"
@@ -152,11 +205,24 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         return { stepId: step.id, status: "completed" };
       });
       const answer = scriptedAnswer(input.plan, input, results);
+      const receipt: StudioPlanReceipt = {
+        intent: input.plan.intent,
+        locale: input.plan.locale,
+        steps: input.plan.steps.map(step => {
+          const result = results.find(candidate => candidate.stepId === step.id);
+          return {
+            id: step.id, title: step.title, detail: step.detail, kind: step.kind,
+            status: result?.status ?? "blocked",
+            ...(result?.note ? { note: result.note } : {}),
+          };
+        }),
+      };
       if (completeTurn && !completeTurn({
         conversationId: input.conversationId,
         message: input.message,
         answer,
         requestId: input.requestId,
+        receipt,
       })) throw new Error("review_plan_unavailable");
       const output = {
         answer,

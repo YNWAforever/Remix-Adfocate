@@ -55,6 +55,7 @@ export function createStudioSkillPlanClient(options: StudioSkillPlanClientOption
           conversation_id: input.conversationId,
           client_request_id: newRequestId(),
           context_version: contextVersion,
+          ...(input.continuation ? { continuation: input.continuation } : {}),
         }),
       });
       if (response.plan === null || response.plan === undefined) return null;

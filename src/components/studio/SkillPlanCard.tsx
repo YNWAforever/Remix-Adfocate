@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   PLAN_INSTRUCTION_LENGTH,
+  buildPlanContinuation,
   completedPlanCount,
   formatPlanChecklist,
   planInstruction,
@@ -123,6 +124,8 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
       }),
     }
     : undefined;
+  const canContinue = phase === "complete" && !!onReplan
+    && Boolean(buildPlanContinuation(plan, results)?.remaining.some(step => step.kind === "lookup"));
 
   useEffect(() => {
     if (phase === "preview" || phase === "complete") heading.current?.focus();
@@ -206,7 +209,7 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
     </div>}
     {error && <p className="cs-plan-error" role="alert">{error}</p>}
     {phase === "running" && <p className="cs-plan-live" role="status">{tx("正在執行計劃…", "Running plan…")}</p>}
-    {phase === "preview" && replanning && <p className="cs-plan-live" role="status">{tx("正在重新準備計劃…", "Preparing a fresh plan…")}</p>}
+    {replanning && <p className="cs-plan-live" role="status">{tx("正在重新準備計劃…", "Preparing a fresh plan…")}</p>}
     {phase !== "running" && <footer className="cs-plan-footer">
       {phase === "preview" ? <>
         <div className="cs-plan-secondary">
@@ -231,6 +234,10 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
       </> : <>
         {completedReceipt && <div className="cs-plan-secondary">
           <CopyReply text={formatPlanChecklist(completedReceipt)} label={tx("複製計劃清單", "Copy plan checklist")}/>
+          {canContinue && <button type="button" className="cs-plan-action" disabled={replanning} onClick={onReplan}>
+            {replanning ? <span className="cs-plan-dot" aria-hidden="true"/> : <RotateCcw aria-hidden="true"/>}
+            {replanning ? tx("正在準備新計劃…", "Preparing a fresh plan…") : tx("檢視餘下步驟", "Review remaining work")}
+          </button>}
         </div>}
         <button type="button" className="cs-plan-action" onClick={onDismiss}>{tx("知道了", "Dismiss")}</button>
       </>}
