@@ -56,7 +56,7 @@ it("compares the latest pair, switches to the first draft and copies only the ch
   expect(modal.queryByText("Second draft")).toBeNull();
   fireEvent.click(button("Copy original"));
   expect(await modal.findByText("Copied")).toBeVisible();
-  expect(copy).toHaveBeenCalledWith("**Original caption**");
+  expect(copy).toHaveBeenCalledWith("Original caption");
   fireEvent.change(earlier,{target:{value:history[4].id}});
   expect(modal.queryByText("Copied")).toBeNull();
   fireEvent.click(button("Copy latest"));
@@ -65,6 +65,15 @@ it("compares the latest pair, switches to the first draft and copies only the ch
   fireEvent.click(button("Close"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(change).not.toHaveBeenCalled();
+});
+
+it("copies formatted replies as readable text instead of Markdown source", async () => {
+  const rich = "## Opening\n\nTry **bold** and [notes](https://example.com).\n\n- One\n- Two\n\n1. First\n2. Second\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```ts\nconst x = 1;\n```";
+  render(transcript([turn("assistant", rich)]));
+  fireEvent.click(button("Copy"));
+  expect(await screen.findByText("Copied")).toBeVisible();
+  expect(copy).toHaveBeenCalledWith("Opening\n\nTry bold and notes.\n\n• One\n• Two\n\n1. First\n2. Second\n\nA | B\n1 | 2\n\nconst x = 1;");
+  expect(copy.mock.calls[0][0]).not.toMatch(/\*\*|^#|\[notes\]|\| ---/m);
 });
 
 it("handles an edited bilingual request and keeps unsafe content inert when copying fails",async()=>{
