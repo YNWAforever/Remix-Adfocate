@@ -50,6 +50,7 @@ import {
   writeBriefDraft,
   writeComposerDraft,
 } from "@/lib/studio/draftCache";
+import { shouldOfferDraftRescue, type ClearedDraft } from "@/lib/studio/draftRescue";
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -275,6 +276,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat");
   const [input, setInput] = useState(() =>
     readComposerDraft(composerDraftCacheKey) ?? (detail.messages.length ? "" : detail.thread.initial_prompt ?? ""));
+  const [clearedDraft, setClearedDraft] = useState<ClearedDraft | null>(null);
+  const composerSelection = useRef({ start: input.length, end: input.length });
   const threadElement = useRef<HTMLDivElement>(null);
   const briefPosition = useRef(0);
   const [wide, setWide] = useState(false);
@@ -312,6 +315,33 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
   const [retryMessage, setRetryMessage] = useState<string | null>(null);
+  function replaceInput(value: string) {
+    setClearedDraft(null);
+    setInput(value);
+    composerSelection.current = { start: value.length, end: value.length };
+  }
+  function restoreClearedDraft() {
+    if (!clearedDraft) return;
+    const rescued = clearedDraft;
+    replaceInput(rescued.text);
+    setRetryMessage(null);
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      const start = Math.max(0, Math.min(rescued.selectionStart, rescued.text.length));
+      const end = Math.max(start, Math.min(rescued.selectionEnd, rescued.text.length));
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(start, end);
+      composerSelection.current = { start, end };
+    });
+  }
+  function rememberComposerSelection(field: HTMLTextAreaElement) {
+    if (!field.value) return;
+    composerSelection.current = {
+      start: field.selectionStart ?? field.value.length,
+      end: field.selectionEnd ?? field.value.length,
+    };
+  }
   const [requestCheck, setRequestCheck] = useState<{ id: string; message: string } | null>(null);
   const [checkingRequest, setCheckingRequest] = useState(false);
   const [ephemeral, setEphemeral] = useState<Array<{ id: string; role: "user" | "assistant"; content: string; pending?: boolean }>>([]);
@@ -475,7 +505,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setUsedToolDetails(reply.tool_details ?? []);
     setPartialContinuation(reply.persistence === "saved" && reply.limitations?.includes("soft_deadline") ? sentMessage ?? null : null);
     if (reply.persistence === "saved") {
-      if (!parseEdit(sentMessage ?? "")) setInput("");
+      if (!parseEdit(sentMessage ?? "")) replaceInput("");
       setPendingChat(null); setRequestCheck(null); setFeedback("");
       await client.invalidateQueries({ queryKey:studioKeys.detail(detail.thread.id) });
       setEphemeral([]);
@@ -513,7 +543,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try {
       const status = await apiFetch<AssistantReply>("/assistant/requests/" + requestCheck.id);
       if (status.persistence === "saved" && status.answer) {
-        if (!parseEdit(requestCheck.message)) setInput("");
+        if (!parseEdit(requestCheck.message)) replaceInput("");
         setPendingChat(null); setRequestCheck(null); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
@@ -804,7 +834,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   function toggleMix() {
     if (!lastAnswer || !canInsert) return;
     if (mixing && active) {
-      setInput(active.base);
+      replaceInput(active.base);
       clearSuggestions();
     } else {
       setSelection({answer: lastAnswer.id, base: active?.base ?? input, items: active?.items ?? [], mixing: true});
@@ -826,7 +856,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (next === null) return;
     setBeforeAddition(null);
     setSelection(items.length || mixing ? {answer: lastAnswer.id, base, items, mixing} : null);
-    setInput(next);
+    replaceInput(next);
     setRetryMessage(null);
     if (!mixing) composer.current?.focus();
   }
@@ -878,7 +908,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const next = extendDraft(input, text);
     if (next === null) return false;
     setBeforeAddition({ input, selection: active });
-    setInput(next);
+    replaceInput(next);
     setSelection(null);
     setTooLong(false);
     setRetryMessage(null);
@@ -1154,17 +1184,44 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {beforeAddition !== null && <div className="cs-reused" role="status">
         <span>{tx("已加入草稿", "Added to draft")}</span>
         <button type="button" className="cs-quiet" onClick={() => {
-          setInput(beforeAddition.input);
+          replaceInput(beforeAddition.input);
           setSelection(beforeAddition.selection);
           setBeforeAddition(null);
           setTooLong(false);
           composer.current?.focus({ preventScroll: true });
         }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
       </div>}
+      {clearedDraft && <div className="cs-reused" role="status" aria-live="polite">
+        <span>{tx("已清空草稿", "Draft cleared")}</span>
+        <button type="button" className="cs-quiet" onClick={restoreClearedDraft}>
+          <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
+        </button>
+      </div>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
+        onSelect={e => {
+          rememberComposerSelection(e.currentTarget);
+        }}
+        onKeyUp={e => rememberComposerSelection(e.currentTarget)}
+        onMouseUp={e => rememberComposerSelection(e.currentTarget)}
         onChange={e => {
           const value = e.target.value;
+          if (shouldOfferDraftRescue(input, value)) {
+            const previous = composerSelection.current;
+            setClearedDraft({
+              text: input,
+              selectionStart: Math.max(0, Math.min(previous.start, input.length)),
+              selectionEnd: Math.max(0, Math.min(previous.end, input.length)),
+            });
+          } else if (value.length > 0) {
+            setClearedDraft(null);
+          }
+          if (value) {
+            composerSelection.current = {
+              start: e.target.selectionStart ?? value.length,
+              end: e.target.selectionEnd ?? value.length,
+            };
+          }
           setInput(value);
           clearSuggestions();
           setRetryMessage(null);
