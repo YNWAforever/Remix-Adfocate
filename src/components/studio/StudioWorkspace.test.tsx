@@ -340,6 +340,41 @@ it("restores an unsent composer note after reload and clears it after a saved re
   await waitFor(()=>expect(readComposerDraft(key)).toBeUndefined());
   expect(h.chat).toHaveBeenCalledOnce();
 });
+it("offers one-step rescue when a substantial draft is cleared and restores its selection",async()=>{
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"}) as HTMLTextAreaElement;
+  const draft="幫我寫一段週末咖啡店開張貼文，語氣親切自然。";
+  const key=composerDraftKey("demo","creator-a","thread");
+  fireEvent.change(input,{target:{value:draft}});
+  input.setSelectionRange(2,6);
+  fireEvent.keyUp(input,{key:"Shift"});
+  fireEvent.change(input,{target:{value:""}});
+  expect(input).toHaveValue("");
+  expect(screen.getByText("已清空草稿")).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"復原草稿"}));
+  expect(input).toHaveValue(draft);
+  await waitFor(()=>expect(input).toHaveFocus());
+  expect(input.selectionStart).toBe(2);
+  expect(input.selectionEnd).toBe(6);
+  expect(screen.queryByText("已清空草稿")).not.toBeInTheDocument();
+  await waitFor(()=>expect(readComposerDraft(key)).toBe(draft));
+});
+it("clears draft rescue after a new edit and never offers it for a sent message",async()=>{
+  const inputDraft="幫我寫一段週末咖啡店開張貼文，語氣親切自然。";
+  h.chat.mockResolvedValue({persistence:"saved",request_id:"req-rescue",conversation_id:"conversation",answer:"收到"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:inputDraft}});
+  fireEvent.change(input,{target:{value:""}});
+  expect(screen.getByRole("button",{name:"復原草稿"})).toBeVisible();
+  fireEvent.change(input,{target:{value:"新的草稿"}});
+  expect(screen.queryByRole("button",{name:"復原草稿"})).not.toBeInTheDocument();
+  fireEvent.change(input,{target:{value:inputDraft}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(input).toHaveValue(""));
+  expect(screen.queryByRole("button",{name:"復原草稿"})).not.toBeInTheDocument();
+  expect(h.chat).toHaveBeenCalledOnce();
+});
 it("retains input after terminal context change and waits for a new explicit send with a fresh UUID",async()=>{
   h.chat.mockResolvedValue({persistence:"failed",code:"studio_context_changed"});
   render(<StudioWorkspace threadId="thread"/>);
