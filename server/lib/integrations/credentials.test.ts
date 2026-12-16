@@ -11,7 +11,9 @@ describe("integration credential envelope", () => {
     expect(await vault.open(envelope,identity)).toEqual(plaintext);
     await expect(vault.open(envelope,"workspace:other:instagram")).rejects.toThrow("CREDENTIAL_UNAVAILABLE");
     await expect(new CredentialVault(new Uint8Array(32).fill(8),"key-v2").open(envelope,identity)).rejects.toThrow();
-    const tampered={...envelope,ciphertext:envelope.ciphertext.slice(0,-2)+"00"};
+    const changedByte=(Number.parseInt(envelope.ciphertext.slice(-2),16)^1).toString(16).padStart(2,"0");
+    const tampered={...envelope,ciphertext:envelope.ciphertext.slice(0,-2)+changedByte};
+    expect(tampered.ciphertext).not.toBe(envelope.ciphertext);
     await expect(vault.open(tampered,identity)).rejects.toThrow();
     expect(await digest("private source")).toHaveLength(64);
   });
