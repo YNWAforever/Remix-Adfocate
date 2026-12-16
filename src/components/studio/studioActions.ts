@@ -6,6 +6,7 @@ export type StudioInsert = { text: string; missionId?: string; missionSlug?: str
 export type StudioComposer = {
   insert: (item: StudioInsert) => boolean;
   find?: () => void;
+  outline?: (trigger?: HTMLElement) => void;
   open?: (tab: "chat" | "brief" | "skill") => void;
 };
 

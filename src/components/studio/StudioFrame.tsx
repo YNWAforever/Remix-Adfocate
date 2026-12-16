@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, Coins, Compass, FolderOpen, Gift, History, LayoutGrid, ListChecks, LockKeyhole, Menu, MessageCircle, MessageSquarePlus, PanelLeft, Plus, Search, Settings2, Sparkles, SquarePen, Store, UserRound } from "lucide-react";
+import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, Coins, Compass, FolderOpen, Gift, History, LayoutGrid, List as ListIcon, ListChecks, LockKeyhole, Menu, MessageCircle, MessageSquarePlus, PanelLeft, Plus, Search, Settings2, Sparkles, SquarePen, Store, UserRound } from "lucide-react";
 import { LangToggle } from "@/components/LangToggle";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -171,7 +171,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
         </footer>
       </aside>}
       <div className="cs-space">
-        <header className="cs-header">
+        <header className="cs-header" data-thread={!!thread}>
           <button className="cs-icon cs-mobile" aria-label={tx("開啟選單","Open menu")} title={labels.history} onClick={()=>show("history")}><Menu/></button>
           {collapsed && <>
             <button className="cs-icon cs-desktop" aria-label={tx("展開側欄","Open sidebar")} onClick={()=>setCollapsed(false)}><PanelLeft/></button>
@@ -199,6 +199,9 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
             {describeError && <small role="status" className="cs-title-error">{describeError}</small>}</>:tx("新對話","New chat")}</div>
           </div>
           <div className="cs-account">
+            {thread && <button type="button" className="cs-icon cs-outline-open"
+              aria-label={tx("對話大綱", "Conversation outline")} title={tx("對話大綱", "Conversation outline")}
+              onClick={event => composer.current?.outline?.(event.currentTarget)}><ListIcon aria-hidden="true"/></button>}
             {thread && <button type="button" className="cs-icon cs-find-open"
               aria-label={tx("搜尋這段對話", "Find in chat")} title={tx("搜尋這段對話", "Find in chat")}
               onClick={() => composer.current?.find?.()}><Search aria-hidden="true"/></button>}

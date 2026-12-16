@@ -24,6 +24,7 @@ import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgr
 
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
+import { StudioConversationOutline } from "./StudioConversationOutline";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
@@ -256,7 +257,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const panel = useRef<HTMLDivElement>(null);
   const memoryEditor = useRef<HTMLFormElement>(null);
   const [finding, setFinding] = useState(false);
+  const [outlining, setOutlining] = useState(false);
   const targetMessage = useRef<string | null>(null);
+  const outlineTrigger = useRef<HTMLElement | null>(null);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
   const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
@@ -798,7 +801,15 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const canInsert = !busy && !planNeedsDecision && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
-    find: () => setFinding(true),
+    find: () => {
+      setOutlining(false);
+      setFinding(true);
+    },
+    outline: trigger => {
+      outlineTrigger.current = trigger ?? null;
+      setFinding(false);
+      setOutlining(true);
+    },
     insert(item) {
       if (!canInsert || !appendToDraft(item.text)) return false;
       if (!split) setTab("chat");
@@ -932,13 +943,19 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   function jumpToMessage(id: string) {
     targetMessage.current = id;
+    outlineTrigger.current = null;
     setFollowing(false);
     if (!split) setTab("chat");
     setFinding(false);
+    setOutlining(false);
+  }
+  function closeOutline() {
+    setOutlining(false);
+    requestAnimationFrame(() => outlineTrigger.current?.focus({ preventScroll: true }));
   }
   useEffect(() => {
     const area = scrollArea.current;
-    if (finding || !area || !targetMessage.current) return;
+    if (finding || outlining || !area || !targetMessage.current) return;
     const target = Array.from(area.querySelectorAll<HTMLElement>("[data-chat-message]"))
       .find(el => el.dataset.chatMessage === targetMessage.current);
     targetMessage.current = null;
@@ -946,7 +963,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     target.focus({ preventScroll: true });
     target.scrollIntoView?.({ block: "start" });
     setFollowing(area.scrollHeight - area.scrollTop - area.clientHeight < 96);
-  }, [finding]);
+  }, [finding, outlining]);
 
   function jumpToLatest() {
     const el = scrollArea.current;
@@ -971,6 +988,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         </details>}
   </>;
   return <div ref={threadElement} className="cs-thread" data-brief={briefOpen ? (split ? "split" : "sheet") : undefined}>
+    {outlining && <StudioConversationOutline messages={detail.messages} onClose={closeOutline} onJump={jumpToMessage}/>}
     {finding && <StudioMessageSearch messages={detail.messages} onClose={() => setFinding(false)} onJump={jumpToMessage}/>}
     <div className="cs-scroll" ref={scrollArea} onScroll={event => {
       const el = event.currentTarget;
