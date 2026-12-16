@@ -69,13 +69,15 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
   </article>;
 }
 
-export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLatestPlan = false, onDraft, onReuse, onRewrite, onRefine, onKeep, decision, children }: {
+export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLatestPlan = false, onDraft, onReuse, onRewrite, onRefine, onKeep, onRecoverPlan, recoveringPlan, decision, children }: {
   appliedReply?: number;
   messages: StudioMessage[]; busy: boolean; hideLatestPlan?: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
   onRewrite?: (request: string) => void;
   onRefine?: Refine;
   onKeep?: (text: string) => void;
+  onRecoverPlan?: (recoveryRef: string) => void;
+  recoveringPlan?: string | null;
   unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
 }) {
   const tx = useStudioText();
@@ -83,7 +85,11 @@ export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLa
     {!messages.length && !unsaved.length && <p className="cs-empty">{tx("寫下你的想法，或加入參考資料。", "Describe your idea or add a source.")}</p>}
     {messages.map((m, i) => m.role === "assistant"
       ? <Fragment key={m.id}>
-          {m.plan && !(hideLatestPlan && i === messages.length-1) && <SavedPlanReceipt receipt={m.plan}/>}
+          {m.plan && !(hideLatestPlan && i === messages.length-1) && <SavedPlanReceipt
+            receipt={m.plan}
+            recovering={Boolean(m.plan.recoveryRef && recoveringPlan === m.plan.recoveryRef)}
+            recoverDisabled={busy}
+            onRecover={m.plan.recoveryRef && onRecoverPlan ? () => onRecoverPlan(m.plan!.recoveryRef!) : undefined}/>}
           <Answer message={m} appliedReply={appliedReply} back={(messages.length-1-i)/2}
             onRewrite={!busy && !unsaved.length && !decision && m.content.trim() && m.content.length <= 6000 &&
               (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}

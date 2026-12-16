@@ -39,6 +39,24 @@ const draft = {
     { kind: "creative", title: "Draft a caption", detail: "Creative work in this reply" },
   ],
 };
+const recoveryDraft = {
+  needs_plan: true,
+  intent: "Check your points and missions, then draft a caption.",
+  steps: [
+    { kind: "lookup", skillId: "get_my_points", title: "Check your points", detail: "Reads your points balance" },
+    { kind: "lookup", skillId: "get_my_saved_briefs", title: "Review saved briefs", detail: "Reads saved briefs" },
+    { kind: "lookup", skillId: "get_my_missions", title: "Check your missions", detail: "Reads your missions" },
+    { kind: "creative", title: "Draft a caption", detail: "Creative work in this reply" },
+  ],
+};
+const recoveryFollowup = {
+  needs_plan: true,
+  intent: "Retry the unavailable mission lookup and refresh the caption.",
+  steps: [
+    { kind: "lookup", skillId: "get_my_missions", title: "Check your missions", detail: "Reads your missions" },
+    { kind: "creative", title: "Refresh the caption", detail: "Creative work in this reply" },
+  ],
+};
 const toolCall = (name: string, args = "{}") => ({ id: "call_" + name, name, arguments: args });
 
 function setup() {
@@ -78,7 +96,10 @@ function setup() {
     let updateValues: Row | null = null;
     const query: Record<string, unknown> = {
       select() { return query; },
-      eq(key: string, value: unknown) { read.filters.push([key, value]); return query; },
+      eq(key: string, value: unknown) {
+        read.filters.push([key, value]);
+        return query;
+      },
       is(key: string, value: unknown) { read.filters.push([key, value]); return query; },
       order() { return query; },
       limit() { return query; },
@@ -95,7 +116,10 @@ function setup() {
       },
       upsert(value: Row) { upserts.push({ table, value }); return Promise.resolve({ data: null, error: null }); },
       then(resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) {
-        const matches = (tables[table] ?? []).filter(row => read.filters.every(([key, value]) => row[key] === value));
+        const matches = (tables[table] ?? []).filter(row => read.filters.every(([key, value]) => {
+          if (key.startsWith("result->>")) return (row.result as Row | undefined)?.[key.slice("result->>".length)] === value;
+          return row[key] === value;
+        }));
         if (updateValues) {
           for (const row of matches) Object.assign(row, updateValues);
           return Promise.resolve({ data: single ? matches[0] ?? null : matches, error: null }).then(resolve, reject);
@@ -120,6 +144,11 @@ function setup() {
         return { data: { action: "reserved", request_id: id }, error: null };
       }
       requests.set(id, { payloadHash, conversation: args.p_conversation, state: "reserved" });
+      tables.assistant_requests?.push({
+        creator_id: args.p_creator, workspace_id: args.p_workspace, request_id: id,
+        message: args.p_message, locale: args.p_locale, context_version: args.p_context_version,
+        conversation_id: args.p_conversation, state: "reserved", result: null,
+      });
       return { data: { action: "reserved", request_id: id }, error: null };
     }
     if (name === "claim_assistant_request") {
@@ -138,12 +167,16 @@ function setup() {
       if (existing) {
         existing.state = "saved";
         existing.result = result;
+        const row = tables.assistant_requests?.find(value => value.request_id === id);
+        if (row) Object.assign(row, { state: "saved", result });
       }
       return { data: result, error: null };
     }
     if (name === "mark_assistant_request_unknown") {
       const existing = requests.get(String(args.p_request));
       if (existing && existing.state !== "saved") existing.state = "unknown";
+      const row = tables.assistant_requests?.find(value => value.request_id === args.p_request);
+      if (row && row.state !== "saved") row.state = "unknown";
       return { data: null, error: null };
     }
     return { data: null, error: { message: "UNEXPECTED_RPC" } };
@@ -208,6 +241,10 @@ async function propose(app: Hono<Env>, fixture: ReturnType<typeof setup>, overri
   return { response, body, plan: body.plan, contextVersion: context!.contextVersion };
 }
 
+function recover(app: Hono<Env>, recoveryRef: unknown) {
+  return post(app, "/plans/recover", { recovery_ref: recoveryRef });
+}
+
 async function confirm(app: Hono<Env>, plan: unknown, overrides: Row = {}) {
   const executionRequestId = plan && typeof plan === "object" && typeof (plan as Row).executionRequestId === "string"
     ? String((plan as Row).executionRequestId)
@@ -223,6 +260,33 @@ async function confirm(app: Hono<Env>, plan: unknown, overrides: Row = {}) {
     ...overrides,
   });
   return { response, body: await response.json() as Row };
+}
+
+async function seedStoredRecovery(options: {
+  planProvider?: ReturnType<typeof planner>;
+  executorReplies?: Reply[];
+  clients?: AssistantRouteClients;
+  planDraft?: unknown;
+  selected?: string[];
+  actor?: { userId: string; workspaceId: string };
+} = {}) {
+  const fixture = setup();
+  const planProvider = options.planProvider ?? planner(options.planDraft ?? recoveryDraft);
+  const executor = mockProvider(options.executorReplies ?? [
+    { content: null, toolCalls: [toolCall("get_my_points")] },
+    { content: "Points checked and caption ready.", toolCalls: [] },
+  ]);
+  const app = makeApp(executor.provider, planProvider.provider, options.actor, options.clients);
+  const proposed = await propose(app, fixture);
+  const confirmed = await confirm(app, proposed.plan, {
+    selected_step_ids: options.selected ?? ["step-1", "step-3", "step-4"],
+  });
+  expect(confirmed.response.status).toBe(200);
+  const stored = fixture.tables.studio_commands.at(-1)?.result as Row;
+  const recoveryRef = String(stored?.recovery_ref ?? "");
+  planProvider.chat.mockClear();
+  executor.chat.mockClear();
+  return { fixture, planProvider, executor, app, plan: proposed.plan!, recoveryRef, stored };
 }
 
 beforeEach(() => {
@@ -553,6 +617,262 @@ describe("signed Skill Planner routes", () => {
     expect(changedSelection.body).toMatchObject({ code: "PLAN_REQUEST_MISMATCH" });
     expect(executor.chat).toHaveBeenCalledTimes(2);
     expect(fixture.rpcCalls).toHaveLength(rpcCountAfterReplay);
+  });
+
+  it("stores an opaque recovery binding for remaining lookups without projecting private metadata", async () => {
+    const seeded = await seedStoredRecovery();
+    expect(seeded.recoveryRef).toMatch(UUID);
+    expect(seeded.recoveryRef).not.toBe(seeded.plan.executionRequestId);
+    expect(seeded.stored).toMatchObject({
+      confirmed: true,
+      plan_results: [
+        { stepId: "step-1", status: "completed" },
+        { stepId: "step-2", status: "skipped" },
+        { stepId: "step-3", status: "unavailable" },
+        { stepId: "step-4", status: "completed" },
+      ],
+      recovery_ref: seeded.recoveryRef,
+      recovery: {
+        version: 1,
+        ref: seeded.recoveryRef,
+        creatorId: CREATOR,
+        workspaceId: WORKSPACE,
+        threadId: THREAD,
+        conversationId: CONVERSATION,
+        originalRequestId: seeded.plan.executionRequestId,
+        locale: "en",
+        lookupSkills: [
+          { stepId: "step-1", skillId: "get_my_points" },
+          { stepId: "step-2", skillId: "get_my_saved_briefs" },
+          { stepId: "step-3", skillId: "get_my_missions" },
+        ],
+      },
+    });
+    const recovery = seeded.stored.recovery as Row;
+    expect(Date.parse(String(recovery.expiresAt))).toBeGreaterThan(Date.now());
+    expect(seeded.fixture.tables.assistant_requests.find(row => row.request_id === seeded.plan.executionRequestId))
+      .toMatchObject({ state: "saved", message: MESSAGE });
+
+    const immediate = await confirm(seeded.app, seeded.plan, { selected_step_ids: ["step-1", "step-3", "step-4"] });
+    expect(immediate.body.plan_receipt).not.toHaveProperty("recoveryRef");
+    expect(JSON.stringify(immediate.body.plan_receipt)).not.toContain("get_my_points");
+  });
+
+  it("recovers only remaining lookup work into a fresh signed plan and requires explicit confirmation", async () => {
+    const planProvider = planner();
+    planProvider.chat
+      .mockResolvedValueOnce({ content: JSON.stringify(recoveryDraft), toolCalls: [] })
+      .mockResolvedValueOnce({ content: JSON.stringify(recoveryFollowup), toolCalls: [] });
+    const seeded = await seedStoredRecovery({
+      planProvider,
+      executorReplies: [
+        { content: null, toolCalls: [toolCall("get_my_points")] },
+        { content: "First answer.", toolCalls: [] },
+        { content: null, toolCalls: [toolCall("get_my_missions")] },
+        { content: "Follow-up answer.", toolCalls: [] },
+      ],
+    });
+    const savedBefore = seeded.fixture.rpcCalls.filter(call => call.name === "save_assistant_turn").length;
+
+    const response = await recover(seeded.app, seeded.recoveryRef);
+    expect(response.status).toBe(200);
+    const body = await response.json() as Row;
+    expect(body.message).toBe(MESSAGE);
+    const plan = body.plan as Row;
+    expect(plan.executionRequestId).toMatch(UUID);
+    expect(plan.executionRequestId).not.toBe(seeded.plan.executionRequestId);
+    expect((plan.steps as Row[]).map(step => [step.kind, step.skillId])).toEqual([
+      ["lookup", "get_my_missions"],
+      ["creative", undefined],
+    ]);
+    expect(verifyPlanToken(String(plan.token))).toMatchObject({
+      creatorId: CREATOR,
+      workspaceId: WORKSPACE,
+      threadId: THREAD,
+      conversationId: CONVERSATION,
+      requestId: seeded.plan.executionRequestId,
+      executionRequestId: plan.executionRequestId,
+      contextVersion: seeded.plan.contextVersion,
+      locale: "en",
+    });
+    expect(planProvider.chat).toHaveBeenCalledOnce();
+    const recoveryRequest = planProvider.chat.mock.calls[0][0];
+    expect(recoveryRequest.tools).toEqual([]);
+    expect(recoveryRequest.sessionId).toBe(CONVERSATION);
+    const allowedLine = String(recoveryRequest.messages[0].content).split("Allowed read-only skills: ")[1];
+    const allowedSkills = JSON.parse(allowedLine) as Array<{ id: string }>;
+    expect(allowedSkills.map(skill => skill.id)).toEqual(["get_my_missions"]);
+    const plannerInput = JSON.parse(String(recoveryRequest.messages[1].content)) as Row;
+    expect(plannerInput.continuation).toMatchObject({
+      completedLookupSkillIds: ["get_my_points"],
+      completedCreative: true,
+      remaining: [{ kind: "lookup", skillId: "get_my_missions", status: "unavailable" }],
+    });
+    expect(JSON.stringify(plannerInput.continuation)).not.toContain("get_my_saved_briefs");
+    expect(seeded.executor.chat).not.toHaveBeenCalled();
+    expect(seeded.fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(savedBefore);
+
+    const confirmed = await confirm(seeded.app, plan);
+    expect(confirmed.response.status).toBe(200);
+    expect(confirmed.body.answer).toBe("Follow-up answer.");
+    expect(seeded.executor.chat).toHaveBeenCalledTimes(2);
+    expect(seeded.executor.chat.mock.calls[0][0].tools?.map(tool => tool.function.name)).toEqual(["get_my_missions"]);
+    expect(seeded.fixture.reads.filter(read => read.table === "point_balances")).toHaveLength(1);
+    expect(seeded.fixture.rpcCalls.filter(call => call.name === "save_assistant_turn")).toHaveLength(savedBefore + 1);
+  });
+
+  it("rejects malformed, wrong-scope, expired, unsaved and stale-context recovery references before planning", async () => {
+    for (const invalid of [undefined, "", "not-a-uuid", "11111111-1111-4111-8111-11111111111"]) {
+      const seeded = await seedStoredRecovery();
+      const response = await recover(seeded.app, invalid);
+      expect(response.status, String(invalid)).toBe(400);
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+    }
+
+    for (const scope of [
+      { userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", workspaceId: WORKSPACE },
+      { userId: CREATOR, workspaceId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+    ]) {
+      const seeded = await seedStoredRecovery();
+      const other = makeApp(seeded.executor.provider, seeded.planProvider.provider, scope);
+      const response = await recover(other, seeded.recoveryRef);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "PLAN_RECOVERY_UNAVAILABLE" });
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+      expect(seeded.fixture.rpcCalls).toHaveLength(3);
+    }
+
+    {
+      const seeded = await seedStoredRecovery();
+      const row = seeded.fixture.tables.studio_commands.at(-1)!;
+      (row.result as Row).recovery = { ...(row.result as Row).recovery as Row, threadId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(404);
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+    }
+
+    {
+      const seeded = await seedStoredRecovery();
+      const recovery = seeded.stored.recovery as Row;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.parse(String(recovery.expiresAt)) + 1);
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ code: "PLAN_RECOVERY_UNAVAILABLE" });
+      vi.useRealTimers();
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+    }
+
+    {
+      const seeded = await seedStoredRecovery();
+      const request = seeded.fixture.tables.assistant_requests.find(row => row.request_id === seeded.plan.executionRequestId)!;
+      request.state = "generating";
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(404);
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+    }
+
+    {
+      const seeded = await seedStoredRecovery();
+      seeded.fixture.tables.studio_sources[0].revoked_at = "2026-12-17T03:05:00.000Z";
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "PLAN_CONTEXT_CHANGED" });
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+    }
+  });
+
+  it("fails closed when recovery repeats settled work, omits lookups, or has no currently available remaining capability", async () => {
+    const invalidReplies: Array<{ name: string; reply: unknown }> = [
+      {
+        name: "completed lookup",
+        reply: {
+          needs_plan: true,
+          intent: "Repeat completed points check.",
+          steps: [{ kind: "lookup", skillId: "get_my_points", title: "Check points", detail: "Reads points" }],
+        },
+      },
+      {
+        name: "skipped lookup",
+        reply: {
+          needs_plan: true,
+          intent: "Repeat skipped briefs check.",
+          steps: [{ kind: "lookup", skillId: "get_my_saved_briefs", title: "Review briefs", detail: "Reads briefs" }],
+        },
+      },
+      {
+        name: "creative only",
+        reply: {
+          needs_plan: true,
+          intent: "Refresh the caption.",
+          steps: [{ kind: "creative", title: "Refresh caption", detail: "Creative work" }],
+        },
+      },
+    ];
+    for (const variant of invalidReplies) {
+      const planProvider = planner();
+      planProvider.chat
+        .mockResolvedValueOnce({ content: JSON.stringify(recoveryDraft), toolCalls: [] })
+        .mockResolvedValueOnce({ content: JSON.stringify(variant.reply), toolCalls: [] });
+      const seeded = await seedStoredRecovery({ planProvider });
+      const rpcBefore = seeded.fixture.rpcCalls.length;
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status, variant.name).toBe(503);
+      expect(await response.json(), variant.name).toMatchObject({ code: "PLAN_UNAVAILABLE" });
+      expect(seeded.planProvider.chat, variant.name).toHaveBeenCalledOnce();
+      expect(seeded.fixture.rpcCalls, variant.name).toHaveLength(rpcBefore);
+      expect(seeded.executor.chat, variant.name).not.toHaveBeenCalled();
+    }
+
+    {
+      const planProvider = planner();
+      planProvider.chat
+        .mockResolvedValueOnce({ content: JSON.stringify(recoveryDraft), toolCalls: [] })
+        .mockResolvedValueOnce({ content: JSON.stringify({ needs_plan: false }), toolCalls: [] });
+      const seeded = await seedStoredRecovery({ planProvider });
+      const rpcBefore = seeded.fixture.rpcCalls.length;
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ plan: null, message: MESSAGE });
+      expect(seeded.planProvider.chat).toHaveBeenCalledOnce();
+      expect(seeded.fixture.rpcCalls).toHaveLength(rpcBefore);
+      expect(seeded.executor.chat).not.toHaveBeenCalled();
+    }
+
+    {
+      let connected = true;
+      const connectedRuntime: AssistantRouteClients = {
+        mcpRuntime: async () => connected ? {
+          defs: [{
+            type: "function" as const,
+            function: { name: "mcp__fixture__lookup", description: "Read a connected item", parameters: { type: "object", properties: {} } },
+          }],
+          run: vi.fn(async () => "connected data"),
+        } : null,
+      };
+      const connectedDraft = {
+        needs_plan: true,
+        intent: "Check points and a connected lookup.",
+        steps: [
+          { kind: "lookup", skillId: "get_my_points", title: "Check points", detail: "Reads points" },
+          { kind: "lookup", skillId: "mcp__fixture__lookup", title: "Review connected item", detail: "Connected read-only skill" },
+          { kind: "creative", title: "Draft a caption", detail: "Creative work in this reply" },
+        ],
+      };
+      const planProvider = planner(connectedDraft);
+      const seeded = await seedStoredRecovery({
+        planProvider,
+        planDraft: connectedDraft,
+        clients: connectedRuntime,
+        selected: ["step-1", "step-2", "step-3"],
+      });
+      connected = false;
+      const response = await recover(seeded.app, seeded.recoveryRef);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ plan: null, message: MESSAGE });
+      expect(seeded.planProvider.chat).not.toHaveBeenCalled();
+      expect(seeded.executor.chat).not.toHaveBeenCalled();
+    }
   });
 
   it("allows only one provider execution for concurrent identical confirmations", async () => {

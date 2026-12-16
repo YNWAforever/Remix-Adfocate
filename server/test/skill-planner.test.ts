@@ -96,6 +96,34 @@ describe("Skill Planner plan validation", () => {
     expect(JSON.parse(messages[1].content).continuation).toEqual(continuation);
   });
 
+  it("restricts continuation registries to exact remaining lookup capabilities", () => {
+    const connected = [
+      connectedDef("mcp__fixture__list_open_missions"),
+      connectedDef("mcp__fixture__lookup"),
+    ];
+    const remainingOnly = buildPlanSkillRegistry(
+      connected,
+      new Set(["get_my_points"]),
+      new Set(["mcp__fixture__lookup"]),
+    );
+    expect([...remainingOnly.skillIds]).toEqual(["mcp__fixture__lookup"]);
+    expect(remainingOnly.definitions.map(tool => tool.function.name)).toEqual(["mcp__fixture__lookup"]);
+
+    const connectedReplacement = buildPlanSkillRegistry(
+      [connectedDef("mcp__fixture__list_open_missions")],
+      new Set(),
+      new Set(["get_open_missions"]),
+    );
+    expect(connectedReplacement.skillIds.size).toBe(0);
+
+    const skippedEquivalent = buildPlanSkillRegistry(
+      [connectedDef("mcp__fixture__list_open_missions")],
+      new Set(["get_open_missions"]),
+      new Set(["mcp__fixture__list_open_missions"]),
+    );
+    expect(skippedEquivalent.skillIds.size).toBe(0);
+  });
+
   it.each([
     ["wrong shape", "bad"],
     ["too many completed", { completedLookupSkillIds: Array(5).fill("get_my_points"), completedCreative: false, remaining: [] }],

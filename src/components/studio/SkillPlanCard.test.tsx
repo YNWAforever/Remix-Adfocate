@@ -182,4 +182,28 @@ describe("SkillPlanCard", () => {
     expect(writeText.mock.calls[0][0]).toContain("技能暫時不可用");
     expect(writeText.mock.calls[0][0]).not.toMatch(/get_my_|mcp__|skillId/i);
   });
+
+  it("recovers remaining lookup work from a saved receipt and keeps the action busy while preparing", () => {
+    const onRecover = vi.fn();
+    const receipt = {
+      intent: "查看積分與內容趨勢，然後草擬文案。",
+      locale: "zh-HK" as const,
+      recoveryRef: "opaque-recovery-reference",
+      steps: [
+        { id: "step-1", title: "查看積分餘額", detail: "讀取積分", kind: "lookup" as const, status: "completed" as const },
+        { id: "step-2", title: "查看內容趨勢", detail: "已連接技能", kind: "lookup" as const, status: "unavailable" as const },
+        { id: "step-3", title: "草擬文案方向", detail: "創作內容", kind: "creative" as const, status: "completed" as const },
+      ],
+    };
+    const view = render(<SavedPlanReceipt receipt={receipt} onRecover={onRecover}/>);
+    const review = screen.getByRole("button", { name: "檢視餘下步驟" });
+    expect(review).toBeEnabled();
+    fireEvent.click(review);
+    expect(onRecover).toHaveBeenCalledTimes(1);
+    view.rerender(<SavedPlanReceipt receipt={receipt} onRecover={onRecover} recovering/>);
+    expect(screen.getByRole("button", { name: /正在準備新計劃/ })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
+    view.rerender(<SavedPlanReceipt receipt={{ ...receipt, recoveryRef: undefined }} onRecover={onRecover}/>);
+    expect(screen.queryByRole("button", { name: "檢視餘下步驟" })).not.toBeInTheDocument();
+  });
 });

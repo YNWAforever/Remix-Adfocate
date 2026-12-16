@@ -1,4 +1,5 @@
 import {
+  buildPlanContinuation,
   planInstruction,
   selectedPlanSteps,
   type PlanProposalInput,
@@ -172,11 +173,35 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
 export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPlanClient {
   const completed = new Map<string, { fingerprint: string; output: PlanRunOutput }>();
   const continuationPlans = new Set<string>();
+  const recoveries = new Map<string, {
+    message: string;
+    conversationId: string;
+    plan: StudioPlan;
+    results: PlanStepResult[];
+  }>();
   return {
     async propose(input) {
       const plan = proposal(input);
       if (plan && input.continuation) continuationPlans.add(plan.token);
       return plan;
+    },
+    async recover(input) {
+      const stored = recoveries.get(input.recoveryRef);
+      if (!stored) throw new Error("plan_recovery_unavailable");
+      const continuation = buildPlanContinuation(stored.plan, stored.results);
+      if (!continuation || !continuation.remaining.some(step => step.kind === "lookup")) {
+        return { plan: null, message: stored.message };
+      }
+      const plan = proposal({
+        message: stored.message,
+        locale: stored.plan.locale,
+        threadId: "review-thread",
+        conversationId: stored.conversationId,
+        contextVersion: stored.plan.contextVersion,
+        continuation,
+      });
+      if (plan) continuationPlans.add(plan.token);
+      return { plan, message: stored.message };
     },
     async run(input) {
       const fingerprint = runFingerprint(input);
@@ -205,9 +230,19 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         return { stepId: step.id, status: "completed" };
       });
       const answer = scriptedAnswer(input.plan, input, results);
+      const continuation = buildPlanContinuation(input.plan, results);
+      const recoveryRef = continuation?.remaining.some(step => step.kind === "lookup")
+        ? crypto.randomUUID() : undefined;
+      if (recoveryRef) recoveries.set(recoveryRef, {
+        message: input.message,
+        conversationId: input.conversationId,
+        plan: input.plan,
+        results,
+      });
       const receipt: StudioPlanReceipt = {
         intent: input.plan.intent,
         locale: input.plan.locale,
+        ...(recoveryRef ? { recoveryRef } : {}),
         steps: input.plan.steps.map(step => {
           const result = results.find(candidate => candidate.stepId === step.id);
           return {
@@ -223,7 +258,10 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         answer,
         requestId: input.requestId,
         receipt,
-      })) throw new Error("review_plan_unavailable");
+      })) {
+        if (recoveryRef) recoveries.delete(recoveryRef);
+        throw new Error("review_plan_unavailable");
+      }
       const output = {
         answer,
         results,
