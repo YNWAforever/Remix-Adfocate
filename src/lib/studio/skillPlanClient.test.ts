@@ -63,6 +63,37 @@ describe("preview signed-plan client", () => {
     })).resolves.toBeNull();
   });
 
+  it("forwards continuation hints when a completed plan is reviewed for remaining work", async () => {
+    const request = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(async path =>
+      path.endsWith("/context-version") ? { context_version: "studio:server-version" } : { plan });
+    const client = createStudioSkillPlanClient({
+      request: request as StudioSkillPlanRequest,
+      newRequestId: () => "continuation-request-id",
+    });
+    const continuation = {
+      completedLookupSkillIds: ["get_my_missions"],
+      completedCreative: true,
+      remaining: [{
+        kind: "lookup" as const, skillId: "mcp__trends__angles",
+        title: "Review current content trends", detail: "Connected skill", status: "unavailable" as const,
+      }],
+    };
+    await client.propose({
+      message: "Check my missions and trends, then draft a caption.",
+      locale: "en",
+      threadId: "thread",
+      conversationId: "conversation-id",
+      contextVersion: "ignored",
+      continuation,
+    });
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toMatchObject({
+      client_request_id: "continuation-request-id",
+      conversation_id: "conversation-id",
+      context_version: "studio:server-version",
+      continuation,
+    });
+  });
+
   it("runs an approved plan once, caches the exact retry and rejects changed selections", async () => {
     const request = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(async () => ({
       answer: "Done.",

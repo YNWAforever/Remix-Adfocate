@@ -383,6 +383,54 @@ describe("signed Skill Planner routes", () => {
     expect(fixture.rpc).not.toHaveBeenCalled();
   });
 
+  it("guides a fresh signed plan for remaining work and excludes completed lookup skills", async () => {
+    const fixture = setup();
+    const planProvider = planner();
+    const app = makeApp(mockProvider().provider, planProvider.provider);
+    const continuation = {
+      completedLookupSkillIds: ["get_my_missions"],
+      completedCreative: true,
+      remaining: [{ kind: "lookup", skillId: "get_my_points", title: "Check points", detail: "Reads your points balance", status: "unavailable" }],
+    };
+    const { response, plan } = await propose(app, fixture, { continuation });
+    expect(response.status).toBe(200);
+    expect(plan).toBeTruthy();
+    expect(planProvider.chat).toHaveBeenCalledOnce();
+    const prompt = planProvider.chat.mock.calls[0][0];
+    expect(prompt.tools).toEqual([]);
+    expect(prompt.messages[0].content).toContain("Continuation metadata lists work already attempted");
+    expect(prompt.messages[1].content).toContain('"continuation"');
+    expect(prompt.messages[1].content).toContain("get_my_missions");
+    const allowedLine = String(prompt.messages[0].content).split("Allowed read-only skills: ")[1];
+    const allowedSkills = JSON.parse(allowedLine) as Array<{ id: string }>;
+    expect(allowedSkills.some(skill => skill.id === "get_my_missions")).toBe(false);
+    expect(allowedSkills.some(skill => skill.id === "get_my_points")).toBe(true);
+    expect((plan!.steps as Row[]).map(step => step.skillId)).toEqual(["get_my_points", undefined]);
+  });
+
+  it("rejects malformed or capability-expanding continuation hints before calling a provider", async () => {
+    const fixture = setup();
+    const planProvider = planner();
+    const app = makeApp(mockProvider().provider, planProvider.provider);
+    const malformed = await propose(app, fixture, {
+      continuation: { completedLookupSkillIds: [], completedCreative: false, remaining: [{ kind: "lookup", title: "No skill", detail: "Invalid", status: "unavailable" }] },
+    });
+    expect(malformed.response.status).toBe(400);
+    expect(planProvider.chat).not.toHaveBeenCalled();
+
+    const completedSkill = planner();
+    const repeated = makeApp(mockProvider().provider, completedSkill.provider);
+    const rejected = await propose(repeated, fixture, {
+      continuation: {
+        completedLookupSkillIds: ["get_my_points"], completedCreative: false,
+        remaining: [{ kind: "lookup", skillId: "get_my_points", title: "Check points", detail: "Reads your points balance", status: "unavailable" }],
+      },
+    });
+    expect(rejected.response.status).toBe(503);
+    expect(rejected.body).toMatchObject({ code: "PLAN_UNAVAILABLE" });
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
   it("rejects planner tool calls and invalid or write steps without signing or running tools", async () => {
     const variants: Array<{ name: string; reply: Reply }> = [
       { name: "tool call", reply: { content: JSON.stringify(draft), toolCalls: [toolCall("get_my_points")] } },

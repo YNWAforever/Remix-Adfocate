@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildPlanContinuation,
   completedPlanCount,
   formatPlanChecklist,
   planInstruction,
@@ -40,6 +41,41 @@ describe("Studio skill plan helpers", () => {
       { stepId: "trend", status: "unavailable" },
       { stepId: "draft", status: "skipped" },
     ])).toEqual({ completed: 1, attempted: 2 });
+  });
+
+  it("carries only unavailable or blocked steps into a continuation and excludes completed lookups", () => {
+    const threeStep = {
+      ...plan,
+      steps: [
+        { id: "missions", title: "Check missions", detail: "Reads missions", kind: "lookup" as const, skillId: "get_open_missions", selected: true },
+        { id: "trends", title: "Check trends", detail: "Connected lookups", kind: "lookup" as const, skillId: "mcp__trends__angles", selected: true },
+        { id: "draft", title: "Draft caption", detail: "Creative work", kind: "creative" as const, selected: true },
+      ],
+    };
+    expect(buildPlanContinuation(threeStep, [
+      { stepId: "missions", status: "completed" },
+      { stepId: "trends", status: "unavailable" },
+      { stepId: "draft", status: "completed" },
+    ])).toEqual({
+      completedLookupSkillIds: ["get_open_missions"],
+      completedCreative: true,
+      remaining: [{
+        kind: "lookup", skillId: "mcp__trends__angles",
+        title: "Check trends", detail: "Connected lookups", status: "unavailable",
+      }],
+    });
+    expect(buildPlanContinuation(threeStep, [
+      { stepId: "missions", status: "completed" },
+      { stepId: "trends", status: "skipped" },
+      { stepId: "draft", status: "blocked" },
+    ])).toEqual({
+      completedLookupSkillIds: ["get_open_missions"], completedCreative: false,
+      remaining: [{ kind: "creative", title: "Draft caption", detail: "Creative work", status: "blocked" }],
+    });
+    expect(buildPlanContinuation(plan, [
+      { stepId: "read", status: "completed" },
+      { stepId: "draft", status: "skipped" },
+    ])).toBeNull();
   });
 
   it.each([

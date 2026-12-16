@@ -21,8 +21,8 @@ import { proposalRequestId, signProposalToken } from "../lib/assistant/proposalT
 import { PROVIDER_TIMEOUT_MS } from "../lib/assistant/requestPolicy.js";
 import { loadAssistantProgress, recordAssistantProgress } from "../lib/assistant/progress.js";
 import { planContentHash, planMessageHash, planSigningConfigured, signPlanToken, verifyPlanToken, type PlanTokenPayload } from "../lib/assistant/planToken.js";
-import { buildApprovedPlanConstraint, buildPlanMessages, buildPlanSkillRegistry, buildPlanResults, parsePlannerResponse, parseSelectedStepIds, parseSubmittedPlan } from "../lib/assistant/skillPlanner.js";
-import { planInstruction, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
+import { buildApprovedPlanConstraint, buildPlanMessages, buildPlanSkillRegistry, buildPlanResults, parsePlanContinuation, parsePlannerResponse, parseSelectedStepIds, parseSubmittedPlan } from "../lib/assistant/skillPlanner.js";
+import { planInstruction, type PlanContinuation, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
 import { buildStudioPlanningContext } from "../lib/studio/planningContext.js";
 import {
   buildStoredPlanReceipt,
@@ -180,6 +180,7 @@ type PlanProposalRequest = {
   conversationId: string;
   locale: SkillPlanLocale;
   contextVersion: string;
+  continuation?: PlanContinuation;
 };
 
 type PlanConfirmation = {
@@ -312,12 +313,16 @@ function parsePlanProposalBody(value: unknown): PlanProposalRequest | null {
   if (!input.conversationId) return null;
   const contextVersion = typeof raw.context_version === "string" ? raw.context_version.trim() : "";
   if (!contextVersion || contextVersion.length > 80) return null;
+  let continuation: PlanContinuation | null;
+  try { continuation = parsePlanContinuation(raw.continuation); }
+  catch { return null; }
   return {
     message: input.message,
     requestId: input.requestId,
     conversationId: input.conversationId,
     locale: input.locale as SkillPlanLocale,
     contextVersion,
+    ...(continuation ? { continuation } : {}),
   };
 }
 
@@ -617,7 +622,12 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     try {
       const parsed = await withProviderDeadline(async signal => {
         const mcp = await mcpFor({ store, creatorId, workspaceId, requestId: input.requestId, signal });
-        const registry = buildPlanSkillRegistry(mcp?.defs ?? []);
+        const available = buildPlanSkillRegistry(mcp?.defs ?? []);
+        const completed = new Set((input.continuation?.completedLookupSkillIds ?? [])
+          .filter(skillId => available.skillIds.has(skillId)));
+        const registry = completed.size
+          ? buildPlanSkillRegistry(mcp?.defs ?? [], completed)
+          : available;
         const context = buildStudioPlanningContext({
           contextVersion: loaded.contextVersion,
           context: loaded.context,
@@ -628,6 +638,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           context,
           history: loaded.history,
           registry: registry.capabilityRegistry,
+          ...(input.continuation ? { continuation: input.continuation } : {}),
         });
         const reply = await planner.chat({ messages, tools: [], signal, sessionId: input.conversationId });
         signal.throwIfAborted();
@@ -653,7 +664,8 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
         locale: input.locale,
         expiresAt: signed.expiresAt,
       };
-      console.info("[skill-plan] propose ok request " + input.requestId + " steps=" + plan.steps.length);
+      console.info("[skill-plan] propose ok request " + input.requestId + " steps=" + plan.steps.length
+        + (input.continuation ? " continuation=true" : ""));
       return c.json({ plan });
     } catch {
       return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);

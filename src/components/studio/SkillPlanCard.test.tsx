@@ -129,6 +129,34 @@ describe("SkillPlanCard", () => {
     expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
   });
 
+  it("offers Review remaining work only when lookups are left unavailable or blocked", () => {
+    const onReplan = vi.fn();
+    const view = render(<SkillPlanCard plan={plan} phase="complete" results={[
+      { stepId: "lookup-missions", status: "completed" },
+      { stepId: "lookup-trends", status: "unavailable", note: "Temporarily unavailable." },
+      { stepId: "creative-draft", status: "completed" },
+    ]} onRun={vi.fn()} onReplan={onReplan} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    const review = screen.getByRole("button", { name: "檢視餘下步驟" });
+    expect(review).toBeEnabled();
+    fireEvent.click(review);
+    expect(onReplan).toHaveBeenCalledTimes(1);
+
+    view.rerender(<SkillPlanCard plan={plan} phase="complete" replanning results={[
+      { stepId: "lookup-missions", status: "completed" },
+      { stepId: "lookup-trends", status: "unavailable" },
+      { stepId: "creative-draft", status: "completed" },
+    ]} onRun={vi.fn()} onReplan={onReplan} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("button", { name: /正在準備新計劃/ })).toBeDisabled();
+    expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
+
+    view.rerender(<SkillPlanCard plan={plan} phase="complete" results={[
+      { stepId: "lookup-missions", status: "completed" },
+      { stepId: "lookup-trends", status: "skipped" },
+      { stepId: "creative-draft", status: "completed" },
+    ]} onRun={vi.fn()} onReplan={onReplan} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    expect(screen.queryByRole("button", { name: "檢視餘下步驟" })).toBeNull();
+  });
+
   it("renders a saved completed plan receipt with exact step outcomes", async () => {
     const writeText = installClipboard();
     render(<SavedPlanReceipt receipt={{

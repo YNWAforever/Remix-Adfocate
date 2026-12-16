@@ -1683,6 +1683,63 @@ it("previews a multi-skill plan before running only the selected steps with an i
   expect(stored.messages.at(-1)?.content).not.toContain("內容趨勢");
 });
 
+it("guides a fresh signed plan for unavailable work while keeping the completed answer and draft",async()=>{
+  h.invalidate.mockClear();
+  const {review,threadId}=await mountReviewThread();
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  const request="請檢查我的公開任務、查看目前內容趨勢，再幫我草擬文案方向。";
+  fireEvent.change(draft,{target:{value:request}});
+  fireEvent.keyDown(draft,{key:"Enter"});
+  const preview=await screen.findByRole("heading",{name:"建議計劃"});
+  await waitFor(()=>expect(preview).toHaveFocus());
+  fireEvent.click(screen.getByRole("button",{name:"加入指示"}));
+  const instruction=screen.getByRole("textbox",{name:"補充指示（可省略）"});
+  await waitFor(()=>expect(instruction).toHaveFocus());
+  fireEvent.change(instruction,{target:{value:"保持親切簡短。"}});
+  fireEvent.click(screen.getByRole("button",{name:"執行 3 個步驟"}));
+  expect(await screen.findByRole("heading",{name:"計劃完成"},{timeout:3000})).toBeVisible();
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
+  expect(draft).toHaveValue("");
+  const firstStored=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(firstStored.messages).toHaveLength(2);
+  expect(firstStored.messages.at(-1)?.content).toContain("已套用你的指示：保持親切簡短。");
+  const reviewWork=screen.getByRole("button",{name:"檢視餘下步驟"});
+  expect(reviewWork).toBeEnabled();
+
+  fireEvent.change(draft,{target:{value:"下一個想法"}});
+  fireEvent.click(reviewWork);
+  expect(await screen.findByText("請先送出或清空目前草稿，再檢視上一個計劃的餘下步驟。")).toBeVisible();
+  expect(draft).toHaveValue("下一個想法");
+  expect(screen.getByRole("heading",{name:"計劃完成"})).toBeVisible();
+  expect((await review.request<StudioDetail>("/studio/threads/"+threadId)).messages).toHaveLength(2);
+
+  fireEvent.change(draft,{target:{value:""}});
+  fireEvent.click(screen.getByRole("button",{name:"檢視餘下步驟"}));
+  const continued=await screen.findByRole("heading",{name:"建議計劃"});
+  await waitFor(()=>expect(continued).toHaveFocus());
+  expect(draft).toHaveValue(request);
+  expect(screen.queryByRole("checkbox",{name:"查看你的公開任務"})).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox",{name:"查看目前內容趨勢"})).toBeChecked();
+  expect(screen.getByRole("checkbox",{name:"更新創作方向"})).toBeChecked();
+  expect(screen.getByRole("textbox",{name:"補充指示（可省略）"})).toHaveValue("保持親切簡短。");
+
+  fireEvent.click(screen.getByRole("button",{name:"取消"}));
+  expect(await screen.findByRole("heading",{name:"計劃完成"})).toBeVisible();
+  expect(draft).toHaveValue("");
+  expect((await review.request<StudioDetail>("/studio/threads/"+threadId)).messages).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button",{name:"檢視餘下步驟"}));
+  await screen.findByRole("heading",{name:"建議計劃"});
+  fireEvent.click(screen.getByRole("button",{name:"執行 2 個步驟"}));
+  expect(await screen.findByRole("heading",{name:"計劃完成"},{timeout:3000})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"檢視餘下步驟"})).not.toBeInTheDocument();
+  expect(draft).toHaveValue("");
+  const finalStored=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(finalStored.messages).toHaveLength(4);
+  expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
+});
+
 it("cancels or replans when the creator edits a pending plan message",async()=>{
   h.invalidate.mockClear();
   const {review,threadId}=await mountReviewThread();

@@ -38,7 +38,7 @@ import { useMemoryHub, type MemoryHubController } from "./useMemoryHub";
 import { defaultBrand, MAX_MEMORIES, MEMORY_LENGTH, type StudioBrand } from "@/lib/studio/brand";
 import { memoryCategories, memoryCategoryFor, memoryCategoryNames, memoryTextKey, type MemoryCategory } from "@/lib/studio/memory";
 import { SkillPlanCard } from "./SkillPlanCard";
-import type { PlanStepResult, StudioPlan } from "@/lib/studio/skillPlan";
+import { buildPlanContinuation, type PlanContinuation, type PlanStepResult, type StudioPlan } from "@/lib/studio/skillPlan";
 import { brandTerms } from "@/lib/studio/brandProtection";
 import { useI18n } from "@/lib/i18n";
 import { parseEdit } from "@/lib/studio/selectionRewrite";
@@ -251,6 +251,8 @@ type PlanState = {
   error?: string;
   requiresReplan?: boolean;
   replanning?: boolean;
+  continued?: boolean;
+  previousCompleted?: PlanState;
 };
 
 function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
@@ -494,7 +496,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     }
     return { message: tx("未能執行這個計劃，請再試一次。", "Could not run this plan. Please try again."), recoverable: false };
   }
-  async function proposePlanFor(message: string) {
+  async function proposePlanFor(message: string, continuation?: PlanContinuation) {
     if (!planClient) return null;
     return planClient.propose({
       message,
@@ -503,6 +505,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       conversationId: detail.thread.conversation_id,
       contextVersion: `review:${detail.thread.id}:${detail.thread.revision}`,
       brandName: brand?.profile.name,
+      ...(continuation ? { continuation } : {}),
     });
   }
   async function mutate(action: "save_brief"|"share_brief", payload: Record<string,unknown>) {
@@ -666,18 +669,50 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setPlanState({ ...current, phase: "preview", error: failure.message, requiresReplan: failure.recoverable, replanning: false });
     }
   }
-  async function replanSkillPlan() {
-    if (!planClient || !planState || planState.phase !== "preview" || !planState.requiresReplan || planState.replanning) return;
+  async function prepareFreshPlan(kind: "replan" | "continue") {
+    if (!planClient || !planState || planState.replanning) return;
     const current = planState;
+    if (kind === "replan" && (current.phase !== "preview" || !current.requiresReplan)) return;
+    if (kind === "continue") {
+      if (current.phase !== "complete") return;
+      if (input.trim()) {
+        setFeedback(tx("請先送出或清空目前草稿，再檢視上一個計劃的餘下步驟。", "Send or clear your current draft before reviewing remaining steps from the previous plan."));
+        composer.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (!buildPlanContinuation(current.plan, current.results ?? [])) return;
+    }
+    const continuation = kind === "continue"
+      ? buildPlanContinuation(current.plan, current.results ?? []) ?? undefined
+      : undefined;
+    const continued = kind === "continue" || Boolean(current.continued);
+    const previousCompleted = kind === "continue"
+      ? { ...current, replanning: false, error: "", previousCompleted: undefined }
+      : current.previousCompleted;
     setPlanState({ ...current, replanning: true, error: "" });
     try {
-      const proposed = await proposePlanFor(current.message);
+      const proposed = await proposePlanFor(current.message, continuation);
       if (proposed) {
-        setPlanState({ plan: proposed, message: current.message, requestId: proposed.executionRequestId, instruction: current.instruction ?? "", phase: "preview" });
+        if (kind === "continue") replaceInput(current.message);
+        setPlanState({
+          plan: proposed, message: current.message, requestId: proposed.executionRequestId,
+          instruction: current.instruction ?? "", phase: "preview",
+          ...(continued && previousCompleted ? { continued: true, previousCompleted } : {}),
+        });
         setFeedback("");
       } else {
-        setPlanState(null);
-        setFeedback(tx("這個要求現在可以直接回覆。請再按一次送出。", "This request can now be answered directly. Press Send again."));
+        if (kind === "continue") {
+          replaceInput(current.message);
+          setPlanState({ ...current, replanning: false, error: "" });
+          setFeedback(tx("餘下工作目前沒有可用的計劃步驟。已把原本的要求放回輸入框；請按送出。", "No further planned steps are available right now. Your original request is back in the box; press Send."));
+        } else if (continued && previousCompleted) {
+          if (input === current.message) replaceInput("");
+          setPlanState(previousCompleted);
+          setFeedback(tx("餘下工作目前可以直接回覆。你的原本要求已保留，先前結果不會重設。", "The remaining work can be answered directly. Your original request is kept, and the previous result is unchanged."));
+        } else {
+          setPlanState(null);
+          setFeedback(tx("這個要求現在可以直接回覆。請再按一次送出。", "This request can now be answered directly. Press Send again."));
+        }
         composer.current?.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -691,6 +726,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   function cancelPlan() {
     if (planState?.phase !== "preview") return;
+    if (planState.continued && planState.previousCompleted) {
+      if (input === planState.message) replaceInput("");
+      setPlanState(planState.previousCompleted);
+      return;
+    }
+    if (planState.continued && input === planState.message) replaceInput("");
     setPlanState(null);
     composer.current?.focus({ preventScroll: true });
   }
@@ -1207,7 +1248,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         instruction={planState.instruction ?? ""} onInstructionChange={value => setPlanState(current => current ? { ...current, instruction: value } : current)}
         requiresReplan={planState.requiresReplan} replanning={planState.replanning}
         onRun={(selectedStepIds, instruction) => void runSkillPlan(selectedStepIds, instruction)}
-        onReplan={() => void replanSkillPlan()}
+        onReplan={() => void prepareFreshPlan(planState.phase === "complete" ? "continue" : "replan")}
         onCancel={cancelPlan} onDismiss={dismissPlan}/>}
       {dirty && !briefOpen && <button type="button" className="cs-quiet cs-resume-brief"
         aria-label={tx("繼續編輯未保存的簡報", "Resume unsaved brief")} onClick={() => {
