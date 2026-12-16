@@ -12,3 +12,5 @@ export const GOOGLE_LOGIN = import.meta.env.VITE_ENABLE_GOOGLE === "true";
 export const STUDIO_SHELL = import.meta.env.VITE_STUDIO_SHELL === "true";
 export const STUDIO_THREADS = STUDIO_SHELL && import.meta.env.VITE_STUDIO_THREADS === "true";
 export const PUBLIC_MISSION_PREVIEW = STUDIO_SHELL && import.meta.env.VITE_PUBLIC_MISSION_PREVIEW === "true";
+// Preview-build UI only. The server preview gate remains authoritative for every actor.
+export const STUDIO_SKILL_PLANNER_PREVIEW = import.meta.env.VITE_STUDIO_SKILL_PLANNER_PREVIEW === "true";

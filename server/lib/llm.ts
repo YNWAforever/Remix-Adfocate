@@ -257,20 +257,29 @@ export async function embedTexts(texts: string[], signal?: AbortSignal): Promise
   return json.data.map((d) => d.embedding);
 }
 
-/** Chat completion with optional tools. Streams text deltas when onDelta is provided. Throws on failure. */
-export async function chatComplete(opts: {
+export type ChatCompletionOptions = {
   signal?: AbortSignal;
   messages: ChatMessage[];
   tools?: ToolDef[];
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
-}): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
-  const endpoint = required(chatEndpoint(), "AI chat");
+  headers?: Readonly<Record<string, string>>;
+};
+
+/** Chat completion against one explicit endpoint. Callers control which provider receives the key. */
+export async function chatCompleteAt(
+  endpoint: AiEndpoint & { key: string },
+  opts: ChatCompletionOptions,
+): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
   const { baseUrl: base, key, model } = endpoint;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal: opts.signal,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: {
+      ...(opts.headers ?? {}),
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({
       model,
       messages: opts.messages,
@@ -342,4 +351,11 @@ export async function chatComplete(opts: {
     toolCalls: [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).filter((call) => call.name),
     ...(usage ? { usage } : {}),
   };
+}
+
+/** Chat completion with optional tools. Streams text deltas when onDelta is provided. Throws on failure. */
+export async function chatComplete(
+  opts: ChatCompletionOptions,
+): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
+  return chatCompleteAt(required(chatEndpoint(), "AI chat"), opts);
 }
