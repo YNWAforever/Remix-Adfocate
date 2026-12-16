@@ -97,3 +97,16 @@ export function completedPlanCount(results: readonly PlanStepResult[]) {
   const attempted = results.filter(result => result.status !== "skipped").length;
   return { completed: results.filter(result => result.status === "completed").length, attempted };
 }
+
+/** Plain user-facing checklist for copying a completed plan. Never includes internal skill IDs. */
+export function formatPlanChecklist(receipt: StudioPlanReceipt): string {
+  const labels: Record<StudioPlanReceiptStep["status"], string> = receipt.locale === "en"
+    ? { completed: "Completed", unavailable: "Unavailable", skipped: "Skipped", blocked: "Blocked" }
+    : { completed: "已完成", unavailable: "不可用", skipped: "已略過", blocked: "未執行" };
+  const steps = receipt.steps.map((step, index) => {
+    const lines = [`${index + 1}. [${labels[step.status]}] ${step.title}`, `   ${step.detail}`];
+    if (step.note) lines.push(`   ${step.note}`);
+    return lines.join("\n");
+  });
+  return `${receipt.intent}\n\n${steps.join("\n")}`;
+}

@@ -130,6 +130,11 @@ describe("StudioWorkspace local signed Plan Card", () => {
     ] };
     view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
     expect(screen.getAllByRole("heading", { name: "Plan completed" })).toHaveLength(1);
+    const suggestion = screen.getByRole("button", { name: "Try another angle" });
+    expect(suggestion).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Edit as brief" })).toBeEnabled();
+    fireEvent.click(suggestion);
+    expect(draft).toHaveValue("Try another angle");
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Completed plan" })).toBeVisible();

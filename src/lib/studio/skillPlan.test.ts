@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   completedPlanCount,
+  formatPlanChecklist,
   planInstruction,
   selectedPlanSteps,
   type StudioPlan,
+  type StudioPlanReceipt,
 } from "./skillPlan";
 
 const plan: StudioPlan = {
@@ -38,5 +40,26 @@ describe("Studio skill plan helpers", () => {
       { stepId: "trend", status: "unavailable" },
       { stepId: "draft", status: "skipped" },
     ])).toEqual({ completed: 1, attempted: 2 });
+  });
+
+  it.each([
+    ["en", "Check and draft.", "Completed", "Unavailable", "Skipped", "Blocked"],
+    ["zh-HK", "查看資料，然後草擬文案。", "已完成", "不可用", "已略過", "未執行"],
+  ] as const)("formats a user-facing checklist in %s without internal skill IDs", (locale, intent, ...statuses) => {
+    const receipt: StudioPlanReceipt = {
+      intent,
+      locale,
+      steps: [
+        { id: "step-1", title: "Check", detail: "Reads source", kind: "lookup", status: "completed" },
+        { id: "step-2", title: "Review", detail: "Reads another source", kind: "lookup", status: "unavailable", note: "No result" },
+        { id: "step-3", title: "Draft", detail: "Creative work", kind: "creative", status: "skipped" },
+        { id: "step-4", title: "Blocked", detail: "Stopped by a limit", kind: "creative", status: "blocked" },
+      ],
+    };
+    const checklist = formatPlanChecklist(receipt);
+    expect(checklist).toContain(intent);
+    statuses.forEach((status, index) => expect(checklist).toContain(`${index + 1}. [${status}]`));
+    expect(checklist).toContain("No result");
+    expect(checklist).not.toMatch(/mcp__|get_my_|skillId/i);
   });
 });
