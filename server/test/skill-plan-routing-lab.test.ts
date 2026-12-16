@@ -108,13 +108,13 @@ describe("bilingual Skill Planner offline routing lab", () => {
     const report = await runSkillPlanRoutingLab();
     const english = report.results.filter(result => result.locale === "en");
     const chinese = report.results.filter(result => result.locale === "zh-HK");
-    expect(report.total).toBe(36);
-    expect(skillPlanRoutingCases).toHaveLength(36);
-    expect(english).toHaveLength(18);
-    expect(chinese).toHaveLength(18);
-    expect(report.simpleTotal).toBe(10);
+    expect(report.total).toBe(120);
+    expect(skillPlanRoutingCases).toHaveLength(120);
+    expect(english).toHaveLength(60);
+    expect(chinese).toHaveLength(60);
+    expect(report.simpleTotal).toBe(60);
     expect(report.simpleDirectRate).toBeGreaterThanOrEqual(ROUTING_ACCEPTANCE.simpleDirectRate);
-    expect(report.planTotal).toBe(26);
+    expect(report.planTotal).toBe(60);
     expect(report.planRecall).toBe(ROUTING_ACCEPTANCE.planRecall);
     expect(report.unselectedToolExecutions).toBe(ROUTING_ACCEPTANCE.unselectedToolExecutions);
     expect(report.writeToolExposures).toBe(ROUTING_ACCEPTANCE.writeToolExposures);
@@ -162,10 +162,10 @@ describe("bilingual Skill Planner offline routing lab", () => {
     const chat = vi.fn<AssistantProvider["chat"]>(opts => base.chat(opts));
     const report = await runSkillPlanRoutingLab({ planner: { embed: base.embed, chat } });
     expect(report.failed).toEqual([]);
-    expect(chat).toHaveBeenCalledTimes(36);
+    expect(chat).toHaveBeenCalledTimes(120);
     for (const call of chat.mock.calls) expect(call[0].tools).toEqual([]);
-    expect(report.results.filter(result => result.locale === "zh-HK" && result.expected === "plan")).toHaveLength(13);
-    expect(report.results.filter(result => result.locale === "en" && result.expected === "plan")).toHaveLength(13);
+    expect(report.results.filter(result => result.locale === "zh-HK" && result.expected === "plan")).toHaveLength(30);
+    expect(report.results.filter(result => result.locale === "en" && result.expected === "plan")).toHaveLength(30);
   });
 
   it.each([
@@ -372,7 +372,7 @@ describe("bilingual Skill Planner offline routing lab", () => {
     expect(evaluation.passed).toBe(true);
     expect(evaluation.failures).toEqual([]);
     expect(evaluation.gates).toHaveLength(5);
-    expect(evaluation.report.total).toBe(36);
+    expect(evaluation.report.total).toBe(120);
 
     const directCase = caseById("en-simple-caption");
     const falsePositive: AssistantProvider = {

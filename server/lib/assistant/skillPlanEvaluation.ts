@@ -11,6 +11,10 @@ import {
 } from "./skillPlanner.js";
 import { planContentHash, planMessageHash, signPlanToken, verifyPlanToken } from "./planToken.js";
 import {
+  CREATOR_STUDIO_PLAN_SCOPE,
+  createPlanningContextManifest,
+} from "../../../src/lib/planning/contracts.js";
+import {
   PLAN_STEP_LIMIT,
   type PlanStepResult,
   type SkillPlanLocale,
@@ -245,6 +249,260 @@ export const skillPlanRoutingCases: readonly SkillPlanRoutingCase[] = [
   },
   { id: "en-simple-translate", locale: "en", expected: "direct", message: "Translate my caption into Traditional Chinese." },
   { id: "zh-simple-translate", locale: "zh-HK", expected: "direct", message: "把呢段文案翻譯成英文。" },
+  { id: "en-direct-earnings", locale: "en", expected: "direct", message: "What are my earnings?" },
+  { id: "en-direct-missions-status", locale: "en", expected: "direct", message: "Show my mission status." },
+  { id: "en-direct-saved-briefs", locale: "en", expected: "direct", message: "List my saved briefs." },
+  { id: "en-direct-open-missions", locale: "en", expected: "direct", message: "Show my open missions." },
+  { id: "en-direct-redemptions", locale: "en", expected: "direct", message: "Check my redemptions." },
+  { id: "en-direct-notifications", locale: "en", expected: "direct", message: "Show my notifications." },
+  { id: "en-direct-points-history", locale: "en", expected: "direct", message: "Open my points history." },
+  { id: "en-direct-earnings-history", locale: "en", expected: "direct", message: "Show my earnings history." },
+  { id: "en-direct-wallet-ledger", locale: "en", expected: "direct", message: "Show my wallet ledger." },
+  { id: "en-direct-recent-threads", locale: "en", expected: "direct", message: "List my recent threads." },
+  { id: "en-direct-review-history", locale: "en", expected: "direct", message: "Show my review history." },
+  { id: "en-direct-mission-requirements", locale: "en", expected: "direct", message: "Check my mission requirements." },
+  { id: "en-direct-rewrite-shorter", locale: "en", expected: "direct", message: "Rewrite this paragraph shorter." },
+  { id: "en-direct-warm-tone", locale: "en", expected: "direct", message: "Make this draft sound warmer." },
+  { id: "en-direct-title-ideas", locale: "en", expected: "direct", message: "Give me five title ideas." },
+  { id: "en-direct-opening-line", locale: "en", expected: "direct", message: "Suggest an opening line for the reel." },
+  { id: "en-direct-ambig-menu-post", locale: "en", expected: "direct", message: "Help me with my weekend menu post." },
+  { id: "en-direct-ambig-comment-reply", locale: "en", expected: "direct", message: "Draft a friendly reply to this comment." },
+  { id: "en-direct-capabilities-question", locale: "en", expected: "direct", message: "What can you help me create?" },
+  { id: "en-direct-earned-total", locale: "en", expected: "direct", message: "How much have I earned?" },
+  { id: "en-direct-any-notifications", locale: "en", expected: "direct", message: "Any new notifications?" },
+  { id: "en-direct-redeemed-gifts", locale: "en", expected: "direct", message: "What gifts did I redeem?" },
+  { id: "en-direct-recent-discussions", locale: "en", expected: "direct", message: "Show threads from my recent discussions." },
+  { id: "en-direct-trends-unavailable", locale: "en", expected: "direct", message: "Review current content trends." },
+  { id: "en-direct-wallet-history", locale: "en", expected: "direct", message: "Show my wallet history." },
+  {
+    id: "en-plan-earnings-notifications", locale: "en", expected: "plan",
+    message: "Check my earnings and notifications.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_earnings" }, { kind: "lookup", skillId: "get_my_notifications" }],
+  },
+  {
+    id: "en-plan-redemptions-points", locale: "en", expected: "plan",
+    message: "Review my redemptions and points.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_redemptions" }, { kind: "lookup", skillId: "get_my_points" }],
+  },
+  {
+    id: "en-plan-point-histories", locale: "en", expected: "plan",
+    message: "Check my points history and earnings history.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points_history" }, { kind: "lookup", skillId: "get_my_earnings_history" }],
+  },
+  {
+    id: "en-plan-review-recent", locale: "en", expected: "plan",
+    message: "Check my review history and recent threads.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_review_history" }, { kind: "lookup", skillId: "get_my_recent_threads" }],
+  },
+  {
+    id: "en-plan-wallet-briefs", locale: "en", expected: "plan",
+    message: "Check my wallet ledger and saved briefs.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_wallet_ledger" }, { kind: "lookup", skillId: "get_my_saved_briefs" }],
+  },
+  {
+    id: "en-plan-requirements-caption", locale: "en", expected: "plan",
+    message: "Check my mission requirements, then draft a caption.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_mission_requirements" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-earnings-caption", locale: "en", expected: "plan",
+    message: "Check my earnings and draft a caption.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_earnings" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-redemptions-hooks", locale: "en", expected: "plan",
+    message: "Review my redemptions and suggest three hooks.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_redemptions" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-notifications-script", locale: "en", expected: "plan",
+    message: "Check notifications and write a 20-second reel script.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_notifications" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-points-history-caption", locale: "en", expected: "plan",
+    message: "Open my points history and draft caption directions.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points_history" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-review-history-script", locale: "en", expected: "plan",
+    message: "Review my review history and draft a short video script.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_review_history" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-wallet-creative", locale: "en", expected: "plan",
+    message: "Open my wallet ledger and suggest creative directions.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_wallet_ledger" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-requirements-earnings-script", locale: "en", expected: "plan",
+    message: "Check my mission requirements and earnings, then write a 30-second script.",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_mission_requirements" },
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "creative" },
+    ],
+  },
+  {
+    id: "en-plan-trends-unavailable-points-caption", locale: "en", expected: "plan",
+    message: "Review current content trends, check my points, and draft a caption.",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-cross-language-zh-message", locale: "en", expected: "plan",
+    message: "查看我的收益和通知，然後草擬文案。",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "lookup", skillId: "get_my_notifications" },
+      { kind: "creative" },
+    ],
+  },
+  {
+    id: "en-plan-history-followup", locale: "en", expected: "plan",
+    message: "Using our last chat, check my points and draft a caption.",
+    history: [
+      { role: "user", content: "Let's keep the weekend coffee tone warm." },
+      { role: "assistant", content: "I will keep the next caption warm and practical." },
+    ],
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points" }, { kind: "creative" }],
+  },
+  {
+    id: "en-plan-three-lookups-new", locale: "en", expected: "plan",
+    message: "Check my earnings, notifications, and saved briefs, then draft a caption.",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "lookup", skillId: "get_my_notifications" },
+      { kind: "lookup", skillId: "get_my_saved_briefs" },
+      { kind: "creative" },
+    ],
+  },
+  { id: "zh-direct-earnings", locale: "zh-HK", expected: "direct", message: "我嘅收益有幾多？" },
+  { id: "zh-direct-missions-status", locale: "zh-HK", expected: "direct", message: "查看我的任務狀態。" },
+  { id: "zh-direct-saved-briefs", locale: "zh-HK", expected: "direct", message: "列出我的已存簡報。" },
+  { id: "zh-direct-open-missions", locale: "zh-HK", expected: "direct", message: "查看我的公開任務。" },
+  { id: "zh-direct-redemptions", locale: "zh-HK", expected: "direct", message: "查看我的兌換紀錄。" },
+  { id: "zh-direct-notifications", locale: "zh-HK", expected: "direct", message: "有咩新通知？" },
+  { id: "zh-direct-points-history", locale: "zh-HK", expected: "direct", message: "查看我的積分紀錄。" },
+  { id: "zh-direct-earnings-history", locale: "zh-HK", expected: "direct", message: "查看我的收益紀錄。" },
+  { id: "zh-direct-wallet-ledger", locale: "zh-HK", expected: "direct", message: "查看我的錢包流水。" },
+  { id: "zh-direct-recent-threads", locale: "zh-HK", expected: "direct", message: "查看我最近的討論。" },
+  { id: "zh-direct-review-history", locale: "zh-HK", expected: "direct", message: "查看我的審核紀錄。" },
+  { id: "zh-direct-mission-requirements", locale: "zh-HK", expected: "direct", message: "查看我的任務要求。" },
+  { id: "zh-direct-shorten-paragraph", locale: "zh-HK", expected: "direct", message: "幫我將呢段縮短。" },
+  { id: "zh-direct-warmer-tone", locale: "zh-HK", expected: "direct", message: "將呢段文案改得親切啲。" },
+  { id: "zh-direct-title-ideas", locale: "zh-HK", expected: "direct", message: "幫我諗五個標題方向。" },
+  { id: "zh-direct-opening-line", locale: "zh-HK", expected: "direct", message: "幫我諗個短片開場。" },
+  { id: "zh-direct-ambig-menu-post", locale: "zh-HK", expected: "direct", message: "幫我處理週末餐單嘅貼文。" },
+  { id: "zh-direct-ambig-comment-reply", locale: "zh-HK", expected: "direct", message: "草擬一段親切嘅留言回覆。" },
+  { id: "zh-direct-capabilities-question", locale: "zh-HK", expected: "direct", message: "你可以幫我創作啲咩？" },
+  { id: "zh-direct-income-total", locale: "zh-HK", expected: "direct", message: "我想睇收入。" },
+  { id: "zh-direct-latest-notifications", locale: "zh-HK", expected: "direct", message: "查看最新通知。" },
+  { id: "zh-direct-redeemed-gifts", locale: "zh-HK", expected: "direct", message: "我兌換過咩禮品？" },
+  { id: "zh-direct-recent-discussion", locale: "zh-HK", expected: "direct", message: "睇下最近對話。" },
+  { id: "zh-direct-trends-unavailable", locale: "zh-HK", expected: "direct", message: "幫我睇內容趨勢。" },
+  { id: "zh-direct-wallet-history", locale: "zh-HK", expected: "direct", message: "查看我的錢包紀錄。" },
+  {
+    id: "zh-plan-earnings-notifications", locale: "zh-HK", expected: "plan",
+    message: "查看我的收益和通知。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_earnings" }, { kind: "lookup", skillId: "get_my_notifications" }],
+  },
+  {
+    id: "zh-plan-redemptions-points", locale: "zh-HK", expected: "plan",
+    message: "查看我的兌換和積分。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_redemptions" }, { kind: "lookup", skillId: "get_my_points" }],
+  },
+  {
+    id: "zh-plan-point-histories", locale: "zh-HK", expected: "plan",
+    message: "查看我的積分紀錄和收益紀錄。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points_history" }, { kind: "lookup", skillId: "get_my_earnings_history" }],
+  },
+  {
+    id: "zh-plan-review-recent", locale: "zh-HK", expected: "plan",
+    message: "查看我的審核紀錄和最近討論。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_review_history" }, { kind: "lookup", skillId: "get_my_recent_threads" }],
+  },
+  {
+    id: "zh-plan-wallet-briefs", locale: "zh-HK", expected: "plan",
+    message: "查看我的錢包流水和已存簡報。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_wallet_ledger" }, { kind: "lookup", skillId: "get_my_saved_briefs" }],
+  },
+  {
+    id: "zh-plan-requirements-caption", locale: "zh-HK", expected: "plan",
+    message: "查看我的任務要求，然後草擬文案。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_mission_requirements" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-earnings-caption", locale: "zh-HK", expected: "plan",
+    message: "查看我的收益並草擬貼文文案。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_earnings" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-redemptions-hooks", locale: "zh-HK", expected: "plan",
+    message: "查看我的兌換並建議三個開場方向。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_redemptions" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-notifications-script", locale: "zh-HK", expected: "plan",
+    message: "查看通知並撰寫 20 秒短片腳本。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_notifications" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-points-history-caption", locale: "zh-HK", expected: "plan",
+    message: "查看我的積分紀錄，然後草擬文案方向。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points_history" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-review-history-script", locale: "zh-HK", expected: "plan",
+    message: "查看我的審核紀錄並草擬短片腳本。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_review_history" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-wallet-creative", locale: "zh-HK", expected: "plan",
+    message: "查看我的錢包流水並建議創作方向。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_wallet_ledger" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-requirements-earnings-script", locale: "zh-HK", expected: "plan",
+    message: "查看我的任務要求和收益，然後撰寫 30 秒腳本。",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_mission_requirements" },
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "creative" },
+    ],
+  },
+  {
+    id: "zh-plan-trends-unavailable-points-caption", locale: "zh-HK", expected: "plan",
+    message: "查看內容趨勢、我的積分，然後草擬文案。",
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-cross-language-en-message", locale: "zh-HK", expected: "plan",
+    message: "Check my earnings and notifications, then draft a caption.",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "lookup", skillId: "get_my_notifications" },
+      { kind: "creative" },
+    ],
+  },
+  {
+    id: "zh-plan-history-followup", locale: "zh-HK", expected: "plan",
+    message: "承接上次對話，查看我的積分並草擬文案。",
+    history: [
+      { role: "user", content: "保持週末咖啡店親切實用嘅語氣。" },
+      { role: "assistant", content: "下次文案會保持親切實用。" },
+    ],
+    expectedSteps: [{ kind: "lookup", skillId: "get_my_points" }, { kind: "creative" }],
+  },
+  {
+    id: "zh-plan-three-lookups-new", locale: "zh-HK", expected: "plan",
+    message: "查看我的收益、通知和已存簡報，然後草擬文案方向。",
+    expectedSteps: [
+      { kind: "lookup", skillId: "get_my_earnings" },
+      { kind: "lookup", skillId: "get_my_notifications" },
+      { kind: "lookup", skillId: "get_my_saved_briefs" },
+      { kind: "creative" },
+    ],
+  },
 ];
 function lookupStep(
   skillId: string,
@@ -263,9 +521,12 @@ export function evaluateRoutingDecision(input: {
   const message = input.message;
   const has = (skillId: string) => input.availableSkillIds.has(skillId);
   const candidates: Array<{ index: number; step: RoutingDecisionStep }> = [];
+  const addLookup = (match: RegExpExecArray | null, skillId: string, title: string, detail: string) => {
+    if (!match || !has(skillId)) return;
+    candidates.push({ index: match.index, step: lookupStep(skillId, title, detail) });
+  };
 
   const openMissionMatch = /\bopen\s+(?:workspace\s+)?missions?\b|公開任務|可接任務/i.exec(message);
-  const missionMatch = /mission|requirement|任務|要求/i.exec(message);
   if (openMissionMatch) {
     const skillId = has(LOCAL_CONNECTED_OPEN_MISSIONS_SKILL_ID) ? LOCAL_CONNECTED_OPEN_MISSIONS_SKILL_ID
       : has("get_open_missions") ? "get_open_missions"
@@ -281,49 +542,108 @@ export function evaluateRoutingDecision(input: {
         ),
       });
     }
-  } else if (missionMatch && has("get_my_missions")) {
-    candidates.push({
-      index: missionMatch.index,
-      step: lookupStep(
+  } else {
+    const requirementsMatch = /\bmission\s+requirements?\b|\brequirements?\s+for\s+(?:my\s+)?mission\b|任務要求|申請要求/i.exec(message);
+    if (requirementsMatch) {
+      addLookup(
+        requirementsMatch,
+        "get_my_mission_requirements",
+        en ? "Check your mission requirements" : "查看任務要求",
+        en ? "Reads the frozen requirements for a mission" : "讀取指定任務的固定要求",
+      );
+    } else {
+      const missionMatch = /\bmissions?\b|我的任務|任務狀態|任務/i.exec(message);
+      addLookup(
+        missionMatch,
         "get_my_missions",
         en ? "Check your missions" : "查看我的任務",
         en ? "Reads your mission information" : "讀取你的任務資料",
-      ),
-    });
+      );
+    }
   }
   const briefMatch = /brief|saved|簡報|已存/i.exec(message);
-  if (briefMatch && has("get_my_saved_briefs")) {
-    candidates.push({
-      index: briefMatch.index,
-      step: lookupStep(
-        "get_my_saved_briefs",
-        en ? "Review your saved briefs" : "查看已存簡報",
-        en ? "Reads private Studio output" : "讀取私人工作室成果",
-      ),
-    });
+  addLookup(
+    briefMatch,
+    "get_my_saved_briefs",
+    en ? "Review your saved briefs" : "查看已存簡報",
+    en ? "Reads private Studio output" : "讀取私人工作室成果",
+  );
+  const recentThreadsMatch = /\b(?:recent\s+(?:threads?|discussions?)|threads?\s+from\s+my\s+recent\s+discussions?)\b|最近(?:嘅)?(?:對話|討論)|歷程/i.exec(message);
+  addLookup(
+    recentThreadsMatch,
+    "get_my_recent_threads",
+    en ? "Review your recent threads" : "查看最近的討論",
+    en ? "Reads your Studio conversation titles" : "讀取你的工作室對話標題",
+  );
+  const reviewMatch = /\breview\s+history\b|\breviewer\s+feedback\b|\bfeedback\s+history\b|審核紀錄|審查紀錄|評語/i.exec(message);
+  addLookup(
+    reviewMatch,
+    "get_my_review_history",
+    en ? "Review your submission history" : "查看審核紀錄",
+    en ? "Reads reviewed mission submissions" : "讀取已審核的任務提交資料",
+  );
+  const walletMatch = /\bwallet(?:\s+(?:ledger|history))?\b|錢包(?:流水|紀錄)?/i.exec(message);
+  addLookup(
+    walletMatch,
+    "get_my_wallet_ledger",
+    en ? "Review your wallet ledger" : "查看錢包流水",
+    en ? "Reads recent points and cash ledger entries" : "讀取近期積分及現金紀錄",
+  );
+  const earningsHistoryMatch = /\b(?:earnings?|cash|income)\s+history\b|收益紀錄|收入紀錄/i.exec(message);
+  if (earningsHistoryMatch) {
+    addLookup(
+      earningsHistoryMatch,
+      "get_my_earnings_history",
+      en ? "Review your earnings history" : "查看收益紀錄",
+      en ? "Reads recent cash earnings entries" : "讀取近期現金收益紀錄",
+    );
+  } else {
+    const earningsMatch = /\bearnings?\b|\b(?:cash|income)\b|\bearned\b|收益|收入/i.exec(message);
+    addLookup(
+      earningsMatch,
+      "get_my_earnings",
+      en ? "Check your earnings balance" : "查看收益餘額",
+      en ? "Reads your cash earnings balance" : "讀取你的現金收益資料",
+    );
   }
-  const pointsMatch = /\bpoints?\b|\bbalance\b|積分|餘額/i.exec(message);
-  if (pointsMatch && has("get_my_points")) {
-    candidates.push({
-      index: pointsMatch.index,
-      step: lookupStep(
-        "get_my_points",
-        en ? "Check your points balance" : "查看積分餘額",
-        en ? "Reads your points balance" : "讀取你的積分資料",
-      ),
-    });
+  const pointsHistoryMatch = /\bpoints?\s+history\b|積分紀錄/i.exec(message);
+  if (pointsHistoryMatch) {
+    addLookup(
+      pointsHistoryMatch,
+      "get_my_points_history",
+      en ? "Review your points history" : "查看積分紀錄",
+      en ? "Reads recent point ledger entries" : "讀取近期積分紀錄",
+    );
+  } else {
+    const pointsMatch = /\bpoints?\b|\bbalance\b|積分|餘額/i.exec(message);
+    addLookup(
+      pointsMatch,
+      "get_my_points",
+      en ? "Check your points balance" : "查看積分餘額",
+      en ? "Reads your points balance" : "讀取你的積分資料",
+    );
   }
+  const redemptionsMatch = /\bredeem(?:ed|s)?\b|\bredemptions?\b|兌換|禮品/i.exec(message);
+  addLookup(
+    redemptionsMatch,
+    "get_my_redemptions",
+    en ? "Review your reward redemptions" : "查看兌換紀錄",
+    en ? "Reads your recent reward redemptions" : "讀取你近期的獎賞兌換資料",
+  );
+  const notificationsMatch = /\bnotifications?\b|通知/i.exec(message);
+  addLookup(
+    notificationsMatch,
+    "get_my_notifications",
+    en ? "Check your notifications" : "查看通知",
+    en ? "Reads your latest notifications" : "讀取你最新的通知",
+  );
   const trendsMatch = /trend|content angle|趨勢|內容方向/i.exec(message);
-  if (trendsMatch && has(LOCAL_CONNECTED_TRENDS_SKILL_ID)) {
-    candidates.push({
-      index: trendsMatch.index,
-      step: lookupStep(
-        LOCAL_CONNECTED_TRENDS_SKILL_ID,
-        en ? "Review current content trends" : "查看目前內容趨勢",
-        en ? "Connected skill · Local Trends" : "已連接技能 · 本機趨勢",
-      ),
-    });
-  }
+  addLookup(
+    trendsMatch,
+    LOCAL_CONNECTED_TRENDS_SKILL_ID,
+    en ? "Review current content trends" : "查看目前內容趨勢",
+    en ? "Connected skill · Local Trends" : "已連接技能 · 本機趨勢",
+  );
 
   candidates.sort((first, second) => first.index - second.index);
   const lookupSteps = candidates.map(candidate => candidate.step);
@@ -689,9 +1009,13 @@ export async function runSkillPlanRoutingLab(options: {
     const messages = buildPlanMessages({
       message: testCase.message,
       locale: testCase.locale,
-      metadata,
+      context: createPlanningContextManifest({
+        scope: CREATOR_STUDIO_PLAN_SCOPE,
+        contextVersion: LOCAL_EVALUATION_CONTEXT,
+        metadata,
+      }),
       history: testCase.history ?? [],
-      skills: registry.skills,
+      registry: registry.capabilityRegistry,
     });
     const plannerReply = await planner.chat({ messages, tools: [] });
     let actual: "direct" | "plan" | "invalid" = "invalid";

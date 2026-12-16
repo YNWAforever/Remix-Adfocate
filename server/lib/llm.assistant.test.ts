@@ -48,5 +48,22 @@ describe("chatComplete", () => {
     const res = await chatComplete({ messages: [{ role: "user", content: "x" }] });
     expect(res.content).toBe("hi");
     expect(res.toolCalls[0]).toEqual({ id: "t1", name: "get_my_points", arguments: "{}" });
+    expect(res.usage).toBeUndefined();
+  });
+
+  it("reports provider token usage without inventing missing counts", async () => {
+    process.env.AI_GATEWAY_API_KEY = "test";
+    mockFetchOnce({
+      choices: [{ message: { content: "hi" } }],
+      usage: { prompt_tokens: 12, completion_tokens: 3, total_tokens: 15 },
+    });
+    const res = await chatComplete({ messages: [{ role: "user", content: "x" }] });
+    expect(res.usage).toEqual({ inputTokens: 12, outputTokens: 3, totalTokens: 15 });
+    mockFetchOnce({
+      choices: [{ message: { content: "hi" } }],
+      usage: { input_tokens: 7 },
+    });
+    const partial = await chatComplete({ messages: [{ role: "user", content: "x" }] });
+    expect(partial.usage).toEqual({ inputTokens: 7 });
   });
 });
