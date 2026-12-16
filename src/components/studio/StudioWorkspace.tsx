@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { STUDIO_SKILL_PLANNER_PREVIEW } from "@/lib/features";
 import { createStudioSkillPlanClient } from "@/lib/studio/skillPlanClient";
@@ -12,6 +12,7 @@ import { assistantChatWithFallback } from "@/lib/assistantStream";
 import type { ActiveMissionWorkspace } from "@/lib/activeMission";
 import { buildSharedCaption } from "@/lib/studio/policy";
 import { copySavedBrief } from "@/lib/studio/savedOutputs";
+import { CHAT_NOTE_LIMIT, CHAT_NOTES_MAX, chatNotesKey, readChatNotes, writeChatNotes, type StudioChatNote } from "@/lib/studio/chatNotes";
 import { SavedOutputCards } from "./SavedOutputCards";
 import { useStudioCommand, useRefreshThreadTitle, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
 import type { StudioBrief, StudioDetail, StudioSection, StudioShare } from "@/lib/studio/types";
@@ -25,6 +26,7 @@ import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, StudioProgr
 import { StudioTranscript, ToolSummary } from "./StudioTranscript";
 import { StudioMessageSearch } from "./StudioMessageSearch";
 import { StudioConversationOutline } from "./StudioConversationOutline";
+import { StudioNotes } from "./StudioNotes";
 import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
@@ -299,9 +301,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   const tx = useStudioText(), client = useQueryClient();
   const composerDraftCacheKey = composerDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
-  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill">(skill ? "skill" : "chat");
+  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill"|"notes">(skill ? "skill" : "chat");
   const [input, setInput] = useState(() =>
     readComposerDraft(composerDraftCacheKey) ?? (detail.messages.length ? "" : detail.thread.initial_prompt ?? ""));
+  const notesCacheKey = chatNotesKey(getWorkspaceSlug(), identityKey, detail.thread.id);
+  const [notes, setNotes] = useState<StudioChatNote[]>(() => readChatNotes(notesCacheKey));
+  useEffect(() => writeChatNotes(notesCacheKey, notes), [notesCacheKey, notes]);
   const [clearedDraft, setClearedDraft] = useState<ClearedDraft | null>(null);
   const composerSelection = useRef({ start: input.length, end: input.length });
   const threadElement = useRef<HTMLDivElement>(null);
@@ -878,7 +883,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       return true;
     },
   }));
-  const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles]] as const;
+  const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles],["notes","筆記","Notes",StickyNote]] as const;
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
@@ -1003,6 +1008,29 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     }
     composer.current?.focus({ preventScroll: true });
   }
+  function keepNote(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    if (notes.some(note => note.text.trim() === clean)) {
+      setFeedback(tx("這段內容已在對話筆記中。", "This passage is already in Chat notes."));
+      return;
+    }
+    if (notes.length >= CHAT_NOTES_MAX) {
+      setFeedback(tx(`對話筆記最多可有 ${CHAT_NOTES_MAX} 則。`, `Chat notes can hold up to ${CHAT_NOTES_MAX} items.`));
+      return;
+    }
+    const kept = clean.slice(0, CHAT_NOTE_LIMIT);
+    setNotes(current => [...current, { id: crypto.randomUUID(), text: kept }]);
+    setFeedback(clean.length > CHAT_NOTE_LIMIT
+      ? tx(`回覆較長，已保留前 ${CHAT_NOTE_LIMIT} 個字元。`, `The reply was long, so the first ${CHAT_NOTE_LIMIT} characters were kept.`)
+      : tx("已加入對話筆記。", "Added to Chat notes."));
+  }
+  function insertNote(text: string) {
+    if (!canInsert || !appendToDraft(text)) return false;
+    if (!split) setTab("chat");
+    composer.current?.focus({ preventScroll: true });
+    return true;
+  }
   function jumpToMessage(id: string) {
     targetMessage.current = id;
     outlineTrigger.current = null;
@@ -1091,6 +1119,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             composer.current?.focus({ preventScroll: true });
             return true;
           } : undefined}
+          onKeep={keepNote}
           onDraft={canUseReply ? text => {
             const parts = replySections(text);
             if (!parts) return;
@@ -1207,6 +1236,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           if (!actions?.composer.current?.insert({text})) return false;
           composer.current?.focus(); return true;
         }}/></div>
+      <div hidden={tab !== "notes"} id="studio-panel-notes" role="tabpanel" aria-labelledby="studio-tab-notes" className="s-stack">
+        <StudioNotes notes={notes} onChange={setNotes} onInsert={insertNote} canInsert={canInsert}/>
+      </div>
 
         {!briefOpen && tab !== "chat" && <button className="cs-action cs-return" onClick={() => { setTab("chat"); composer.current?.focus(); }}>
           <MessageCircle/>{tx("返回對話", "Back to chat")}</button>}

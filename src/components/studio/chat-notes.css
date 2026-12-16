@@ -1,0 +1,31 @@
+.cs-chat-notes { display: grid; gap: 14px; min-width: 0; }
+.cs-notes-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.cs-notes-head > div { display: grid; gap: 3px; min-width: 0; }
+.studio .cs-notes-head h2 { margin: 0; font-size: 19px; line-height: 1.3; }
+.cs-notes-head small { color: var(--s-muted); font-size: 13px; line-height: 1.45; }
+.cs-notes-head .s-btn { gap: 6px; }
+.cs-notes-head .s-btn svg, .cs-chat-note svg { width: 17px; height: 17px; }
+.cs-notes-undo {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border-radius: 12px; background: #fff2f9; color: #6c2850; font-size: 13px;
+}
+.cs-notes-error { margin: 0; color: #8b2424; font-size: 13px; }
+.cs-notes-empty { margin: 0; padding: 28px 14px; border: 1px dashed var(--s-line); border-radius: 16px; text-align: center; }
+.cs-notes-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cs-chat-note {
+  display: grid; gap: 8px; min-width: 0; padding: 12px;
+  border: 1px solid var(--s-line); border-radius: 16px; background: white;
+}
+.cs-chat-note:focus-within { border-color: #d673ae; box-shadow: 0 0 0 3px #c4007a0b; }
+.cs-chat-note label { font-size: 12px; font-weight: 600; color: var(--s-muted); }
+.studio .cs-chat-note textarea { min-height: 92px; resize: vertical; line-height: 1.55; font-size: 16px; }
+.cs-chat-note footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cs-chat-note footer .s-btn { min-height: 42px; padding: 8px 14px; font-size: 13px; }
+.cs-chat-note footer .cs-quiet { min-height: 40px; }
+.cs-chat-note footer .cs-note-remove { margin-left: auto; color: #963a28; }
+@media (max-width: 420px) {
+  .cs-notes-head > div { flex-basis: 100%; }
+  .cs-notes-head .s-btn { width: 100%; justify-content: center; }
+  .cs-chat-note footer .s-btn { flex: 1 1 auto; justify-content: center; }
+  .cs-chat-note footer .cs-note-remove { margin-left: 0; }
+}
