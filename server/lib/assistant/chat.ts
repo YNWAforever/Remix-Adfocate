@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { embedTexts, chatComplete, type ChatMessage, type ToolCall, type ToolDef } from "../llm.js";
+import { embedTexts, chatComplete, type ChatMessage, type ChatUsage, type ToolCall, type ToolDef } from "../llm.js";
 import { retrieveContext, retrieveAssistContext } from "./retrieve.js";
 import { creativeTasks } from "../../../src/lib/studio/creativeTasks.js";
 import { buildSystemPrompt } from "./prompt.js";
@@ -12,7 +12,7 @@ import type { ApprovedPlanConstraint } from "../../../src/lib/studio/skillPlan.j
 
 export interface AssistantProvider {
   embed: (texts: string[], signal?: AbortSignal) => Promise<number[][]>;
-  chat: (opts: { messages: ChatMessage[]; tools?: typeof TOOL_DEFS; signal?: AbortSignal; onDelta?: (text: string) => void | Promise<void> }) => Promise<{ content: string | null; toolCalls: ToolCall[] }>;
+  chat: (opts: { messages: ChatMessage[]; tools?: typeof TOOL_DEFS; signal?: AbortSignal; onDelta?: (text: string) => void | Promise<void> }) => Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }>;
 }
 export const liveProvider: AssistantProvider = {
   embed: embedTexts,

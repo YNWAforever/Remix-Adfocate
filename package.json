@@ -21,6 +21,8 @@
     "test:release-workflow": "vitest run scripts/release/supabase-workflow-contract.test.ts",
     "test:release-foundation": "vitest run scripts/release --reporter=dot",
     "studio:plan-eval": "vite-node --script scripts/studio-skill-plan-routing-eval.ts",
+    "studio:plan-shadow": "vite-node --script scripts/studio-skill-plan-shadow-eval.ts",
+    "buyer:plan-dry-run": "vite-node --script scripts/buyer-os-plan-dry-run.ts",
     "release:check": "npm run release:manifest:check && npm run test:release-foundation && npm run type-check",
     "release:rehearse": "vite-node scripts/release/rehearsal.ts",
     "release:manifest:write": "vite-node --script scripts/release/manifest-cli.ts write",

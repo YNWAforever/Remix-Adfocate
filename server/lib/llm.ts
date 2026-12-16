@@ -210,6 +210,29 @@ export interface ToolDef {
   function: { name: string; description: string; parameters: Record<string, unknown> };
 }
 export interface ToolCall { id: string; name: string; arguments: string; }
+export type ChatUsage = Readonly<{
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+}>;
+
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
+}
+
+function parseChatUsage(value: unknown): ChatUsage | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const inputTokens = tokenCount(raw.prompt_tokens) ?? tokenCount(raw.input_tokens);
+  const outputTokens = tokenCount(raw.completion_tokens) ?? tokenCount(raw.output_tokens);
+  const totalTokens = tokenCount(raw.total_tokens);
+  if (inputTokens === undefined && outputTokens === undefined && totalTokens === undefined) return undefined;
+  return {
+    ...(inputTokens !== undefined ? { inputTokens } : {}),
+    ...(outputTokens !== undefined ? { outputTokens } : {}),
+    ...(totalTokens !== undefined ? { totalTokens } : {}),
+  };
+}
 
 function required(endpoint: AiEndpoint, what: string): AiEndpoint & { key: string } {
   if (!endpoint.key) throw new Error(`${what} is not configured: set AI_API_KEY (or AI_GATEWAY_API_KEY) and a valid AI_BASE_URL`);
@@ -241,7 +264,7 @@ export async function chatComplete(opts: {
   tools?: ToolDef[];
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
-}): Promise<{ content: string | null; toolCalls: ToolCall[] }> {
+}): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
   const endpoint = required(chatEndpoint(), "AI chat");
   const { baseUrl: base, key, model } = endpoint;
   const res = await fetch(`${base}/chat/completions`, {
@@ -263,11 +286,14 @@ export async function chatComplete(opts: {
   if (!opts.onDelta) {
     const json = (await res.json()) as {
       choices: Array<{ message: { content: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> } }>;
+      usage?: unknown;
     };
     const msg = json.choices[0]?.message;
+    const usage = parseChatUsage(json.usage);
     return {
       content: msg?.content ?? null,
       toolCalls: (msg?.tool_calls ?? []).map((t) => ({ id: t.id, name: t.function.name, arguments: t.function.arguments })),
+      ...(usage ? { usage } : {}),
     };
   }
   const body = res.body;
@@ -277,6 +303,7 @@ export async function chatComplete(opts: {
   const toolCalls = new Map<number, { id: string; name: string; arguments: string }>();
   let content = "";
   let buffer = "";
+  let usage: ChatUsage | undefined;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
@@ -291,7 +318,9 @@ export async function chatComplete(opts: {
       if (!data || data === "[DONE]") continue;
       const chunk = JSON.parse(data) as {
         choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }>;
+        usage?: unknown;
       };
+      usage = parseChatUsage(chunk.usage) ?? usage;
       const delta = chunk.choices?.[0]?.delta;
       if (!delta) continue;
       if (delta.content) {
@@ -311,5 +340,6 @@ export async function chatComplete(opts: {
   return {
     content: content || null,
     toolCalls: [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).filter((call) => call.name),
+    ...(usage ? { usage } : {}),
   };
 }

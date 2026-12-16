@@ -23,6 +23,7 @@ import { loadAssistantProgress, recordAssistantProgress } from "../lib/assistant
 import { planContentHash, planMessageHash, planSigningConfigured, signPlanToken, verifyPlanToken, type PlanTokenPayload } from "../lib/assistant/planToken.js";
 import { buildApprovedPlanConstraint, buildPlanMessages, buildPlanSkillRegistry, buildPlanResults, parsePlannerResponse, parseSelectedStepIds, parseSubmittedPlan } from "../lib/assistant/skillPlanner.js";
 import { planInstruction, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
+import { buildStudioPlanningContext } from "../lib/studio/planningContext.js";
 import {
   buildStoredPlanReceipt,
   parseStoredPlanReceipt,
@@ -595,20 +596,16 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       const parsed = await withProviderDeadline(async signal => {
         const mcp = await mcpFor({ store, creatorId, workspaceId, requestId: input.requestId, signal });
         const registry = buildPlanSkillRegistry(mcp?.defs ?? []);
-        const brandName = typeof loaded.context.brand?.name === "string" ? loaded.context.brand.name : "";
+        const context = buildStudioPlanningContext({
+          contextVersion: loaded.contextVersion,
+          context: loaded.context,
+        });
         const messages = buildPlanMessages({
           message: input.message,
           locale: input.locale,
-          metadata: {
-            title: loaded.context.title,
-            topic: loaded.context.topic,
-            ...(brandName ? { brandName } : {}),
-            hasMission: Boolean(loaded.context.mission),
-            sourceCount: loaded.context.sources.length,
-            hasMemoryPreferences: Array.isArray(loaded.context.brand?.preferences) && loaded.context.brand.preferences.length > 0,
-          },
+          context,
           history: loaded.history,
-          skills: registry.skills,
+          registry: registry.capabilityRegistry,
         });
         const reply = await planner.chat({ messages, tools: [], signal });
         signal.throwIfAborted();

@@ -9,6 +9,10 @@ import {
   parseSelectedStepIds,
   parseSubmittedPlan,
 } from "../lib/assistant/skillPlanner";
+import {
+  CREATOR_STUDIO_PLAN_SCOPE,
+  createPlanningContextManifest,
+} from "../../src/lib/planning/contracts";
 
 const connectedDef = (name: string) => ({
   type: "function" as const,
@@ -42,12 +46,17 @@ describe("Skill Planner plan validation", () => {
   });
 
   it("builds untrusted planning messages with only metadata, recent history and skill descriptions", () => {
+    const registry = buildPlanSkillRegistry();
     const messages = buildPlanMessages({
       message: "Check my points and draft a caption",
       locale: "zh-HK",
-      metadata: { title: "Coffee brief", topic: "creation", brandName: "Island Coffee", hasMission: true, sourceCount: 2, hasMemoryPreferences: true },
+      context: createPlanningContextManifest({
+        scope: CREATOR_STUDIO_PLAN_SCOPE,
+        contextVersion: "studio:test",
+        metadata: { title: "Coffee brief", topic: "creation", brandName: "Island Coffee", hasMission: true, sourceCount: 2, hasMemoryPreferences: true },
+      }),
       history: [{ role: "user", content: "Earlier message" }, { role: "assistant", content: "Earlier answer" }],
-      skills: [{ id: "get_my_points", source: "builtin", description: "Read balance" }],
+      registry: registry.capabilityRegistry,
     });
     expect(messages[0].role).toBe("system");
     expect(messages[0].content).toContain("untrusted data");
@@ -56,6 +65,11 @@ describe("Skill Planner plan validation", () => {
     const body = JSON.parse(messages[1].content);
     expect(body.message).toBe("Check my points and draft a caption");
     expect(body.context).toEqual({ title: "Coffee brief", topic: "creation", brandName: "Island Coffee", hasMission: true, sourceCount: 2, hasMemoryPreferences: true });
+    expect(body.planning).toEqual({
+      manifestVersion: 1,
+      capabilityRegistryVersion: 1,
+      scope: "creator-studio",
+    });
     expect(body.recent).toHaveLength(2);
   });
 
