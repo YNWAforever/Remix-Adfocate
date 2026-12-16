@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, Coins, Compass, FolderOpen, Gift, History, LayoutGrid, List as ListIcon, ListChecks, LockKeyhole, Menu, MessageCircle, MessageSquarePlus, PanelLeft, Plus, Search, Settings2, Sparkles, SquarePen, Store, UserRound } from "lucide-react";
+import { ArrowUpRight, Bell, ChevronDown, ChevronLeft, ChevronRight, Coins, Compass, FolderOpen, Gift, History, LayoutGrid, List as ListIcon, ListChecks, LockKeyhole, Menu, MessageCircle, MessageSquarePlus, PanelLeft, Pencil, Plus, Search, Settings2, Sparkles, SquarePen, Store, UserRound } from "lucide-react";
 import { LangToggle } from "@/components/LangToggle";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { useStudioReview } from "@/lib/studio/review";
 import { StudioLogo, useStudioText } from "./StudioPrimitives";
 import { destinationGroups } from "./StudioShell";
 import { StudioDialog } from "./StudioBrandSettings";
+import { StudioChatTitleDialog } from "./StudioChatTitleDialog";
 import { GrowthImageWorkspaceEntry } from "./GrowthImageWorkspaceEntry";
 import { activeWork, StudioMissions, StudioWork, StudioLibrary, StudioRewards, StudioInbox } from "./StudioPanels";
 import { StudioTools } from "./StudioTools";
@@ -26,6 +27,7 @@ type Props = {
   thread?: StudioThread; threads?: StudioThread[]; page: number; hasNext: boolean;
   onPage: (page: number) => void; onRetry?: () => void;
   onDescribeThread?: () => void; describePending?: boolean; describeError?: string;
+  onRenameThread?: (title: string) => Promise<boolean>;
 };
 type Destination = { path: string; label: string };
 type Screen = StudioPanel | Destination;
@@ -39,13 +41,15 @@ const destinations = [
   ["menu","更多功能","More",LayoutGrid],
 ] as const;
 
-export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry, onDescribeThread, describePending, describeError }: Props) {
+export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry, onDescribeThread, describePending, describeError, onRenameThread }: Props) {
   const tx = useStudioText(), {t} = useI18n();
   const review = useStudioReview();
   const [collapsed, setCollapsed] = useState(false);
   const [screens, setScreens] = useState<Screen[]>([]);
   const [filter, setFilter] = useState("");
   const [note, setNote] = useState("");
+  const [editingTitle, setEditingTitle] = useState(false);
+  const titleTrigger = useRef<HTMLButtonElement>(null);
   const composer = useRef<StudioComposer>(null);
   const imageDirty = useRef(false);
   const screen = screens.at(-1);
@@ -54,6 +58,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
   const unread = useUnreadCount(review?.request);
   const denied = [mine,balance,unread].some(q=>q.isError && q.error instanceof ApiError && q.error.status===401);
   useEffect(()=>{ if(denied) onLoginRequired(); },[denied,onLoginRequired]);
+  useEffect(()=>{ setEditingTitle(false); },[thread?.id]);
   if (denied) return null;
   const work = activeWork(mine.isError ? [] : mine.data ?? []);
   const points = balance.isError ? undefined : balance.data?.balance;
@@ -81,6 +86,10 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
       return;
     }
     setScreens(previous=>[...previous,target]);
+  }
+  function closeTitleEditor() {
+    setEditingTitle(false);
+    requestAnimationFrame(()=>titleTrigger.current?.focus({ preventScroll: true }));
   }
   function insert(item: StudioInsert) {
     if (!composer.current?.insert(item)) {
@@ -192,7 +201,13 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
             </select>
           </label> : <span className="cs-brand">{tx("工作室","Studio")}</span>}
           <span className="cs-separator">/</span>
-          <div className="cs-title">{thread?<><h1 title={thread.title}>{thread.title}</h1><button type="button" className="cs-icon cs-describe"
+          <div className="cs-title">{thread?<><h1 title={thread.title}>{onRenameThread
+            ? <button ref={titleTrigger} type="button" className="cs-title-edit" disabled={describePending}
+                aria-label={tx(`重新命名對話：${thread.title}`, `Rename chat: ${thread.title}`)}
+                aria-haspopup="dialog" title={tx("重新命名對話", "Rename chat")} onClick={()=>setEditingTitle(true)}>
+                <span>{thread.title}</span><Pencil aria-hidden="true"/>
+              </button>
+            : thread.title}</h1><button type="button" className="cs-icon cs-describe"
             aria-label={describePending ? tx("重新命名中…","Renaming…") : tx("依對話重新命名","Describe this thread")}
             title={describeError || (describePending ? tx("重新命名中…","Renaming…") : tx("依對話重新命名","Describe this thread"))}
             aria-busy={describePending || undefined} disabled={describePending} onClick={()=>onDescribeThread?.()}><Sparkles aria-hidden="true"/></button>
@@ -251,6 +266,8 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
         </div>}
         {note && <div role="alert" className="hub-alert">{note}</div>}
       </StudioDialog>}
+      {editingTitle && thread && onRenameThread && <StudioChatTitleDialog key={thread.id} title={thread.title}
+        onSave={onRenameThread} onClose={closeTitleEditor}/>}
     </div>
   </StudioActions.Provider>;
 }

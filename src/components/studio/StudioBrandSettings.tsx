@@ -6,9 +6,9 @@ import { brandFields, MAX_MEMORIES, MEMORY_LENGTH, recordSuggestionReview, type 
 import { useStudioText } from "./StudioPrimitives";
 import { useStudioReview } from "@/lib/studio/review";
 
-export function StudioDialog({ title, onClose, onBack, children, className = "" }: {
+export function StudioDialog({ title, onClose, onBack, children, className = "", closeDisabled = false }: {
   title: string; onClose: () => void; children: ReactNode; className?: string;
-  onBack?: () => void;
+  onBack?: () => void; closeDisabled?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const tx = useStudioText();
@@ -18,10 +18,10 @@ export function StudioDialog({ title, onClose, onBack, children, className = "" 
     return () => dialog.close();
   }, []);
   return <dialog ref={ref} className={`cs-dialog ${className}`} aria-label={title}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
+    onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose(); }}>
     <div>
       <header>{onBack && <button type="button" className="cs-icon" aria-label={tx("返回", "Back")} onClick={onBack}><ArrowLeft/></button>}
-        <h2>{title}</h2><button type="button" className="cs-icon" aria-label={tx("關閉", "Close")} onClick={onClose}><X/></button></header>
+        <h2>{title}</h2><button type="button" className="cs-icon" aria-label={tx("關閉", "Close")} disabled={closeDisabled} onClick={onClose}><X/></button></header>
       {children}
     </div>
   </dialog>;

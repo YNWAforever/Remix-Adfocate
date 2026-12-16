@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
@@ -1393,6 +1393,92 @@ it("renames the thread from the latest substantive turn",async()=>{
   render(<StudioWorkspace threadId="thread"/>);
   fireEvent.click(screen.getByRole("button",{name:"依對話重新命名"}));
   await waitFor(()=>expect(h.title).toHaveBeenCalledWith({id:"thread",title:"Write a 30-second reel script for the launch"}));
+});
+describe("manual chat title editing",()=>{
+  let restoreDialog:()=>void;
+  beforeEach(()=>{restoreDialog=mockStudioDialog();});
+  afterEach(()=>restoreDialog());
+  it("saves a trimmed title while keeping the same thread, draft and focus",async()=>{
+    h.title.mockResolvedValue({id:"thread",title:"Weekend café"});
+    render(<StudioWorkspace threadId="thread"/>);
+    const draft=screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"Keep this draft"}});
+    const trigger=screen.getByRole("button",{name:"重新命名對話：Tea brief"});
+    fireEvent.click(trigger);
+    const dialog=within(screen.getByRole("dialog",{name:"重新命名對話"}));
+    const input=dialog.getByRole("textbox",{name:"對話標題"});
+    expect(input).toHaveValue("Tea brief");
+    await waitFor(()=>expect(input).toHaveFocus());
+    fireEvent.change(input,{target:{value:"  週末咖啡店  "}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    await waitFor(()=>expect(h.title).toHaveBeenCalledWith({id:"thread",title:"週末咖啡店"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(()=>expect(trigger).toHaveFocus());
+    expect(draft).toHaveValue("Keep this draft");
+    expect(screen.getByRole("heading",{level:1})).toHaveTextContent("Tea brief");
+  });
+  it("rejects empty, overlength and control-character titles and allows cancellation",async()=>{
+    render(<StudioWorkspace threadId="thread"/>);
+    const trigger=screen.getByRole("button",{name:"重新命名對話：Tea brief"});
+    fireEvent.click(trigger);
+    const dialog=within(screen.getByRole("dialog",{name:"重新命名對話"}));
+    const input=dialog.getByRole("textbox",{name:"對話標題"});
+    fireEvent.change(input,{target:{value:"   "}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    expect(dialog.getByRole("alert")).toHaveTextContent("請輸入對話標題。");
+    expect(input).toHaveAttribute("aria-invalid","true");
+    fireEvent.change(input,{target:{value:"🎬".repeat(73)}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    expect(dialog.getByRole("alert")).toHaveTextContent("標題最多可有 72 個字元。");
+    fireEvent.change(input,{target:{value:"Bad\u0001title"}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    expect(dialog.getByRole("alert")).toHaveTextContent("標題不可包含控制字元。");
+    fireEvent.change(input,{target:{value:"Unused title"}});
+    expect(dialog.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button",{name:"取消"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(()=>expect(trigger).toHaveFocus());
+    expect(h.title).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading",{level:1})).toHaveTextContent("Tea brief");
+  });
+  it("prevents duplicate saves and keeps the edited title after a failure for retry",async()=>{
+    let rejectFirst:(reason?:unknown)=>void=()=>undefined;
+    h.title.mockImplementationOnce(()=>new Promise((_,reject)=>{rejectFirst=reject;}))
+      .mockResolvedValueOnce({id:"thread",title:"Fresh title"});
+    render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.click(screen.getByRole("button",{name:"重新命名對話：Tea brief"}));
+    const dialog=within(screen.getByRole("dialog",{name:"重新命名對話"}));
+    const input=dialog.getByRole("textbox",{name:"對話標題"});
+    fireEvent.change(input,{target:{value:"Fresh title"}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    await waitFor(()=>expect(h.title).toHaveBeenCalledTimes(1));
+    expect(input).toBeDisabled();
+    expect(dialog.getByRole("button",{name:"儲存中…"})).toBeDisabled();
+    expect(dialog.getByRole("button",{name:"取消"})).toBeDisabled();
+    expect(dialog.getByRole("button",{name:"關閉"})).toBeDisabled();
+    fireEvent.click(dialog.getByRole("button",{name:"儲存中…"}));
+    expect(h.title).toHaveBeenCalledTimes(1);
+    rejectFirst(new ApiError(503,"busy","offline"));
+    await waitFor(()=>expect(dialog.getByRole("alert")).toHaveTextContent("未能儲存新標題，原標題仍保留。"));
+    expect(input).toHaveValue("Fresh title");
+    expect(input).toBeEnabled();
+    await waitFor(()=>expect(input).toHaveFocus());
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(h.title).toHaveBeenCalledTimes(2);
+    expect(h.title).toHaveBeenLastCalledWith({id:"thread",title:"Fresh title"});
+  });
+  it("requires login when a manual title save returns 401",async()=>{
+    h.title.mockRejectedValue(new ApiError(401,"no_auth","PRIVATE_TITLE_ERROR"));
+    render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.click(screen.getByRole("button",{name:"重新命名對話：Tea brief"}));
+    const dialog=within(screen.getByRole("dialog",{name:"重新命名對話"}));
+    fireEvent.change(dialog.getByRole("textbox",{name:"對話標題"}),{target:{value:"Private title"}});
+    fireEvent.click(dialog.getByRole("button",{name:"儲存標題"}));
+    await screen.findByRole("link",{name:"前往登入"});
+    expect(h.title).toHaveBeenCalledTimes(1);
+    expect(document.body).not.toHaveTextContent("PRIVATE_TITLE_ERROR");
+  });
 });
 
 it("copies the whole brief and a single section to the clipboard",async()=>{

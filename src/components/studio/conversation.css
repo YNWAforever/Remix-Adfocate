@@ -62,6 +62,15 @@
 .cs-title,.cs-title h1 { min-width: 0; }
 .cs-title,.studio .cs-title h1 { font-size: 14px; font-weight: 500; line-height: 1.5; letter-spacing: 0; }
 .cs-title { display: flex; align-items: center; gap: 4px; }
+.cs-title h1 { display: flex; flex: 1; }
+.cs-title-edit {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 42px;
+  padding: 3px 5px; border: 0; border-radius: 8px; background: transparent; color: inherit;
+  font: inherit; line-height: inherit; text-align: left;
+}
+.cs-title-edit > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-title-edit > svg { width: 13px; height: 13px; flex: none; opacity: .65; }
+.cs-title-edit:focus-visible { outline: 2px solid var(--a-magenta); outline-offset: -2px; }
 .cs-title .cs-describe { width: 28px; height: 28px; flex: none; color: #94045f; }
 .cs-title .cs-describe[aria-busy=true] { opacity: .5; }
 .cs-title .cs-title-error { font-size: 11px; color: #963a28; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -188,6 +197,7 @@
 .cs-progress-dialog { max-width: min(94vw,760px); }
 @media (hover:hover) {
   .cs-frame :is(.cs-icon,.cs-quiet,.cs-lang,.cs-brand,.cs-action,.cs-tabs button,.cs-history a,.cs-destinations a,.cs-rail footer button,.cs-drawer footer button):hover:not(:disabled) { background: #efefed; color: #141414; }
+  .cs-frame .cs-title-edit:hover:not(:disabled) { background: #efefed; color: #141414; }
   .cs-frame :is(.cs-send,.cs-new,.cs-primary):hover:not(:disabled) { background: #a10065; color: white; }
   .cs-chip:hover { border-color: #df9dc6; background: #fff6fb; }
 }

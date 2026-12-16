@@ -155,12 +155,27 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
       setTitleError(tx("未能重新命名，標題仍保留。", "Couldn't rename; the title is unchanged."));
     }
   }
+  async function renameThread(title: string) {
+    if (!current || titleMutation.isPending) return false;
+    setTitleError("");
+    try {
+      await titleMutation.mutateAsync({ id: current.thread.id, title });
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setCommandLoginRequired(true);
+        return false;
+      }
+      return false;
+    }
+  }
   return <StudioFrame me={me.data} onLoginRequired={onLoginRequired} brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
       onRetry={history.isError ? () => void history.refetch() : undefined}
       onDescribeThread={current && current.messages.length > 0 ? () => void describeThread() : undefined}
-      describePending={titleMutation.isPending} describeError={titleError}>
+      describePending={titleMutation.isPending} describeError={titleError}
+      onRenameThread={current ? renameThread : undefined}>
     {profiles.isError && <StudioError onRetry={() => void profiles.refetch()}>{tx("未能載入品牌設定。", "Could not load brand settings.")}</StudioError>}
     {me.isError ? <StudioError onRetry={() => void me.refetch()}/> :
       me.isPending || (threadId && detail.isPending) ? <p role="status">{tx("正在打開對話…", "Opening chat…")}</p> :
