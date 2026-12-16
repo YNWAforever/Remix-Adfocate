@@ -9,12 +9,12 @@ import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
-const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
+const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -100,7 +100,7 @@ beforeEach(()=>{
   brandSupport.brands=[];
   h.blocker=null;
   h.error=null;h.refetch.mockReset();
-  h.historyError=null;h.history=[];
+  h.historyError=null;h.history=[];h.nextPage=null;h.threadArgs=[];
   h.chat.mockReset();
   h.pending=false;h.mutate.mockReset();h.title.mockReset();h.titlePending=false;h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
 });
@@ -1334,6 +1334,19 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getByText("1 個記憶")).toBeInTheDocument();
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
+});
+it("searches all chats through the active brand and retains the query while paging",async()=>{
+  h.history=Array.from({length:6},(_,index)=>({id:`thread-${index}`,title:`Chat ${index}`}));
+  h.nextPage=1;
+  render(<StudioWorkspace/>);
+  const search=screen.getByRole("searchbox",{name:"搜尋對話"});
+  fireEvent.change(search,{target:{value:"  咖啡  "}});
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[4]).toBe("咖啡"),{timeout:1500});
+  expect(h.threadArgs.at(-1)?.[0]).toBe(0);
+  fireEvent.click(screen.getByRole("button",{name:"更早的討論"}));
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[0]).toBe(1));
+  expect(h.threadArgs.at(-1)?.[4]).toBe("咖啡");
+  expect(search).toHaveValue("  咖啡  ");
 });
 
 it("restores an unsaved brief for the current revision and clears it after save",async()=>{

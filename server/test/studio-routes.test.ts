@@ -8,7 +8,9 @@ vi.mock("../lib/supabase",()=>{
     const read={table,filters:[] as Array<[string,unknown]>,selection:""};mock.reads.push(read);
     const filter = (key:string,value:unknown)=>{read.filters.push([key,value]);return q;};
     const write:{values?:Record<string,unknown>}={};
-    const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
+    const q={select:(fields:string)=>{read.selection=fields;return q;},eq:filter,is:filter,
+      ilike:(key:string,value:unknown)=>{read.filters.push([`${key}.ilike`,value]);return q;},
+      order:()=>q,range:()=>q,limit:()=>q,maybeSingle:()=>q,
       update:(values:Record<string,unknown>)=>{write.values=values;return q;},
       then:(resolve:(value:unknown)=>unknown)=>Promise.resolve({
         data:write.values&&mock.rows[table]&&typeof mock.rows[table]==="object"
@@ -70,6 +72,33 @@ it("uses the owner-scoped personal history on the old schema and projects only s
   expect(await response.json()).toEqual({threads:[{id:"example",title:"Tea"}],nextPage:null});
   expect(mock.reads[0].filters).toContainEqual(["brand_id",null]);
   expect(mock.reads[1].filters).toEqual([["creator_id",actor],["workspace_id",workspace]]);
+});
+it("searches all owned chats in the active brand and escapes LIKE wildcards",async()=>{
+  const brand=crypto.randomUUID();
+  mock.rows.studio_threads=[];
+  const search="50%_\\tea";
+  const response=await app.request(`/studio/threads?brand=${brand}&page=2&q=${encodeURIComponent(search)}`);
+  expect(response.status).toBe(200);
+  expect(mock.reads).toHaveLength(1);
+  expect(mock.reads[0].filters).toContainEqual(["creator_id",actor]);
+  expect(mock.reads[0].filters).toContainEqual(["workspace_id",workspace]);
+  expect(mock.reads[0].filters).toContainEqual(["brand_id",brand]);
+  expect(mock.reads[0].filters).toContainEqual(["title.ilike","%50\\%\\_\\\\tea%"]);
+});
+it("rejects overlong or control-character chat searches before reading private history",async()=>{
+  expect((await app.request("/studio/threads?q="+encodeURIComponent("x".repeat(73)))).status).toBe(400);
+  expect((await app.request("/studio/threads?q=%00")).status).toBe(400);
+  expect(mock.reads).toHaveLength(0);
+});
+it("applies chat search to the legacy personal history without weakening brand checks",async()=>{
+  mock.errors.push(missingBrandColumn);
+  mock.rows.studio_threads=[];
+  const response=await app.request("/studio/threads?q=tea");
+  expect(response.status).toBe(200);
+  expect(mock.reads).toHaveLength(2);
+  expect(mock.reads[1].filters).toContainEqual(["creator_id",actor]);
+  expect(mock.reads[1].filters).toContainEqual(["workspace_id",workspace]);
+  expect(mock.reads[1].filters).toContainEqual(["title.ilike","%tea%"]);
 });
 it("returns only the thread fields needed by its owner on the old schema",async()=>{
   const id=crypto.randomUUID();
