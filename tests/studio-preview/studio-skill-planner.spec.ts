@@ -29,7 +29,9 @@ for (const width of [320, 375, 768, 1280]) {
 
       const plan = page.locator(".cs-skill-plan");
       await expect(plan).toBeVisible();
-      await expect(plan.getByRole("heading", { name: en ? "Proposed plan" : "建議計劃" })).toBeVisible();
+      const previewHeading = plan.getByRole("heading", { name: en ? "Proposed plan" : "建議計劃" });
+      await expect(previewHeading).toBeVisible();
+      await expect(previewHeading).toBeFocused();
       await expect(plan).toContainText(en ? "3 steps" : "3 個步驟");
       await expect(draft).toHaveValue(request);
       await expect(button(en ? "Send" : "送出")).toBeDisabled();
@@ -44,6 +46,7 @@ for (const width of [320, 375, 768, 1280]) {
 
       await plan.getByRole("button", { name: en ? "Add instruction" : "加入指示" }).click();
       const instruction = plan.getByRole("textbox", { name: en ? /Additional instruction/ : /補充指示/ });
+      await expect(instruction).toBeFocused();
       await instruction.fill(en ? "Keep the tone warm and practical." : "保持親切、實用。");
       const run = plan.getByRole("button", { name: en ? "Run 2 steps" : "執行 2 個步驟" });
       await run.scrollIntoViewIfNeeded();
@@ -51,7 +54,9 @@ for (const width of [320, 375, 768, 1280]) {
       expect(await plan.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await run.click();
 
-      await expect(plan.getByRole("heading", { name: en ? "Plan completed" : "計劃完成" })).toBeVisible();
+      const completedHeading = plan.getByRole("heading", { name: en ? "Plan completed" : "計劃完成" });
+      await expect(completedHeading).toBeVisible();
+      await expect(completedHeading).toBeFocused();
       await expect(plan).toContainText(en ? "2 of 2 steps" : "2 / 2 步完成");
       await plan.getByText(en ? "Show details" : "查看詳情", { exact: true }).click();
       await expect(plan.getByText(en ? "Completed" : "已完成", { exact: true })).toHaveCount(2);

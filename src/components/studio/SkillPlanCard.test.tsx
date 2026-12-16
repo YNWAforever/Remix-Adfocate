@@ -33,6 +33,24 @@ const plan: StudioPlan = {
 };
 
 describe("SkillPlanCard", () => {
+  it("moves focus from the proposed plan heading to the optional instruction field", async () => {
+    render(<SkillPlanCard plan={plan} phase="preview" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    const heading = screen.getByRole("heading", { name: "建議計劃" });
+    expect(heading).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "加入指示" }));
+    const instruction = screen.getByRole("textbox", { name: "補充指示（可省略）" });
+    await waitFor(() => expect(instruction).toHaveFocus());
+    expect(instruction).toHaveAttribute("aria-describedby", "plan-instruction-count-review-plan-test");
+    expect(screen.getByText("0 / 300")).toHaveAttribute("id", "plan-instruction-count-review-plan-test");
+  });
+
+  it("focuses a replacement plan heading without stealing focus for its retained instruction", () => {
+    render(<SkillPlanCard plan={plan} phase="preview" instruction="保持親切簡短。" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
+    expect(screen.getByRole("heading", { name: "建議計劃" })).toHaveFocus();
+    expect(screen.getByRole("textbox", { name: "補充指示（可省略）" })).toHaveValue("保持親切簡短。");
+    expect(screen.getByRole("textbox", { name: "補充指示（可省略）" })).not.toHaveFocus();
+  });
+
   it("lets creators remove a step, add an instruction and confirm the remaining plan", () => {
     const onRun = vi.fn();
     render(<SkillPlanCard plan={plan} phase="preview" onRun={onRun} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
@@ -50,7 +68,7 @@ describe("SkillPlanCard", () => {
     render(<SkillPlanCard plan={plan} phase="preview" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
     for (const label of ["查看公開任務", "查看內容趨勢", "草擬文案方向"]) fireEvent.click(screen.getByRole("checkbox", { name: label }));
     expect(screen.getByRole("button", { name: "執行 0 個步驟" })).toBeDisabled();
-    expect(screen.getByText("請至少選一個步驟。")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("請至少選一個步驟。");
   });
 
   it("announces running and renders exact completed, unavailable and skipped receipts", async () => {
