@@ -702,7 +702,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         plan: recovered.plan,
         message: recovered.message,
         requestId: recovered.plan.executionRequestId,
-        instruction: "",
+        instruction: recovered.instruction ?? "",
         phase: "preview",
         recoveryRef,
       });

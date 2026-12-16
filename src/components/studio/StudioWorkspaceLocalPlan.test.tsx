@@ -300,7 +300,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
         } },
       ],
     };
-    const recover = vi.fn(async () => ({ plan: recoveredPlan, message: originalMessage }));
+    const recover = vi.fn(async () => ({ plan: recoveredPlan, message: originalMessage, instruction: "Keep it warm." }));
     const run = vi.fn(async () => ({
       answer: "Recovered answer.",
       results: [
@@ -329,6 +329,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(screen.getByRole("checkbox", { name: "Check your missions" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Refresh the caption" })).toBeChecked();
     expect(screen.queryByRole("checkbox", { name: "Review saved briefs" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Additional instruction (optional)" })).toHaveValue("Keep it warm.");
     expect(run).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
@@ -339,7 +340,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
       message: originalMessage,
       requestId: "recovered-execution-one",
       selectedStepIds: ["step-1", "step-2"],
-      instruction: "",
+      instruction: "Keep it warm.",
       conversationId: CONVERSATION,
     });
     expect(h.invalidate).toHaveBeenCalledWith({ queryKey: [THREAD] });
@@ -427,8 +428,8 @@ describe("StudioWorkspace local signed Plan Card", () => {
       ],
     };
     const recover = vi.fn()
-      .mockResolvedValueOnce({ plan: recoveredPlan, message: originalMessage })
-      .mockResolvedValueOnce({ plan: replacementPlan, message: originalMessage });
+      .mockResolvedValueOnce({ plan: recoveredPlan, message: originalMessage, instruction: "Keep it warm." })
+      .mockResolvedValueOnce({ plan: replacementPlan, message: originalMessage, instruction: "Keep it warm." });
     const propose = vi.fn(async () => null);
     const run = vi.fn(async () => { throw new ApiError(409, "PLAN_CONTEXT_CHANGED", "The conversation changed."); });
     const review: StudioReviewClient = {
@@ -449,6 +450,7 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(propose).not.toHaveBeenCalled();
     const replacementHeading = await screen.findByRole("heading", { name: "Proposed plan" });
     await waitFor(() => expect(replacementHeading).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "Additional instruction (optional)" })).toHaveValue("Keep it warm.");
     expect(screen.getByRole("textbox", { name: "Continue the conversation" })).toHaveValue(originalMessage);
   });
 

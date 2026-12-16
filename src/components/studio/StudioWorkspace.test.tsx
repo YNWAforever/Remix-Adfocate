@@ -1785,6 +1785,8 @@ it("reopens a saved receipt and recovers its remaining lookup work in the same t
   fireEvent.change(firstDraft,{target:{value:request}});
   fireEvent.keyDown(firstDraft,{key:"Enter"});
   expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"加入指示"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"補充指示（可省略）"}),{target:{value:"保持親切簡短。"}});
   fireEvent.click(screen.getByRole("button",{name:"執行 3 個步驟"}));
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
   const saved=await review.request<StudioDetail>("/studio/threads/"+threadId);
@@ -1805,12 +1807,14 @@ it("reopens a saved receipt and recovers its remaining lookup work in the same t
   expect(screen.queryByRole("checkbox",{name:"查看你的公開任務"})).not.toBeInTheDocument();
   expect(screen.getByRole("checkbox",{name:"查看目前內容趨勢"})).toBeChecked();
   expect(screen.getByRole("checkbox",{name:"更新創作方向"})).toBeChecked();
+  expect(screen.getByRole("textbox",{name:"補充指示（可省略）"})).toHaveValue("保持親切簡短。");
   fireEvent.click(screen.getByRole("button",{name:"執行 2 個步驟"}));
 
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalledTimes(2));
   const finalStored=await review.request<StudioDetail>("/studio/threads/"+threadId);
   expect(finalStored.messages).toHaveLength(4);
   expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
+  expect(finalStored.messages.at(-1)?.content).toContain("已套用你的指示：保持親切簡短。");
   expect(draft).toHaveValue("");
 });
 

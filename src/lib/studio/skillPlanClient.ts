@@ -14,7 +14,7 @@ import {
 export type StudioSkillPlanRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
 type ProposalResponse = { plan?: unknown };
-type RecoveryResponse = { plan?: unknown; message?: unknown };
+type RecoveryResponse = { plan?: unknown; message?: unknown; instruction?: unknown };
 type ChatResponse = {
   answer?: unknown;
   plan_results?: unknown;
@@ -77,7 +77,14 @@ export function createStudioSkillPlanClient(options: StudioSkillPlanClientOption
         body: JSON.stringify({ recovery_ref: input.recoveryRef }),
       });
       if (typeof response.message !== "string") throw new Error("plan_response_invalid");
-      return { plan: parsePlan(response.plan), message: response.message };
+      if (response.instruction !== undefined && typeof response.instruction !== "string") {
+        throw new Error("plan_response_invalid");
+      }
+      return {
+        plan: parsePlan(response.plan),
+        message: response.message,
+        ...(typeof response.instruction === "string" ? { instruction: response.instruction } : {}),
+      };
     },
 
     async run(input) {
