@@ -1,9 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioPlan } from "@/lib/studio/skillPlan";
 import { SavedPlanReceipt, SkillPlanCard } from "./SkillPlanCard";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
+
+const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+afterEach(() => {
+  if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+  else Reflect.deleteProperty(navigator, "clipboard");
+});
+
+function installClipboard() {
+  const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  return writeText;
+}
 
 const plan: StudioPlan = {
   schemaVersion: 1,
@@ -41,7 +53,8 @@ describe("SkillPlanCard", () => {
     expect(screen.getByText("請至少選一個步驟。")).toBeVisible();
   });
 
-  it("announces running and renders exact completed, unavailable and skipped receipts", () => {
+  it("announces running and renders exact completed, unavailable and skipped receipts", async () => {
+    const writeText = installClipboard();
     const view = render(<SkillPlanCard plan={plan} phase="running" onRun={vi.fn()} onCancel={vi.fn()} onDismiss={vi.fn()}/>);
     expect(screen.getByRole("heading", { name: "正在執行計劃" })).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("正在執行計劃…");
@@ -62,6 +75,10 @@ describe("SkillPlanCard", () => {
     expect(within(steps[1]).getByText("不可用")).toBeVisible();
     expect(within(steps[1]).getByText("示例中的已連接技能暫時不可用")).toBeVisible();
     expect(within(steps[2]).getByText("已略過")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "複製計劃清單" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("1. [已完成] 查看公開任務")));
+    expect(writeText.mock.calls[0][0]).toContain("3. [已略過] 草擬文案方向");
+    expect(screen.getByText("已複製")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "知道了" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -94,7 +111,8 @@ describe("SkillPlanCard", () => {
     expect(screen.getByRole("status")).toHaveTextContent("正在重新準備計劃…");
   });
 
-  it("renders a saved completed plan receipt with exact step outcomes", () => {
+  it("renders a saved completed plan receipt with exact step outcomes", async () => {
+    const writeText = installClipboard();
     render(<SavedPlanReceipt receipt={{
       intent: "查看積分，然後草擬文案。",
       locale: "zh-HK",
@@ -113,5 +131,9 @@ describe("SkillPlanCard", () => {
     expect(within(steps[1]).getByText("不可用")).toBeVisible();
     expect(within(steps[1]).getByText("技能暫時不可用")).toBeVisible();
     expect(within(steps[2]).getByText("已略過")).toBeVisible();
+    fireEvent.click(within(receipt).getByRole("button", { name: "複製計劃清單" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("2. [不可用] 查看內容趨勢")));
+    expect(writeText.mock.calls[0][0]).toContain("技能暫時不可用");
+    expect(writeText.mock.calls[0][0]).not.toMatch(/get_my_|mcp__|skillId/i);
   });
 });

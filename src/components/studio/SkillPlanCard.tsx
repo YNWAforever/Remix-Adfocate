@@ -13,11 +13,13 @@ import {
 import {
   PLAN_INSTRUCTION_LENGTH,
   completedPlanCount,
+  formatPlanChecklist,
   planInstruction,
   type PlanStepResult,
   type StudioPlanReceipt,
   type StudioPlan,
 } from "@/lib/studio/skillPlan";
+import { CopyReply } from "./StudioReplyComparison";
 import { useStudioText } from "./StudioPrimitives";
 import "./skill-plan.css";
 
@@ -25,6 +27,7 @@ type Phase = "preview" | "running" | "complete";
 
 export function SavedPlanReceipt({ receipt }: { receipt: StudioPlanReceipt }) {
   const tx = useStudioText();
+  const checklist = formatPlanChecklist(receipt);
   const attempted = receipt.steps.filter(step => step.status !== "skipped").length;
   const completed = receipt.steps.filter(step => step.status === "completed").length;
   function label(status: StudioPlanReceipt["steps"][number]["status"]) {
@@ -63,6 +66,11 @@ export function SavedPlanReceipt({ receipt }: { receipt: StudioPlanReceipt }) {
         </li>)}
       </ol>
     </details>
+    <footer className="cs-plan-footer">
+      <div className="cs-plan-secondary">
+        <CopyReply text={checklist} label={tx("複製計劃清單", "Copy plan checklist")}/>
+      </div>
+    </footer>
   </section>;
 }
 
@@ -96,6 +104,23 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
   const meta = phase === "complete"
     ? tx(`${count.completed} / ${count.attempted} 步完成`, `${count.completed} of ${count.attempted} steps`)
     : tx(`${plan.steps.length} 個步驟`, `${plan.steps.length} steps`);
+  const completedReceipt: StudioPlanReceipt | undefined = phase === "complete"
+    ? {
+      intent: plan.intent,
+      locale: plan.locale,
+      steps: plan.steps.map(step => {
+        const result = byId.get(step.id);
+        return {
+          id: step.id,
+          title: step.title,
+          detail: step.detail,
+          kind: step.kind,
+          status: result?.status ?? "blocked",
+          ...(result?.note ? { note: result.note } : {}),
+        };
+      }),
+    }
+    : undefined;
 
   useEffect(() => {
     if (phase === "complete") heading.current?.focus();
@@ -187,7 +212,12 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
               <Play aria-hidden="true"/>{tx(`執行 ${selected.length} 個步驟`, `Run ${selected.length} ${selected.length === 1 ? "step" : "steps"}`)}
             </button>}
         {!requiresReplan && !selected.length && <span className="cs-plan-hint">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
-      </> : <button type="button" className="cs-plan-action" onClick={onDismiss}>{tx("知道了", "Dismiss")}</button>}
+      </> : <>
+        {completedReceipt && <div className="cs-plan-secondary">
+          <CopyReply text={formatPlanChecklist(completedReceipt)} label={tx("複製計劃清單", "Copy plan checklist")}/>
+        </div>}
+        <button type="button" className="cs-plan-action" onClick={onDismiss}>{tx("知道了", "Dismiss")}</button>
+      </>}
     </footer>}
   </section>;
 }

@@ -754,7 +754,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   const busy = chat.isPending || streaming || planChecking || planState?.phase === "running" || Boolean(planState?.replanning);
   const actions = useStudioActions();
-  const canInsert = !busy && !planState && !pendingChat && !requestCheck && proposalSaving === null;
+  // A completed receipt stays visible until dismissed, but the finished turn should not lock
+  // follow-up suggestions, reply actions or tool inserts behind that dismissal.
+  const planNeedsDecision = Boolean(planState && planState.phase !== "complete");
+  const canInsert = !busy && !planNeedsDecision && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
     find: () => setFinding(true),
