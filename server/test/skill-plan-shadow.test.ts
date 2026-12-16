@@ -300,7 +300,7 @@ describe("shadow Skill Planner adapter", () => {
       "server/lib/assistant/chat.ts",
     ]) {
       const source = readFileSync(resolve(process.cwd(), file), "utf8");
-      expect(source, file).not.toMatch(/skillPlanShadow|skillPlanShadowEvaluation|buyerOs|runShadowSkillPlanner/);
+      expect(source, file).not.toMatch(/skillPlanShadow|skillPlanShadowEvaluation|buyerOs|runShadowSkillPlanner|openCodeGoProvider|createSkillPlannerPreviewRuntime|createOpenCodeGoProvider/);
     }
   });
 });

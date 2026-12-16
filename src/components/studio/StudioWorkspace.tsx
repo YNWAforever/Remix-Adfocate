@@ -4,6 +4,8 @@ import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
+import { STUDIO_SKILL_PLANNER_PREVIEW } from "@/lib/features";
+import { createStudioSkillPlanClient } from "@/lib/studio/skillPlanClient";
 import { apiFetch as liveRequest, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
 import { assistantChatWithFallback } from "@/lib/assistantStream";
@@ -51,6 +53,8 @@ import {
   writeComposerDraft,
 } from "@/lib/studio/draftCache";
 import { shouldOfferDraftRescue, type ClearedDraft } from "@/lib/studio/draftRescue";
+
+const previewPlanClient = STUDIO_SKILL_PLANNER_PREVIEW ? createStudioSkillPlanClient() : undefined;
 
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
@@ -244,7 +248,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
 }) {
   const { lang } = useI18n();
   const review = useStudioReview();
-  const planClient = review?.plan;
+  const planClient = review?.plan ?? previewPlanClient;
   const apiFetch = review?.request ?? liveRequest;
   const replyToMessage = review?.reply ?? assistantChatWithFallback;
   const scrollArea = useRef<HTMLDivElement>(null);
@@ -577,8 +581,12 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         }
       } catch (error) {
         if (rejectUnauthorized(error)) return;
-        setFeedback(planProposeError(error));
-        return;
+        if (!(error instanceof ApiError && error.code === "plan_disabled")) {
+          setFeedback(planProposeError(error));
+          return;
+        }
+        // Expected for preview-build users outside the server allowlist. Continue with
+        // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };

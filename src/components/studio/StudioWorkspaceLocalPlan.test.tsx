@@ -191,6 +191,35 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(draft).toHaveValue("");
   });
 
+  it("falls back to ordinary chat when the preview gate denies planning for this actor", async () => {
+    const reply = vi.fn<StudioReviewClient["reply"]>(async () => ({
+      answer: "Ordinary assistant reply",
+      conversation_id: CONVERSATION,
+      request_id: "direct-request",
+      persistence: "unknown",
+      citations: [],
+    }));
+    const runPlan = vi.fn();
+    const review: StudioReviewClient = {
+      request: (async () => ({})) as never,
+      reply,
+      plan: {
+        propose: async () => { throw new ApiError(404, "plan_disabled", "Preview access is closed for this account."); },
+        run: runPlan,
+      },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: "Help me with a short caption." } });
+    fireEvent.keyDown(draft, { key: "Enter" });
+
+    expect(await screen.findByText("Ordinary assistant reply")).toBeVisible();
+    expect(reply).toHaveBeenCalledOnce();
+    expect(runPlan).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Proposed plan" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Could not prepare a plan. Please try again.")).not.toBeInTheDocument();
+  });
+
   it("restores the unsent request after a reload discards an unconfirmed plan", async () => {
     const base = createLocalSkillPlanClient(localRequest);
     const review: StudioReviewClient = {

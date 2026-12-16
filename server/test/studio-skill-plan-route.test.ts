@@ -11,7 +11,7 @@ vi.mock("../lib/supabase.js", () => ({
   serviceClient: () => clients.store,
 }));
 
-import { assistantRoutes } from "../routes/assistant.js";
+import { assistantRoutes, type AssistantRouteClients } from "../routes/assistant.js";
 import { loadStudioContext } from "../lib/studio/assistantContext.js";
 import { verifyPlanToken } from "../lib/assistant/planToken.js";
 
@@ -169,8 +169,13 @@ function planner(content: unknown = draft) {
   return { provider: { chat, embed: vi.fn() } as AssistantProvider, chat };
 }
 
-function makeApp(executor?: AssistantProvider, planProvider?: AssistantProvider, actor: { userId: string; workspaceId: string } = { userId: CREATOR, workspaceId: WORKSPACE }) {
-  const route = executor === undefined && planProvider === undefined ? assistantRoutes() : assistantRoutes(executor, planProvider);
+function makeApp(
+  executor?: AssistantProvider,
+  planProvider?: AssistantProvider,
+  actor: { userId: string; workspaceId: string } = { userId: CREATOR, workspaceId: WORKSPACE },
+  clients?: AssistantRouteClients,
+) {
+  const route = assistantRoutes(executor, planProvider, clients);
   return new Hono<Env>()
     .use("*", async (c, next) => {
       c.set("jwt", "test-jwt");
@@ -272,6 +277,52 @@ describe("signed Skill Planner routes", () => {
     });
     expect(onePlanner.status).toBe(404);
     expect(onlyPlanner.chat).not.toHaveBeenCalled();
+  });
+
+  it("admits only an exact preview actor and threads its conversation ID into injected providers", async () => {
+    const fixture = setup();
+    const previewPlanner = planner();
+    const previewExecutor = mockProvider([
+      { content: null, toolCalls: [toolCall("get_my_points")] },
+      { content: "Preview confirmed.", toolCalls: [] },
+    ]);
+    const preview = {
+      planner: previewPlanner.provider,
+      executor: previewExecutor.provider,
+      allows: (workspaceId: string, creatorId: string) => workspaceId === WORKSPACE && creatorId === CREATOR,
+    };
+    const app = makeApp(undefined, undefined, { userId: CREATOR, workspaceId: WORKSPACE }, {
+      skillPlannerPreview: preview,
+    });
+    const { response, plan } = await propose(app, fixture);
+    expect(response.status).toBe(200);
+    expect(plan).toBeTruthy();
+    expect(previewPlanner.chat).toHaveBeenCalledOnce();
+    expect(previewPlanner.chat.mock.calls[0][0].sessionId).toBe(CONVERSATION);
+    expect(previewPlanner.chat.mock.calls[0][0].tools).toEqual([]);
+
+    const confirmed = await confirm(app, plan);
+    expect(confirmed.response.status).toBe(200);
+    expect(confirmed.body.answer).toBe("Preview confirmed.");
+    expect(previewExecutor.chat).toHaveBeenCalledTimes(2);
+    expect(previewExecutor.chat.mock.calls.every(call => call[0].sessionId === CONVERSATION)).toBe(true);
+
+    const deniedFixture = setup();
+    const deniedApp = makeApp(undefined, undefined, {
+      userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      workspaceId: WORKSPACE,
+    }, { skillPlannerPreview: preview });
+    const denied = await post(deniedApp, "/plans/propose", {
+      message: MESSAGE,
+      client_request_id: PROPOSE_REQUEST,
+      conversation_id: CONVERSATION,
+      locale: "en",
+      context_version: "studio:any",
+    });
+    expect(denied.status).toBe(404);
+    expect(await denied.json()).toMatchObject({ code: "plan_disabled" });
+    expect(previewPlanner.chat).toHaveBeenCalledOnce();
+    expect(deniedFixture.rpc).not.toHaveBeenCalled();
   });
 
   it("proposes a server-signed plan with zero tools and does not expose source, memory or mission text", async () => {
