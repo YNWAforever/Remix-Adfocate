@@ -54,7 +54,11 @@ async function setup() {
 }
 
 const dialog = () => within(screen.getByRole("dialog"));
-const open = () => fireEvent.click(screen.getByRole("button", {name:"Find in chat"}));
+const open = () => {
+  const trigger = screen.getByRole("button", {name:"Find in chat"});
+  fireEvent.click(trigger);
+  return trigger;
+};
 const find = (value: string) => fireEvent.change(dialog().getByRole("searchbox"), { target: { value } });
 
 it("finds a literal prompt, jumps in place and leaves the draft editable", async () => {
@@ -94,15 +98,27 @@ it("orders results newest first, filters by speaker and respects IME composition
   expect(send).not.toHaveBeenCalled();
 });
 
+it("returns focus to Find in chat after Escape and keeps the draft", async () => {
+  const { draft } = await setup();
+  fireEvent.change(draft, { target: { value: "Keep this note" } });
+  const trigger = open();
+  expect(dialog().getByRole("searchbox")).toHaveFocus();
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { bubbles: true, cancelable: true }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(draft).toHaveValue("Keep this note");
+});
+
 it("excludes drafts and other chats, then resets the search on close and thread changes",async()=>{
   const {draft,switchThread}=await setup();
   fireEvent.change(draft,{target:{value:"unsent-only"}});
-  open();
+  const trigger=open();
   for (const value of ["Other-thread-only","unsent-only"]) {
     find(value);
     expect(dialog().getByRole("status")).toHaveTextContent("No matching messages");
   }
   fireEvent.click(dialog().getByRole("button",{name:"Close"}));
+  await waitFor(() => expect(trigger).toHaveFocus());
   open();
   expect(dialog().getByRole("searchbox")).toHaveValue("");
   find("Coffee");

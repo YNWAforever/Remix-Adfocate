@@ -277,6 +277,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [outlining, setOutlining] = useState(false);
   const targetMessage = useRef<string | null>(null);
   const outlineTrigger = useRef<HTMLElement | null>(null);
+  const findTrigger = useRef<HTMLElement | null>(null);
+  const restoreFindFocus = useRef(false);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
   const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
@@ -857,11 +859,15 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const canInsert = !busy && !planNeedsDecision && !pendingChat && !requestCheck && proposalSaving === null;
   useImperativeHandle(actions?.composer, () => ({
     open: setTab,
-    find: () => {
+    find: trigger => {
+      restoreFindFocus.current = false;
+      findTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       setOutlining(false);
       setFinding(true);
     },
     outline: trigger => {
+      restoreFindFocus.current = false;
+      findTrigger.current = null;
       outlineTrigger.current = trigger ?? null;
       setFinding(false);
       setOutlining(true);
@@ -1000,6 +1006,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   function jumpToMessage(id: string) {
     targetMessage.current = id;
     outlineTrigger.current = null;
+    findTrigger.current = null;
+    restoreFindFocus.current = false;
     setFollowing(false);
     if (!split) setTab("chat");
     setFinding(false);
@@ -1009,6 +1017,15 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setOutlining(false);
     requestAnimationFrame(() => outlineTrigger.current?.focus({ preventScroll: true }));
   }
+  function closeSearch() {
+    restoreFindFocus.current = true;
+    setFinding(false);
+  }
+  useEffect(() => {
+    if (finding || !restoreFindFocus.current) return;
+    restoreFindFocus.current = false;
+    findTrigger.current?.focus({ preventScroll: true });
+  }, [finding]);
   useEffect(() => {
     const area = scrollArea.current;
     if (finding || outlining || !area || !targetMessage.current) return;
@@ -1045,7 +1062,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   </>;
   return <div ref={threadElement} className="cs-thread" data-brief={briefOpen ? (split ? "split" : "sheet") : undefined}>
     {outlining && <StudioConversationOutline messages={detail.messages} onClose={closeOutline} onJump={jumpToMessage}/>}
-    {finding && <StudioMessageSearch messages={detail.messages} onClose={() => setFinding(false)} onJump={jumpToMessage}/>}
+    {finding && <StudioMessageSearch messages={detail.messages} onClose={closeSearch} onJump={jumpToMessage}/>}
     <div className="cs-scroll" ref={scrollArea} onScroll={event => {
       const el = event.currentTarget;
       if (chatVisible) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);

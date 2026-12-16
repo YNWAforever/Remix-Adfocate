@@ -219,7 +219,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
               onClick={event => composer.current?.outline?.(event.currentTarget)}><ListIcon aria-hidden="true"/></button>}
             {thread && <button type="button" className="cs-icon cs-find-open"
               aria-label={tx("搜尋這段對話", "Find in chat")} title={tx("搜尋這段對話", "Find in chat")}
-              onClick={() => composer.current?.find?.()}><Search aria-hidden="true"/></button>}
+              onClick={event => composer.current?.find?.(event.currentTarget)}><Search aria-hidden="true"/></button>}
             <Link className={`cs-icon ${collapsed ? "" : "cs-mobile"}`} to="/creator" search={search} aria-label={tx("新對話","New chat")}><SquarePen/></Link>
             {hasBrands && <button className="cs-icon cs-desktop" aria-label={tx("設定","Settings")} disabled={!activeBrand && !brandError} onClick={settings}><Settings2/></button>}
             <LangToggle className="cs-lang"/>
