@@ -254,6 +254,8 @@ type PlanState = {
   requiresReplan?: boolean;
   replanning?: boolean;
   continued?: boolean;
+  continuation?: PlanContinuation;
+  recoveryRef?: string;
   previousCompleted?: PlanState;
 };
 
@@ -294,6 +296,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }, [memoryEditingId]);
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [planChecking, setPlanChecking] = useState(false);
+  const [recoveringPlan, setRecoveringPlan] = useState<string | null>(null);
   function clearSuggestions() {
     setSelection(null);
     setBeforeAddition(null);
@@ -477,15 +480,41 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     onLoginRequired();
     return true;
   }
-  function planProposeError(error: unknown) {
+  function remainingUnavailableMessage() {
+    return tx(
+      "目前沒有可用的餘下步驟。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+      "No remaining planned steps are available right now. Your original request was not resent; enter a new request if you want a different direction.",
+    );
+  }
+  function planProposeError(error: unknown, scoped = false) {
     const code = error instanceof ApiError ? error.code : "";
     if (code === "PLAN_CONTEXT_CHANGED") {
+      if (scoped) return tx(
+        "對話或來源已更新，不能再繼續這項計劃的餘下步驟。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+        "The conversation or sources changed, so the remaining steps cannot continue. Your original request was not resent; enter a new request if you want a different direction.",
+      );
       return tx("對話內容已更新，請再按一次送出，系統會重新準備最新計劃。", "The conversation changed. Press Send again to prepare the latest plan.");
     }
     if (code === "PLAN_UNAVAILABLE") {
       return tx("暫時未能準備計劃。文字已保留，請稍後再試。", "Could not prepare a plan right now. Your text is retained. Please try again.");
     }
     return tx("未能準備計劃，請再試一次。", "Could not prepare a plan. Please try again.");
+  }
+  function recoveryPlanError(error: unknown) {
+    const code = error instanceof ApiError ? error.code : "";
+    if (code === "PLAN_CONTEXT_CHANGED") return planProposeError(error, true);
+    if (code === "PLAN_RECOVERY_UNAVAILABLE") return tx(
+      "這份已保存的計劃已過期或不可用。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+      "This saved plan is expired or unavailable. Your original request was not resent; enter a new request if you want a different direction.",
+    );
+    if (code === "plan_disabled") return tx(
+      "此工作區目前未啟用計劃。原要求不會自動重送。",
+      "Planning is not enabled here. Your original request was not resent.",
+    );
+    return tx(
+      "暫時未能準備餘下步驟。原要求不會自動重送；請稍後再試或直接輸入新的要求。",
+      "Could not prepare the remaining steps right now. Your original request was not resent; try again later or enter a new request.",
+    );
   }
   function planRunFailure(error: unknown) {
     const code = error instanceof ApiError ? error.code : "";
@@ -590,7 +619,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   async function send(text = input) {
     const message = text.trim();
-    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || planState?.phase === "running" || planState?.replanning) return;
+    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || recoveringPlan || planState?.phase === "running" || planState?.replanning) return;
     if (planState?.phase === "preview" && planState.message === message) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     if (planState) setPlanState(null);
@@ -644,6 +673,46 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
     finally { setStreaming(false); setStreamPreview(""); }
   }
+  async function recoverSavedPlan(recoveryRef: string) {
+    if (!planClient?.recover || recoveringPlan || planChecking || chat.isPending || streaming
+      || planState?.phase === "running" || planState?.replanning) return;
+    if (input.trim()) {
+      setFeedback(tx("請先送出或清空目前草稿，再檢視上一個計劃的餘下步驟。", "Send or clear your current draft before reviewing remaining steps from the previous plan."));
+      composer.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (pendingChat || requestCheck || proposalSaving !== null) {
+      setFeedback(tx("請先完成目前的要求或保存，再檢視餘下步驟。", "Finish the current request or save before reviewing remaining steps."));
+      return;
+    }
+    setRecoveringPlan(recoveryRef);
+    setFollowing(true);
+    try {
+      const recovered = await planClient.recover({ recoveryRef });
+      if (!recovered.plan) {
+        setFeedback(remainingUnavailableMessage());
+        composer.current?.focus({ preventScroll: true });
+        return;
+      }
+      replaceInput(recovered.message);
+      if (!split) setTab("chat");
+      setRetryMessage(null);
+      setFeedback("");
+      setPlanState({
+        plan: recovered.plan,
+        message: recovered.message,
+        requestId: recovered.plan.executionRequestId,
+        instruction: "",
+        phase: "preview",
+        recoveryRef,
+      });
+    } catch (error) {
+      if (rejectUnauthorized(error)) return;
+      setFeedback(recoveryPlanError(error));
+    } finally {
+      setRecoveringPlan(null);
+    }
+  }
   async function runSkillPlan(selectedStepIds: string[], instruction: string) {
     if (!planClient || !planState || planState.phase !== "preview") return;
     const current = planState;
@@ -680,6 +749,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (!planClient || !planState || planState.replanning) return;
     const current = planState;
     if (kind === "replan" && (current.phase !== "preview" || !current.requiresReplan)) return;
+    let continuation: PlanContinuation | undefined;
     if (kind === "continue") {
       if (current.phase !== "complete") return;
       if (input.trim()) {
@@ -687,31 +757,53 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         composer.current?.focus({ preventScroll: true });
         return;
       }
-      if (!buildPlanContinuation(current.plan, current.results ?? [])) return;
+      continuation = buildPlanContinuation(current.plan, current.results ?? []) ?? undefined;
+      if (!continuation) {
+        setFeedback(remainingUnavailableMessage());
+        return;
+      }
+    } else {
+      continuation = current.continuation;
     }
-    const continuation = kind === "continue"
-      ? buildPlanContinuation(current.plan, current.results ?? []) ?? undefined
-      : undefined;
+    const recoveryRef = kind === "replan" ? current.recoveryRef : undefined;
+    if (recoveryRef && !planClient.recover) {
+      setPlanState({ ...current, replanning: false, error: recoveryPlanError(new ApiError(404, "PLAN_RECOVERY_UNAVAILABLE", "Recovery unavailable.")) });
+      return;
+    }
+    const scoped = Boolean(recoveryRef || continuation);
     const continued = kind === "continue" || Boolean(current.continued);
     const previousCompleted = kind === "continue"
       ? { ...current, replanning: false, error: "", previousCompleted: undefined }
       : current.previousCompleted;
     setPlanState({ ...current, replanning: true, error: "" });
     try {
-      const proposed = await proposePlanFor(current.message, continuation);
+      let proposed: StudioPlan | null;
+      let proposedMessage = current.message;
+      if (kind === "replan" && recoveryRef) {
+        const recovered = await planClient.recover!({ recoveryRef });
+        proposed = recovered.plan;
+        proposedMessage = recovered.message;
+      } else {
+        proposed = await proposePlanFor(current.message, continuation);
+      }
       if (proposed) {
-        if (kind === "continue") replaceInput(current.message);
+        if (kind === "continue" || (kind === "replan" && (recoveryRef || current.continuation))) replaceInput(proposedMessage);
+        const basis = kind === "replan" ? current.continuation : continuation;
         setPlanState({
-          plan: proposed, message: current.message, requestId: proposed.executionRequestId,
+          plan: proposed, message: proposedMessage, requestId: proposed.executionRequestId,
           instruction: current.instruction ?? "", phase: "preview",
+          ...(recoveryRef ? { recoveryRef } : {}),
+          ...(basis ? { continuation: basis } : {}),
           ...(continued && previousCompleted ? { continued: true, previousCompleted } : {}),
         });
         setFeedback("");
       } else {
-        if (kind === "continue") {
-          replaceInput(current.message);
-          setPlanState({ ...current, replanning: false, error: "" });
-          setFeedback(tx("餘下工作目前沒有可用的計劃步驟。已把原本的要求放回輸入框；請按送出。", "No further planned steps are available right now. Your original request is back in the box; press Send."));
+        if (recoveryRef || current.continuation || continuation) {
+          if (input === current.message) replaceInput("");
+          if (previousCompleted) setPlanState(previousCompleted);
+          else if (kind === "replan") setPlanState(null);
+          else setPlanState({ ...current, replanning: false, error: "" });
+          setFeedback(remainingUnavailableMessage());
         } else if (continued && previousCompleted) {
           if (input === current.message) replaceInput("");
           setPlanState(previousCompleted);
@@ -728,17 +820,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         rejectUnauthorized(error);
         return;
       }
-      setPlanState({ ...current, replanning: false, error: planProposeError(error) });
+      setPlanState({ ...current, replanning: false, error: planProposeError(error, scoped) });
     }
   }
   function cancelPlan() {
     if (planState?.phase !== "preview") return;
+    const stashedMessage = planState.continued || Boolean(planState.recoveryRef || planState.continuation);
     if (planState.continued && planState.previousCompleted) {
       if (input === planState.message) replaceInput("");
       setPlanState(planState.previousCompleted);
       return;
     }
-    if (planState.continued && input === planState.message) replaceInput("");
+    if (stashedMessage && input === planState.message) replaceInput("");
     setPlanState(null);
     composer.current?.focus({ preventScroll: true });
   }
@@ -856,7 +949,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
-  const busy = chat.isPending || streaming || planChecking || planState?.phase === "running" || Boolean(planState?.replanning);
+  const busy = chat.isPending || streaming || planChecking || Boolean(recoveringPlan) || planState?.phase === "running" || Boolean(planState?.replanning);
   const actions = useStudioActions();
   // A completed receipt stays visible until dismissed, but the finished turn should not lock
   // follow-up suggestions, reply actions or tool inserts behind that dismissal.
@@ -1112,6 +1205,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           </div>
         </StudioDialog>}
         <StudioTranscript appliedReply={appliedReply} messages={detail.messages} unsaved={ephemeral} busy={busy} hideLatestPlan={planState?.phase === "complete"} decision={choices.length ? decision?.text : undefined}
+          onRecoverPlan={planClient?.recover ? reference => void recoverSavedPlan(reference) : undefined}
+          recoveringPlan={recoveringPlan}
           onRewrite={canUseReply ? request => void send(request) : undefined}
           onReuse={ready && chatVisible && canInsert ? reuse : undefined}
           onRefine={ready && chatVisible && canInsert && !choices.length && !partialContinuation ? request => {

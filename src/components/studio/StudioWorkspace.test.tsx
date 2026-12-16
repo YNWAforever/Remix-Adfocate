@@ -1776,6 +1776,44 @@ it("guides a fresh signed plan for unavailable work while keeping the completed 
   expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
 });
 
+it("reopens a saved receipt and recovers its remaining lookup work in the same thread",async()=>{
+  h.invalidate.mockClear();
+  const {review,threadId}=await mountReviewThread();
+  const request="請檢查我的公開任務、查看目前內容趨勢，再幫我草擬文案方向。";
+  const first=render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const firstDraft=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(firstDraft,{target:{value:request}});
+  fireEvent.keyDown(firstDraft,{key:"Enter"});
+  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"執行 3 個步驟"}));
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
+  const saved=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(saved.messages).toHaveLength(2);
+  expect(saved.messages.at(-1)?.plan?.recoveryRef).toMatch(/^[0-9a-f-]{20,}$/i);
+  first.unmount();
+  sessionStorage.clear();
+  h.detail=saved;
+
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const receipt=screen.getByRole("region",{name:"已完成計劃"});
+  const reviewWork=within(receipt).getByRole("button",{name:"檢視餘下步驟"});
+  fireEvent.click(reviewWork);
+  const recovered=await screen.findByRole("heading",{name:"建議計劃"});
+  await waitFor(()=>expect(recovered).toHaveFocus());
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(draft).toHaveValue(request);
+  expect(screen.queryByRole("checkbox",{name:"查看你的公開任務"})).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox",{name:"查看目前內容趨勢"})).toBeChecked();
+  expect(screen.getByRole("checkbox",{name:"更新創作方向"})).toBeChecked();
+  fireEvent.click(screen.getByRole("button",{name:"執行 2 個步驟"}));
+
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledTimes(2));
+  const finalStored=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(finalStored.messages).toHaveLength(4);
+  expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
+  expect(draft).toHaveValue("");
+});
+
 it("cancels or replans when the creator edits a pending plan message",async()=>{
   h.invalidate.mockClear();
   const {review,threadId}=await mountReviewThread();

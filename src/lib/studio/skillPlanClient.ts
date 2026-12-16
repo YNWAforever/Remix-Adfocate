@@ -14,6 +14,7 @@ import {
 export type StudioSkillPlanRequest = <T>(path: string, init?: RequestInit) => Promise<T>;
 
 type ProposalResponse = { plan?: unknown };
+type RecoveryResponse = { plan?: unknown; message?: unknown };
 type ChatResponse = {
   answer?: unknown;
   plan_results?: unknown;
@@ -44,6 +45,15 @@ export function createStudioSkillPlanClient(options: StudioSkillPlanClientOption
     selectedStepIds: selectedPlanSteps(input.plan, input.selectedStepIds).map(step => step.id),
     instruction: planInstruction(input.instruction),
   });
+  function parsePlan(value: unknown): StudioPlan | null {
+    if (value === null || value === undefined) return null;
+    const plan = value as StudioPlan;
+    if (!plan || typeof plan !== "object" || typeof plan.token !== "string"
+      || typeof plan.executionRequestId !== "string" || !plan.executionRequestId) {
+      throw new Error("plan_response_invalid");
+    }
+    return plan;
+  }
   return {
     async propose(input) {
       const contextVersion = await fetchStudioContextVersion(contextRequest(input), input.threadId);
@@ -58,13 +68,16 @@ export function createStudioSkillPlanClient(options: StudioSkillPlanClientOption
           ...(input.continuation ? { continuation: input.continuation } : {}),
         }),
       });
-      if (response.plan === null || response.plan === undefined) return null;
-      const plan = response.plan as StudioPlan;
-      if (!plan || typeof plan !== "object" || typeof plan.token !== "string"
-        || typeof plan.executionRequestId !== "string" || !plan.executionRequestId) {
-        throw new Error("plan_response_invalid");
-      }
-      return plan;
+      return parsePlan(response.plan);
+    },
+
+    async recover(input) {
+      const response = await request<RecoveryResponse>("/assistant/plans/recover", {
+        method: "POST",
+        body: JSON.stringify({ recovery_ref: input.recoveryRef }),
+      });
+      if (typeof response.message !== "string") throw new Error("plan_response_invalid");
+      return { plan: parsePlan(response.plan), message: response.message };
     },
 
     async run(input) {
