@@ -94,6 +94,8 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
   const instruction = instructionProp ?? localInstruction;
   const [showInstruction, setShowInstruction] = useState(() => Boolean(instructionProp));
   const heading = useRef<HTMLHeadingElement>(null);
+  const instructionField = useRef<HTMLTextAreaElement>(null);
+  const focusInstruction = useRef(false);
   const byId = new Map(results.map(result => [result.stepId, result]));
   const count = completedPlanCount(results);
   const title = phase === "preview"
@@ -123,8 +125,18 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
     : undefined;
 
   useEffect(() => {
-    if (phase === "complete") heading.current?.focus();
+    if (phase === "preview" || phase === "complete") heading.current?.focus();
   }, [phase]);
+  useEffect(() => {
+    if (!focusInstruction.current) return;
+    if (phase !== "preview") {
+      focusInstruction.current = false;
+      return;
+    }
+    if (!showInstruction) return;
+    focusInstruction.current = false;
+    instructionField.current?.focus();
+  }, [phase, showInstruction]);
 
   function statusLabel(result?: PlanStepResult) {
     if (result?.status === "completed") return tx("已完成", "Completed");
@@ -187,9 +199,10 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
       : stepList}
     {phase === "preview" && showInstruction && !requiresReplan && <div className="cs-plan-instruction">
       <label htmlFor={`plan-instruction-${plan.token}`}>{tx("補充指示（可省略）", "Additional instruction (optional)")}</label>
-      <textarea id={`plan-instruction-${plan.token}`} rows={2} value={instruction} maxLength={PLAN_INSTRUCTION_LENGTH}
+      <textarea ref={instructionField} id={`plan-instruction-${plan.token}`} rows={2} value={instruction} maxLength={PLAN_INSTRUCTION_LENGTH}
+        aria-describedby={`plan-instruction-count-${plan.token}`}
         disabled={replanning} onChange={event => changeInstruction(event.target.value)}/>
-      <small>{instruction.length} / {PLAN_INSTRUCTION_LENGTH}</small>
+      <small id={`plan-instruction-count-${plan.token}`}>{instruction.length} / {PLAN_INSTRUCTION_LENGTH}</small>
     </div>}
     {error && <p className="cs-plan-error" role="alert">{error}</p>}
     {phase === "running" && <p className="cs-plan-live" role="status">{tx("正在執行計劃…", "Running plan…")}</p>}
@@ -198,7 +211,10 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
       {phase === "preview" ? <>
         <div className="cs-plan-secondary">
           <button type="button" className="cs-plan-action" disabled={replanning} onClick={onCancel}><X aria-hidden="true"/>{tx("取消", "Cancel")}</button>
-          {!showInstruction && !requiresReplan && !replanning && <button type="button" className="cs-plan-action" onClick={() => setShowInstruction(true)}>
+          {!showInstruction && !requiresReplan && !replanning && <button type="button" className="cs-plan-action" onClick={() => {
+            focusInstruction.current = true;
+            setShowInstruction(true);
+          }}>
             <Plus aria-hidden="true"/>{tx("加入指示", "Add instruction")}
           </button>}
         </div>
@@ -211,7 +227,7 @@ export function SkillPlanCard({ plan, phase, results = [], error, instruction: i
               onClick={() => onRun(plan.steps.filter(step => selected.includes(step.id)).map(step => step.id), planInstruction(instruction))}>
               <Play aria-hidden="true"/>{tx(`執行 ${selected.length} 個步驟`, `Run ${selected.length} ${selected.length === 1 ? "step" : "steps"}`)}
             </button>}
-        {!requiresReplan && !selected.length && <span className="cs-plan-hint">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
+        {!requiresReplan && !selected.length && <span className="cs-plan-hint" role="status">{tx("請至少選一個步驟。", "Select at least one step.")}</span>}
       </> : <>
         {completedReceipt && <div className="cs-plan-secondary">
           <CopyReply text={formatPlanChecklist(completedReceipt)} label={tx("複製計劃清單", "Copy plan checklist")}/>

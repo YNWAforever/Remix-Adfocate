@@ -1690,14 +1690,18 @@ it("cancels or replans when the creator edits a pending plan message",async()=>{
   const draft=screen.getByRole("textbox",{name:"繼續討論"});
   fireEvent.change(draft,{target:{value:"Check my open missions and draft a caption."}});
   fireEvent.keyDown(draft,{key:"Enter"});
-  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  const firstPlan=await screen.findByRole("heading",{name:"建議計劃"});
+  expect(firstPlan).toBeVisible();
+  await waitFor(()=>expect(firstPlan).toHaveFocus());
   fireEvent.click(screen.getByRole("button",{name:"取消"}));
   expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
   expect(draft).toHaveValue("Check my open missions and draft a caption.");
-  expect(draft).toHaveFocus();
+  await waitFor(()=>expect(draft).toHaveFocus());
 
   fireEvent.keyDown(draft,{key:"Enter"});
-  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  const secondPlan=await screen.findByRole("heading",{name:"建議計劃"});
+  expect(secondPlan).toBeVisible();
+  await waitFor(()=>expect(secondPlan).toHaveFocus());
   fireEvent.change(draft,{target:{value:"Write a caption"}});
   expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
   fireEvent.keyDown(draft,{key:"Enter"});
