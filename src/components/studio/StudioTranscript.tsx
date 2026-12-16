@@ -2,7 +2,7 @@ import { RewriteSelection } from "./RewriteSelection";
 import { parseEdit, rewriteWindow, visibleRequest } from "@/lib/studio/selectionRewrite";
 import { RefineReply } from "./RefineReply";
 import { Fragment, useRef, type ReactNode } from "react";
-import { CopyPlus } from "lucide-react";
+import { BookmarkPlus, CopyPlus } from "lucide-react";
 import { earlierReplies } from "@/lib/studio/revision";
 import { BriefAction, CompareReplies, CopyReply, ReplyText, renderedReplyText } from "./StudioReplyComparison";
 import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
@@ -47,7 +47,8 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 
 type Refine = (request: string) => boolean;
 
-function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, onRewrite, back }: { appliedReply?: number; back: number; onRewrite?: (request:string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, onRewrite, onKeep, back }: { appliedReply?: number; back: number; onRewrite?: (request:string) => void; onKeep?: (text: string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+  const tx = useStudioText();
   const rendered = useRef<HTMLDivElement>(null);
   const displayed = decision ?? message.content;
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
@@ -60,16 +61,21 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
       {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
       {onRefine && <RefineReply onAdd={onRefine} text={message.content} onRegenerate={onRewrite}/>}
       {onRewrite && <RewriteSelection key={message.id + ":" + back} text={message.content} back={back} onRewrite={onRewrite}/>}
+      {onKeep && <button type="button" className="cs-quiet"
+        onClick={() => onKeep(renderedReplyText(rendered.current, displayed))}>
+        <BookmarkPlus aria-hidden="true"/>{tx("保留為筆記", "Keep as note")}
+      </button>}
     </div>}
   </article>;
 }
 
-export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLatestPlan = false, onDraft, onReuse, onRewrite, onRefine, decision, children }: {
+export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLatestPlan = false, onDraft, onReuse, onRewrite, onRefine, onKeep, decision, children }: {
   appliedReply?: number;
   messages: StudioMessage[]; busy: boolean; hideLatestPlan?: boolean; onDraft?: (text: string) => void; decision?: string; children: ReactNode;
   onReuse?: (text: string) => void;
   onRewrite?: (request: string) => void;
   onRefine?: Refine;
+  onKeep?: (text: string) => void;
   unsaved: { id: string; role: "user" | "assistant"; content: string; pending?: boolean }[];
 }) {
   const tx = useStudioText();
@@ -83,7 +89,8 @@ export function StudioTranscript({ messages, appliedReply, unsaved, busy, hideLa
               (messages.length-1-i) % 2 === 0 && messages.length-1-i < 2*rewriteWindow ? onRewrite : undefined}
             onRefine={i === messages.length-1 && !busy ? onRefine : undefined}
             earlier={i === messages.length-1 && onRefine && !busy && !unsaved.length && decision === undefined ? earlierReplies(messages) : undefined}
-            decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}/>
+            decision={i === messages.length-1 ? decision : undefined} onDraft={i === messages.length-1 && !busy ? onDraft : undefined}
+            onKeep={onKeep}/>
         </Fragment>
       : <div className="cs-prompt" key={m.id}>
           <div className="cs-user" tabIndex={-1} data-chat-message={m.id} id={`cs-prompt-${m.id}`}>{visibleRequest(m.content)}</div>

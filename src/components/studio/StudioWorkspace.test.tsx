@@ -5,6 +5,7 @@ import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } fr
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
 import { briefDraftKey, composerDraftKey, readComposerDraft, writeBriefDraft } from "@/lib/studio/draftCache";
+import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
@@ -1489,6 +1490,41 @@ it("copies the whole brief and a single section to the clipboard",async()=>{
   await waitFor(()=>expect(writeText).toHaveBeenCalledWith("Private observation\n\nMy own idea"));
   fireEvent.click(screen.getByRole("button",{name:"複製段落 1 文字"}));
   await waitFor(()=>expect(writeText).toHaveBeenLastCalledWith("Private observation"));
+});
+
+it("keeps readable reply passages in private tab-local notes and inserts an edited note",async()=>{
+  const writeText=vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});
+  h.detail={...h.detail!,messages:[
+    {id:"a-note",role:"assistant",content:"**保留這一句** 與下一句。",created_at:"2026-12-16"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  const keep=screen.getByRole("button",{name:"保留為筆記"});
+  fireEvent.click(keep);
+  expect(await screen.findByText("已加入對話筆記。")).toBeVisible();
+  fireEvent.click(keep);
+  expect(await screen.findByText("這段內容已在對話筆記中。")).toBeVisible();
+  const key=chatNotesKey(api.getWorkspaceSlug(),"creator-a","thread");
+  expect(readChatNotes(key)).toHaveLength(1);
+  fireEvent.click(screen.getByRole("tab",{name:"筆記"}));
+  const note=screen.getByRole("textbox",{name:"筆記 1"});
+  expect(note).toHaveValue("保留這一句 與下一句。");
+  fireEvent.change(note,{target:{value:"調整後的句子。"}});
+  await waitFor(()=>expect(readChatNotes(key)).toEqual([expect.objectContaining({text:"調整後的句子。"})]));
+  fireEvent.click(screen.getByRole("button",{name:"加入對話"}));
+  expect(screen.getByRole("tab",{name:"討論"})).toHaveAttribute("aria-selected","true");
+  expect(screen.getByRole("textbox",{name:"繼續討論"})).toHaveValue("調整後的句子。");
+  expect(screen.getByRole("button",{name:"復原加入"})).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab",{name:"筆記"}));
+  fireEvent.click(screen.getByRole("button",{name:"移除"}));
+  expect(await screen.findByText("已移除一則筆記。")).toBeVisible();
+  expect(screen.queryByRole("textbox",{name:"筆記 1"})).not.toBeInTheDocument();
+  expect(readChatNotes(key)).toEqual([]);
+  fireEvent.click(screen.getByRole("button",{name:"復原"}));
+  expect(await screen.findByRole("textbox",{name:"筆記 1"})).toHaveValue("調整後的句子。");
+  expect(h.chat).not.toHaveBeenCalled();
+  expect(h.mutate).not.toHaveBeenCalled();
 });
 
 it("opens the fixture Memory Hub from chat without losing the unsent note", async()=>{
