@@ -1,10 +1,10 @@
 import { RewriteSelection } from "./RewriteSelection";
 import { parseEdit, rewriteWindow, visibleRequest } from "@/lib/studio/selectionRewrite";
 import { RefineReply } from "./RefineReply";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useRef, type ReactNode } from "react";
 import { CopyPlus } from "lucide-react";
 import { earlierReplies } from "@/lib/studio/revision";
-import { BriefAction, CompareReplies, CopyReply, ReplyText } from "./StudioReplyComparison";
+import { BriefAction, CompareReplies, CopyReply, ReplyText, renderedReplyText } from "./StudioReplyComparison";
 import type { StudioMessage, StudioToolDetail } from "@/lib/studio/types";
 import { Sprout, useStudioText } from "./StudioPrimitives";
 import { SavedPlanReceipt } from "./SkillPlanCard";
@@ -48,12 +48,14 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
 type Refine = (request: string) => boolean;
 
 function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, onRewrite, back }: { appliedReply?: number; back: number; onRewrite?: (request:string) => void; earlier?: StudioMessage[]; onRefine?: Refine; message: StudioMessage; decision?: string; onDraft?: (text: string) => void }) {
+  const rendered = useRef<HTMLDivElement>(null);
+  const displayed = decision ?? message.content;
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
-    <ReplyText text={decision ?? message.content}/>
+    <ReplyText ref={rendered} text={displayed}/>
     <ToolSummary tools={message.tools} details={message.tool_details}/>
     {decision === undefined && <div className="cs-row">
-      <CopyReply text={message.content}/>
+      <CopyReply text={() => renderedReplyText(rendered.current, displayed)}/>
       {earlier && <CompareReplies key={appliedReply} earlier={earlier} latest={message} onDraft={onDraft}/>}
       {onDraft && <BriefAction text={message.content} onDraft={onDraft}/>}
       {onRefine && <RefineReply onAdd={onRefine} text={message.content} onRegenerate={onRewrite}/>}

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { forwardRef, useRef, useState } from "react";
 import { Check, Columns2, Copy, FilePenLine } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -9,21 +9,85 @@ import { StudioDialog } from "./StudioBrandSettings";
 import { useStudioText } from "./StudioPrimitives";
 import "./reply-comparison.css";
 
-export function ReplyText({ text }: { text: string }) {
-  return <div className="cs-markdown">
+export const ReplyText = forwardRef<HTMLDivElement, { text: string }>(function ReplyText({ text }, ref) {
+  return <div ref={ref} className="cs-markdown">
     <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]}
       skipHtml disallowedElements={["img"]} components={{
         a: ({ href, children }) => href?.startsWith("https://")
           ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
       }}>{text}</ReactMarkdown>
   </div>;
+});
+
+/** Copy what the creator can read, without Markdown markers or hidden unsafe output. */
+export function renderedReplyText(root: HTMLElement | null, fallback: string): string {
+  if (!root) return fallback;
+  let output = "";
+  const lineBreaks = () => output.match(/\n*$/)?.[0].length ?? 0;
+  const ensureBreak = (count: number) => {
+    output = output.replace(/[ \t]+$/u, "");
+    if (output && lineBreaks() < count) output += "\n".repeat(count - lineBreaks());
+  };
+  const trimBreaksTo = (count: number) => {
+    output = output.replace(/[ \t\n]+$/u, "");
+    if (output) output += "\n".repeat(count);
+  };
+  function visit(node: Node, listDepth = 0) {
+    if (node.nodeType === 3) {
+      const text = (node.textContent ?? "").replace(/[ \t\r\n\f]+/gu, " ");
+      if (/^ +$/u.test(text)) {
+        if (output && !/[\n ]$/u.test(output)) output += " ";
+      } else {
+        output += text;
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const element = node as HTMLElement;
+    const tag = element.tagName;
+    if (tag === "BR") { output += "\n"; return; }
+    if (tag === "HR") { ensureBreak(2); return; }
+    if (tag === "PRE") {
+      ensureBreak(2);
+      output += (element.textContent ?? "").replace(/^\n+|\n+$/gu, "");
+      ensureBreak(2);
+      return;
+    }
+    if (tag === "LI") {
+      const parent = element.parentElement;
+      const ordered = parent?.tagName === "OL";
+      const siblings = parent ? Array.from(parent.children) : [element];
+      if (siblings[0] === element) ensureBreak(2); else trimBreaksTo(1);
+      const marker = ordered ? `${siblings.indexOf(element) + 1}. ` : "• ";
+      output += "  ".repeat(listDepth) + marker;
+      for (const child of element.childNodes) visit(child, listDepth + 1);
+      ensureBreak(1);
+      return;
+    }
+    if (tag === "TR") {
+      ensureBreak(1);
+      Array.from(element.children).forEach((cell, index) => {
+        if (index) output += " | ";
+        for (const child of cell.childNodes) visit(child, listDepth);
+      });
+      ensureBreak(1);
+      return;
+    }
+    for (const child of element.childNodes) visit(child, listDepth);
+    if (/^(P|DIV|SECTION|ARTICLE|BLOCKQUOTE|UL|OL|TABLE|H[1-6])$/u.test(tag)) ensureBreak(2);
+  }
+  visit(root);
+  return output
+    .split("\n").map(line => line.replace(/[ \t]+$/u, "")).join("\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .replace(/^\n+|\n+$/gu, "");
 }
 
-export function CopyReply({ text, label }: { text: string; label?: string }) {
+export function CopyReply({ text, label }: { text: string | (() => string); label?: string }) {
   const tx = useStudioText();
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
   return <button type="button" className="cs-quiet" aria-label={label} onClick={async () => {
-    try { await navigator.clipboard.writeText(text); setCopied("done"); }
+    try { await navigator.clipboard.writeText(typeof text === "function" ? text() : text); setCopied("done"); }
     catch { setCopied("failed"); }
   }}>
     {copied === "done" ? <Check aria-hidden="true"/> : <Copy aria-hidden="true"/>}
@@ -32,12 +96,12 @@ export function CopyReply({ text, label }: { text: string; label?: string }) {
   </button>;
 }
 
-function ScrollableReply({label, text}: {label: string; text: string}) {
+const ScrollableReply = forwardRef<HTMLDivElement, {label: string; text: string}>(function ScrollableReply({label, text}, ref) {
   // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Each separate scroll area needs keyboard access even in browsers that skip overflow containers.
-  return <div className="cs-version-content" tabIndex={0} role="region" aria-label={label}>
+  return <div ref={ref} className="cs-version-content" tabIndex={0} role="region" aria-label={label}>
     <ReplyText text={text}/>
   </div>;
-}
+});
 
 type EditBrief = (text: string) => void;
 
@@ -62,6 +126,8 @@ export function CompareReplies({ earlier, latest, onDraft }: {
 }) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
+  const earlierText = useRef<HTMLDivElement>(null);
+  const latestText = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
   function close() {
     setSelected(null);
@@ -85,18 +151,18 @@ export function CompareReplies({ earlier, latest, onDraft }: {
                   {earlier.map((message, index) => <option key={message.id} value={message.id}>{label(index)}</option>)}
                 </select>
               : <strong>{label(0)}</strong>}
-            <CopyReply key={current.id} text={current.content} label={current.id === earlier[0].id
+            <CopyReply key={current.id} text={() => renderedReplyText(earlierText.current, current.content)} label={current.id === earlier[0].id
               ? tx("複製原版", "Copy original") : tx("複製較早版本", "Copy earlier version")}/>
           </div>
-          <ScrollableReply key={current.id} label={tx("較早版本內容", "Earlier reply text")} text={current.content}/>
+          <ScrollableReply ref={earlierText} key={current.id} label={tx("較早版本內容", "Earlier reply text")} text={current.content}/>
           {onDraft && <BriefAction text={current.content} onDraft={onDraft} version={label(earlier.indexOf(current))}/>}
         </section>
         <section className="cs-version cs-latest" aria-label={tx("最新版本", "Latest version")}>
           <div className="cs-version-actions">
             <strong>{tx("最新版", "Latest")}</strong>
-            <CopyReply text={latest.content} label={tx("複製最新版", "Copy latest")}/>
+            <CopyReply text={() => renderedReplyText(latestText.current, latest.content)} label={tx("複製最新版", "Copy latest")}/>
           </div>
-          <ScrollableReply label={tx("最新版內容", "Latest reply text")} text={latest.content}/>
+          <ScrollableReply ref={latestText} label={tx("最新版內容", "Latest reply text")} text={latest.content}/>
           {onDraft && <BriefAction text={latest.content} onDraft={onDraft} version={tx("最新版", "Latest")}/>}
         </section>
       </div>
