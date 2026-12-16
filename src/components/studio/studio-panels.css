@@ -123,6 +123,39 @@
   .cs-controls .cs-mission { max-width:52%; padding-inline:9px; gap:5px; flex-shrink:1; }
   .cs-controls .cs-quiet { padding:5px; }
 }
+@media(max-width:440px) {
+  .cs-header[data-thread=true] {
+    display:grid;
+    grid-template-columns:34px minmax(0,1fr);
+    grid-template-rows:42px 42px;
+    column-gap:8px;
+    row-gap:2px;
+    height:94px;
+    padding:4px 10px;
+  }
+  .cs-header[data-thread=true] > .cs-mobile { grid-area:1/1; }
+  .cs-header[data-thread=true] > .hub-context {
+    grid-area:1/2;
+    flex-direction:row;
+    align-items:center;
+    gap:6px;
+  }
+  .cs-header[data-thread=true] > .cs-account {
+    grid-area:2/1/3/-1;
+    width:100%;
+    justify-content:space-between;
+    margin-left:0;
+  }
+  .cs-header[data-thread=true] .hub-context[data-thread=true] .cs-brand {
+    min-height:42px;
+    max-width:40%;
+    font-size:13px;
+  }
+  .cs-header[data-thread=true] .hub-context[data-thread=true] .cs-title {
+    flex:1;
+    min-width:0;
+  }
+}
 @media(max-width:380px) {
   .cs-controls .cs-quiet svg { display:none; }
   .cs-thread .cs-tabs button { padding-inline:5px; }
