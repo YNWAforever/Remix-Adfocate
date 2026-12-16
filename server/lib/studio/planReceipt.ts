@@ -5,7 +5,7 @@ import type {
   StudioPlan,
   StudioPlanReceipt,
 } from "../../../src/lib/studio/skillPlan.js";
-import { buildPlanContinuation } from "../../../src/lib/studio/skillPlan.js";
+import { buildPlanContinuation, PLAN_INSTRUCTION_LENGTH, planInstruction } from "../../../src/lib/studio/skillPlan.js";
 
 export const PLAN_RECOVERY_TTL_MS = 24 * 60 * 60_000;
 
@@ -35,6 +35,7 @@ export type StoredPlanRecovery = Readonly<{
   locale: SkillPlanLocale;
   expiresAt: string;
   lookupSkills: ReadonlyArray<Readonly<{ stepId: string; skillId: string }>>;
+  instruction?: string;
 }>;
 
 export type StoredPlanReceiptContents = Readonly<{
@@ -113,6 +114,7 @@ export function buildStoredPlanRecovery(input: {
   originalRequestId: string;
   contextVersion: string;
   reference: string;
+  instruction?: string;
   now?: number;
 }): StoredPlanRecovery | undefined {
   if (!boundedString(input.creatorId) || !boundedString(input.workspaceId) || !boundedString(input.threadId)
@@ -130,6 +132,8 @@ export function buildStoredPlanRecovery(input: {
   }
   const now = input.now ?? Date.now();
   if (!Number.isFinite(now)) return undefined;
+  if (input.instruction !== undefined && typeof input.instruction !== "string") return undefined;
+  const instruction = typeof input.instruction === "string" ? planInstruction(input.instruction) : "";
   return {
     version: 1,
     ref: input.reference,
@@ -142,6 +146,7 @@ export function buildStoredPlanRecovery(input: {
     locale: input.plan.locale,
     expiresAt: new Date(now + PLAN_RECOVERY_TTL_MS).toISOString(),
     lookupSkills,
+    ...(instruction ? { instruction } : {}),
   };
 }
 
@@ -211,6 +216,11 @@ export function parseStoredPlanRecovery(value: unknown): StoredPlanRecovery | un
     seen.add(item.stepId);
     lookupSkills.push({ stepId: item.stepId, skillId: item.skillId });
   }
+  let instruction: string | undefined;
+  if (raw.instruction !== undefined) {
+    if (typeof raw.instruction !== "string" || raw.instruction.length > PLAN_INSTRUCTION_LENGTH) return undefined;
+    instruction = planInstruction(raw.instruction) || undefined;
+  }
   return {
     version: 1,
     ref: raw.ref,
@@ -223,6 +233,7 @@ export function parseStoredPlanRecovery(value: unknown): StoredPlanRecovery | un
     locale: raw.locale as SkillPlanLocale,
     expiresAt: raw.expiresAt,
     lookupSkills,
+    ...(instruction ? { instruction } : {}),
   };
 }
 

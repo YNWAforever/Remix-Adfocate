@@ -167,6 +167,41 @@ describe("stored Studio plan receipts", () => {
     expect(toStudioPlanReceipt(parsed!, { now: now + PLAN_RECOVERY_TTL_MS + 1 }).recoveryRef).toBeUndefined();
   });
 
+  it("keeps a bounded creator instruction only in private recovery metadata", () => {
+    const now = Date.parse("2026-12-17T03:00:00.000Z");
+    const recovery = buildStoredPlanRecovery({
+      plan: recoveryPlan,
+      planResults: [
+        { stepId: "step-1", status: "completed" },
+        { stepId: "step-2", status: "unavailable" },
+        { stepId: "step-3", status: "completed" },
+      ],
+      creatorId: "creator-1", workspaceId: "workspace-1", threadId: "thread-1",
+      conversationId: "conversation-1", originalRequestId: "request-1",
+      contextVersion: "studio:context-1", reference: "recovery-with-instruction",
+      instruction: "  Keep it warm and practical.\u0000  ", now,
+    });
+    expect(recovery?.instruction).toBe("Keep it warm and practical.");
+    const stored = buildStoredPlanReceipt({
+      plan: recoveryPlan,
+      planResults: [{ stepId: "step-1", status: "completed" }, { stepId: "step-2", status: "unavailable" }, { stepId: "step-3", status: "completed" }],
+      recovery,
+    });
+    const parsed = parseStoredPlanReceipt(stored);
+    expect(parsed?.recovery?.instruction).toBe("Keep it warm and practical.");
+    const visible = toStudioPlanReceipt(parsed!, { now });
+    expect(visible.recoveryRef).toBe("recovery-with-instruction");
+    expect(JSON.stringify(visible)).not.toContain("Keep it warm");
+    for (const instruction of [12, "x".repeat(301)]) {
+      const malformed = parseStoredPlanReceipt({
+        ...stored,
+        recovery: { ...recovery, instruction },
+      });
+      expect(malformed?.recovery).toBeUndefined();
+      expect(toStudioPlanReceipt(malformed!, { now }).recoveryRef).toBeUndefined();
+    }
+  });
+
   it("keeps malformed or mismatched private recovery metadata out of visible receipts", () => {
     const base = buildStoredPlanReceipt({
       plan: recoveryPlan,

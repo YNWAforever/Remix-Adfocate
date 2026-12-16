@@ -22,6 +22,9 @@ for (const width of [320, 375, 1280]) {
       await draft.press("Enter");
       const live = page.locator(".cs-skill-plan:not(.cs-plan-saved)");
       await expect(live.getByRole("heading", { name: en ? "Proposed plan" : "建議計劃" })).toBeFocused();
+      const chosenInstruction = en ? "Keep it warm and practical." : "保持親切、實用。";
+      await live.getByRole("button", { name: en ? "Add instruction" : "加入指示" }).click();
+      await live.getByRole("textbox", { name: en ? /Additional instruction/ : /補充指示/ }).fill(chosenInstruction);
       await live.getByRole("button", { name: en ? "Run 3 steps" : "執行 3 個步驟" }).click();
       const completed = live.getByRole("heading", { name: en ? "Plan completed" : "計劃完成" });
       await expect(completed).toBeFocused();
@@ -39,6 +42,7 @@ for (const width of [320, 375, 1280]) {
       await expect(recovered.getByRole("checkbox", { name: en ? "Check your open missions" : "查看你的公開任務" })).toHaveCount(0);
       await expect(recovered.getByRole("checkbox", { name: en ? "Review current content trends" : "查看目前內容趨勢" })).toBeChecked();
       await expect(recovered.getByRole("checkbox", { name: en ? "Refresh the creative direction" : "更新創作方向" })).toBeChecked();
+      await expect(recovered.getByRole("textbox", { name: en ? /Additional instruction/ : /補充指示/ })).toHaveValue(chosenInstruction);
       await expect(receipt).toBeVisible();
 
       await recovered.getByRole("button", { name: en ? "Run 2 steps" : "執行 2 個步驟" }).click();
@@ -47,6 +51,9 @@ for (const width of [320, 375, 1280]) {
       await expect(page.getByText(en
         ? /connected trend check succeeded on this follow-up/
         : /這次跟進已成功查看連接的內容趨勢/)).toBeVisible();
+      await expect(page.getByText(en
+        ? /Applied your instruction: Keep it warm and practical\./
+        : /已套用你的指示：保持親切、實用。/).last()).toBeVisible();
       await expect(recovered.getByRole("button", { name: en ? "Review remaining work" : "檢視餘下步驟" })).toHaveCount(0);
       await expect(draft).toHaveValue("");
       expect(page.url()).toBe(thread);

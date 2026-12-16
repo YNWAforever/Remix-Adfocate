@@ -178,6 +178,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
     conversationId: string;
     plan: StudioPlan;
     results: PlanStepResult[];
+    instruction: string;
   }>();
   return {
     async propose(input) {
@@ -190,7 +191,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
       if (!stored) throw new Error("plan_recovery_unavailable");
       const continuation = buildPlanContinuation(stored.plan, stored.results);
       if (!continuation || !continuation.remaining.some(step => step.kind === "lookup")) {
-        return { plan: null, message: stored.message };
+        return { plan: null, message: stored.message, instruction: stored.instruction };
       }
       const plan = proposal({
         message: stored.message,
@@ -201,7 +202,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         continuation,
       });
       if (plan) continuationPlans.add(plan.token);
-      return { plan, message: stored.message };
+      return { plan, message: stored.message, instruction: stored.instruction };
     },
     async run(input) {
       const fingerprint = runFingerprint(input);
@@ -238,6 +239,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         conversationId: input.conversationId,
         plan: input.plan,
         results,
+        instruction: planInstruction(input.instruction),
       });
       const receipt: StudioPlanReceipt = {
         intent: input.plan.intent,

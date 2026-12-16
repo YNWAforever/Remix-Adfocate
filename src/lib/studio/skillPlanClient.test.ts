@@ -65,12 +65,12 @@ describe("preview signed-plan client", () => {
 
   it("recovers saved remaining work with only the opaque reference", async () => {
     const request = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(async path => {
-      if (path === "/assistant/plans/recover") return { plan, message: "Original request" };
+      if (path === "/assistant/plans/recover") return { plan, message: "Original request", instruction: "Keep it warm." };
       throw new Error("unexpected path");
     });
     const client = createStudioSkillPlanClient({ request: request as StudioSkillPlanRequest });
     const result = await client.recover!({ recoveryRef: "opaque-recovery-ref" });
-    expect(result).toEqual({ plan, message: "Original request" });
+    expect(result).toEqual({ plan, message: "Original request", instruction: "Keep it warm." });
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0][0]).toBe("/assistant/plans/recover");
     expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ recovery_ref: "opaque-recovery-ref" });
@@ -91,6 +91,12 @@ describe("preview signed-plan client", () => {
     }));
     const broken = createStudioSkillPlanClient({ request: invalid as StudioSkillPlanRequest });
     await expect(broken.recover!({ recoveryRef: "opaque-recovery-ref" })).rejects.toThrow("plan_response_invalid");
+
+    const badInstruction = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>(async () => ({
+      plan, message: "Original request", instruction: 12,
+    }));
+    const malformed = createStudioSkillPlanClient({ request: badInstruction as StudioSkillPlanRequest });
+    await expect(malformed.recover!({ recoveryRef: "opaque-recovery-ref" })).rejects.toThrow("plan_response_invalid");
   });
 
   it("forwards continuation hints when a completed plan is reviewed for remaining work", async () => {

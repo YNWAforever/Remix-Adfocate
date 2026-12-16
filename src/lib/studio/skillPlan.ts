@@ -92,6 +92,7 @@ export type PlanRecoveryInput = {
 export type PlanRecoveryOutput = {
   plan: StudioPlan | null;
   message: string;
+  instruction?: string;
 };
 
 export type ApprovedPlanConstraint = {

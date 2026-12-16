@@ -641,6 +641,7 @@ describe("signed Skill Planner routes", () => {
         conversationId: CONVERSATION,
         originalRequestId: seeded.plan.executionRequestId,
         locale: "en",
+        instruction: "Keep it warm and practical.",
         lookupSkills: [
           { stepId: "step-1", skillId: "get_my_points" },
           { stepId: "step-2", skillId: "get_my_saved_briefs" },
@@ -656,6 +657,7 @@ describe("signed Skill Planner routes", () => {
     const immediate = await confirm(seeded.app, seeded.plan, { selected_step_ids: ["step-1", "step-3", "step-4"] });
     expect(immediate.body.plan_receipt).not.toHaveProperty("recoveryRef");
     expect(JSON.stringify(immediate.body.plan_receipt)).not.toContain("get_my_points");
+    expect(JSON.stringify(immediate.body.plan_receipt)).not.toContain("warm and practical");
   });
 
   it("recovers only remaining lookup work into a fresh signed plan and requires explicit confirmation", async () => {
@@ -678,6 +680,7 @@ describe("signed Skill Planner routes", () => {
     expect(response.status).toBe(200);
     const body = await response.json() as Row;
     expect(body.message).toBe(MESSAGE);
+    expect(body.instruction).toBe("Keep it warm and practical.");
     const plan = body.plan as Row;
     expect(plan.executionRequestId).toMatch(UUID);
     expect(plan.executionRequestId).not.toBe(seeded.plan.executionRequestId);
@@ -833,7 +836,7 @@ describe("signed Skill Planner routes", () => {
       const rpcBefore = seeded.fixture.rpcCalls.length;
       const response = await recover(seeded.app, seeded.recoveryRef);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ plan: null, message: MESSAGE });
+      expect(await response.json()).toEqual({ plan: null, message: MESSAGE, instruction: "Keep it warm and practical." });
       expect(seeded.planProvider.chat).toHaveBeenCalledOnce();
       expect(seeded.fixture.rpcCalls).toHaveLength(rpcBefore);
       expect(seeded.executor.chat).not.toHaveBeenCalled();
@@ -869,7 +872,7 @@ describe("signed Skill Planner routes", () => {
       connected = false;
       const response = await recover(seeded.app, seeded.recoveryRef);
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ plan: null, message: MESSAGE });
+      expect(await response.json()).toEqual({ plan: null, message: MESSAGE, instruction: "Keep it warm and practical." });
       expect(seeded.planProvider.chat).not.toHaveBeenCalled();
       expect(seeded.executor.chat).not.toHaveBeenCalled();
     }

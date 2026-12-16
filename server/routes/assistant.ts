@@ -613,6 +613,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           conversationId: input.conversationId!,
           originalRequestId: input.requestId,
           contextVersion: studio.contextVersion,
+          instruction: planConfirmation.instruction,
           reference: randomUUID(),
         })
         : undefined;
@@ -857,10 +858,10 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       continuation,
       requireLookup: true,
     });
-    if (outcome.status === "none") return c.json({ plan: null, message });
+    if (outcome.status === "none") return c.json({ plan: null, message, instruction: recovery.instruction ?? "" });
     if (outcome.status !== "plan") return c.json({ code: "PLAN_UNAVAILABLE", error: "Planning did not return a usable plan. Your input is retained." }, 503);
     console.info("[skill-plan] recover ok request " + recovery.originalRequestId + " steps=" + outcome.plan.steps.length);
-    return c.json({ plan: outcome.plan, message });
+    return c.json({ plan: outcome.plan, message, instruction: recovery.instruction ?? "" });
   });
 
   r.post("/chat", async (c) => {
