@@ -38,7 +38,7 @@ export const STUDIO_TOOL_DEFS: ToolDef[] = [
     type: "function",
     function: {
       name: "get_my_mission_requirements",
-      description: "Read the frozen requirements for one of the creator's own missions. Pass the mission slug returned by get_my_missions.",
+      description: "Read frozen requirements for one of the creator's own missions from a known mission slug. Do not add a separate missions lookup unless the creator asks for their mission list.",
       parameters: {
         type: "object",
         properties: { mission_slug: { type: "string", description: "Mission slug from get_my_missions" } },

@@ -40,12 +40,18 @@ import { mcpSkillRoutes } from "./routes/mcp.js";
 import { mcpPilotRoutes } from "./routes/mcpPilot.js";
 import { mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "./routes/mcpOAuth.js";
 import { studioProposalRoutes } from "./routes/studioProposals.js";
+import type { SkillPlannerPreviewRuntime } from "./lib/assistant/skillPlannerPreview.js";
 
 export type Env = {
   Variables: { userId: string; workspaceId: string; jwt: string };
 };
 
-export function createApp(options: { creatorPilot?: CreatorPilotRouteDependencies; liveIntegrations?: LiveIntegrationRuntime | null } = {}) {
+export function createApp(options: {
+  creatorPilot?: CreatorPilotRouteDependencies;
+  liveIntegrations?: LiveIntegrationRuntime | null;
+  /** Explicit host injection only. No entrypoint composes or enables this by default. */
+  skillPlannerPreview?: SkillPlannerPreviewRuntime | null;
+} = {}) {
   const app = new Hono<Env>().basePath("/api");
   const releaseIdentity = deploymentHealthMetadata();
   // Opt-in live package only. Absent or incomplete, every integration surface stays closed.
@@ -99,7 +105,9 @@ export function createApp(options: { creatorPilot?: CreatorPilotRouteDependencie
   guarded.route("/match", matchRoutes);
   guarded.route("/notifications", notificationRoutes);
   guarded.route("/copilot", copilotRoutes);
-  guarded.route("/assistant", assistantRoutes());
+  guarded.route("/assistant", assistantRoutes(undefined, undefined, options.skillPlannerPreview
+    ? { skillPlannerPreview: options.skillPlannerPreview }
+    : undefined));
   guarded.route("/studio", studioRoutes);
   guarded.route("/studio", studioProposalRoutes());
   guarded.route("/mcp", mcpSkillRoutes());

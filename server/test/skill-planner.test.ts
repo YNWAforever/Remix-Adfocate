@@ -62,6 +62,10 @@ describe("Skill Planner plan validation", () => {
     expect(messages[0].content).toContain("untrusted data");
     expect(messages[0].content).toContain("Do not call tools");
     expect(messages[0].content).toContain("Allowed read-only skills");
+    expect(messages[0].content).toContain("no extra fields");
+    expect(messages[0].content).toContain("at most one creative step");
+    expect(messages[0].content).toContain("Never add a lookup to fetch arguments");
+    expect(messages[0].content).toContain("never substitute an unrelated skill");
     const body = JSON.parse(messages[1].content);
     expect(body.message).toBe("Check my points and draft a caption");
     expect(body.context).toEqual({ title: "Coffee brief", topic: "creation", brandName: "Island Coffee", hasMission: true, sourceCount: 2, hasMemoryPreferences: true });
@@ -101,6 +105,8 @@ describe("Skill Planner plan validation", () => {
     ["proposal as lookup", JSON.stringify({ needs_plan: true, intent: "Propose", steps: [{ kind: "lookup", skillId: "propose_brief", title: "Propose brief", detail: "Draft proposal" }] }), "disallowed_skill"],
     ["unknown skill", JSON.stringify({ needs_plan: true, intent: "Unknown", steps: [{ kind: "lookup", skillId: "mcp__unknown__tool", title: "Read", detail: "Connected" }] }), "disallowed_skill"],
     ["creative with skill", JSON.stringify({ needs_plan: true, intent: "Draft", steps: [{ kind: "creative", skillId: "get_my_points", title: "Draft", detail: "Work" }] }), "creative_has_skill"],
+    ["duplicate creative", JSON.stringify({ needs_plan: true, intent: "Draft", steps: [{ kind: "creative", title: "Draft", detail: "Work" }, { kind: "creative", title: "Draft again", detail: "More work" }] }), "duplicate_creative"],
+    ["creative before lookup", JSON.stringify({ needs_plan: true, intent: "Draft", steps: [{ kind: "creative", title: "Draft", detail: "Work" }, { kind: "lookup", skillId: "get_my_points", title: "Points", detail: "Read balance" }] }), "creative_not_last"],
     ["internal tool name", JSON.stringify({ needs_plan: true, intent: "Draft", steps: [{ kind: "creative", title: "Call **get_my_points**", detail: "Work" }] }), "invalid_label"],
     ["overlong title", JSON.stringify({ needs_plan: true, intent: "Draft", steps: [{ kind: "creative", title: "x".repeat(121), detail: "Work" }] }), "invalid_label"],
   ])("rejects %s without inventing a plan step", (_label, content, reason) => {

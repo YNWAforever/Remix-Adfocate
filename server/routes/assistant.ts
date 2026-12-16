@@ -34,6 +34,7 @@ import {
   type StoredPlanReceiptFields,
   type StoredPlanSummary,
 } from "../lib/studio/planReceipt.js";
+import type { SkillPlannerPreviewRuntime } from "../lib/assistant/skillPlannerPreview.js";
 
 /** D20 is offline only. No request flag, env variable or configured gateway key enables this provider. */
 async function missionAssist(body: unknown, principal: AssistPrincipal, getClient: typeof serviceClient, provider?: AssistantProvider) {
@@ -333,16 +334,31 @@ export function staffMissionAssistRoutes(testProvider?: AssistantProvider) {
 }
 
 export type AssistantRouteClients = {
-  makeUserClient: typeof makeUserClient;
-  serviceClient: typeof serviceClient;
+  makeUserClient?: typeof makeUserClient;
+  serviceClient?: typeof serviceClient;
   mcpRuntime?: typeof studioMcpRuntime;
+  skillPlannerPreview?: SkillPlannerPreviewRuntime;
 };
 
+type PlanAccess =
+  | { mode: "mock" | "preview"; planner: AssistantProvider; executor: AssistantProvider }
+  | { mode: "disabled" };
+
 /** Provider remains injectable. The shared DB request record is claimed before any provider call.
- * Skill planning and plan confirmation are only callable when both explicit offline mock providers are injected.
- * No environment flag or live-provider fallback enables them in production. */
+ * Skill planning is callable with both explicit offline mock providers, or for an actor admitted
+ * by a host-injected preview runtime on a Vercel preview deployment. Entrypoints never compose it. */
 export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvider?: AssistantProvider, clients?: AssistantRouteClients) {
-  const planEnabled = Boolean(testProvider && testPlanProvider && testProvider !== liveProvider && testPlanProvider !== liveProvider);
+  const mockPlanEnabled = Boolean(testProvider && testPlanProvider && testProvider !== liveProvider && testPlanProvider !== liveProvider);
+  const preview = clients?.skillPlannerPreview;
+  const planAccessFor = (workspaceId: string, creatorId: string): PlanAccess => {
+    if (mockPlanEnabled && testProvider && testPlanProvider) {
+      return { mode: "mock", planner: testPlanProvider, executor: testProvider };
+    }
+    if (preview?.allows(workspaceId, creatorId)) {
+      return { mode: "preview", planner: preview.planner, executor: preview.executor };
+    }
+    return { mode: "disabled" };
+  };
   const userFor = clients?.makeUserClient ?? makeUserClient;
   const storeFor = clients?.serviceClient ?? serviceClient;
   const mcpFor = clients?.mcpRuntime ?? studioMcpRuntime;
@@ -366,11 +382,12 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     const client = userFor(c.get("jwt"));
     const store = storeFor();
     const workspaceId = c.get("workspaceId");
+    const planAccess = planAccessFor(workspaceId, c.get("userId"));
     const planMode = Boolean(rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
       && ("plan" in rawBody || "selected_step_ids" in rawBody));
     let planConfirmation: PlanConfirmation | undefined;
     if (planMode) {
-      if (!planEnabled) return done({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
+      if (planAccess.mode === "disabled") return done({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
       if (!planSigningConfigured()) return done({ code: "PLAN_UNAVAILABLE", error: PLAN_UNAVAILABLE_MESSAGE }, 403);
       if (!input.conversationId) return done({ code: "bad_request", error: "A Studio conversation is required for a confirmed plan." }, 400);
       const body = rawBody as Record<string, unknown>;
@@ -407,6 +424,9 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
         instruction: rawInstruction === undefined ? "" : planInstruction(rawInstruction),
       };
     }
+    // Preview execution is scoped to an already approved plan. Ordinary direct chat keeps its
+    // existing provider path; the host must inject preview providers explicitly.
+    const assistantProvider = planConfirmation && planAccess.mode !== "disabled" ? planAccess.executor : testProvider;
     let studio: Awaited<ReturnType<typeof import("../lib/studio/assistantContext.js").loadStudioContext>>;
     if (input.conversationId) {
       try {
@@ -513,7 +533,8 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
         const assistantResult = await runAssistant(client,
           { query: input.message, locale: input.locale, workspace: workspaceId, history, studioContext:studio?.context, studioBrandId:studio?.brandId, historyChanged: studio?.contextChanged, unconnectedSkills: planConfirmation ? [] : unconnectedSkills },
           {
-            ...(testProvider ? { provider: testProvider } : {}),
+            ...(assistantProvider ? { provider: assistantProvider } : {}),
+            ...(planConfirmation && input.conversationId ? { providerSessionId: input.conversationId } : {}),
             ...(approvedPlan ? { approvedPlan } : {}),
             signal,
             onProgress: reportProgress,
@@ -574,9 +595,10 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
 
   r.post("/plans/propose", async c => {
     c.header("Cache-Control", "private, no-store");
-    if (!planEnabled || !testPlanProvider) return c.json({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
+    const planAccess = planAccessFor(c.get("workspaceId"), c.get("userId"));
+    if (planAccess.mode === "disabled") return c.json({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
     if (!planSigningConfigured()) return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
-    const planner = testPlanProvider;
+    const planner = planAccess.planner;
     const input = parsePlanProposalBody(await c.req.json().catch(() => null));
     if (!input) return c.json({ code: "bad_request", error: "Use a request UUID, Studio conversation, context_version and a message of at most 4000 Unicode characters" }, 400);
     const client = userFor(c.get("jwt"));
@@ -607,7 +629,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           history: loaded.history,
           registry: registry.capabilityRegistry,
         });
-        const reply = await planner.chat({ messages, tools: [], signal });
+        const reply = await planner.chat({ messages, tools: [], signal, sessionId: input.conversationId });
         signal.throwIfAborted();
         if (!reply || !Array.isArray(reply.toolCalls) || reply.toolCalls.length) throw new Error("plan_provider_tool_call");
         return parsePlannerResponse(reply.content, registry.skillIds);
