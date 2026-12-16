@@ -51,6 +51,15 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
   const tx = useStudioText();
   const rendered = useRef<HTMLDivElement>(null);
   const displayed = decision ?? message.content;
+  function keepNote() {
+    let selected = "";
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.rangeCount && rendered.current) {
+      const range = selection.getRangeAt(0);
+      if (rendered.current.contains(range.commonAncestorContainer)) selected = selection.toString();
+    }
+    onKeep?.(selected.trim() ? selected : renderedReplyText(rendered.current, displayed));
+  }
   return <article className="cs-answer" tabIndex={-1} data-chat-message={message.id}>
     <div className="cs-byline"><Sprout small/>KOCmax</div>
     <ReplyText ref={rendered} text={displayed}/>
@@ -62,7 +71,8 @@ function Answer({ message, appliedReply, decision, onDraft, onRefine, earlier, o
       {onRefine && <RefineReply onAdd={onRefine} text={message.content} onRegenerate={onRewrite}/>}
       {onRewrite && <RewriteSelection key={message.id + ":" + back} text={message.content} back={back} onRewrite={onRewrite}/>}
       {onKeep && <button type="button" className="cs-quiet"
-        onClick={() => onKeep(renderedReplyText(rendered.current, displayed))}>
+        title={tx("保留選取文字；沒有選取時保留整則回覆。", "Keeps selected text, or the whole reply when nothing is selected.")}
+        onMouseDown={event => event.preventDefault()} onClick={keepNote}>
         <BookmarkPlus aria-hidden="true"/>{tx("保留為筆記", "Keep as note")}
       </button>}
     </div>}

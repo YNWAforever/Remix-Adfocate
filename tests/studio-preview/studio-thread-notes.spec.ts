@@ -14,13 +14,23 @@ for (const width of [320, 375]) {
       await start.fill(en ? "Give me three post ideas and a reel script for my café" : "請給我三個貼文點子，並寫短片腳本。");
       await start.press("Enter");
       const thread = page.url();
+      const passage = page.locator(".cs-markdown strong").first();
+      await expect(passage).toBeVisible();
+      const passageText = ((await passage.textContent()) ?? "").trim();
+      expect(passageText).not.toBe("");
+      await passage.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const selection = window.getSelection()!;
+        selection.removeAllRanges();
+        selection.addRange(range);
+      });
       await page.getByRole("button", { name: en ? "Keep as note" : "保留為筆記", exact: true }).last().click();
       await expect(page.getByText(en ? "Added to Chat notes." : "已加入對話筆記。", { exact: true })).toBeVisible();
       await page.getByRole("tab", { name: en ? "Notes" : "筆記", exact: true }).click();
       const note = page.getByRole("textbox", { name: en ? "Note 1" : "筆記 1", exact: true });
       await expect(note).toBeVisible();
-      expect(await note.inputValue()).not.toContain("**");
-      expect(await note.inputValue()).toContain(en ? "Three post ideas" : "三個貼文點子");
+      await expect(note).toHaveValue(passageText);
       const edited = en ? "Keep the warm opening for Friday." : "週五保留親切的開場。";
       await note.fill(edited);
       await page.getByRole("button", { name: en ? "Add to message" : "加入對話", exact: true }).click();
