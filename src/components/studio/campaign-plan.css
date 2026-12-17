@@ -13,6 +13,10 @@
   border-color: #e7d5df;
   background: #fcf8fb;
 }
+/* The mobile brief sheet owns the screen; keep plan state mounted but hidden so it never covers brief actions. */
+.cs-thread[data-brief="sheet"] > .cs-composer .cs-campaign-plan {
+  display: none;
+}
 .cs-campaign-plan.is-reply {
   border-color: #d7e5cf;
   background: #f6faf1;

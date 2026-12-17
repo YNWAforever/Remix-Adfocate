@@ -2120,3 +2120,38 @@ it("keeps a confirmed campaign plan in the chat and flags it after the campaign 
     restore();
   }
 });
+
+it("carries the current campaign plan into a new shooting outline and leaves later progress edits to the creator",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan clients");
+  await review.campaign.save({
+    requestId:"campaign-brief-progress",brandId:null,expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",objective:"Bring weekend visitors in",audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],deliverables:["Caption","Shot list"],keyFacts:["Opens at 10:00"],deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,messages:[],briefs:[]};
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+  fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"查看步驟"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"撰寫文案"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"建立拍攝範本"}));
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  const snapshot="活動計劃\n✓ 已完成：撰寫文案\n→ 下一步：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
+  expect(field(4)).toHaveValue(snapshot);
+  expect((field(5) as HTMLTextAreaElement).value.startsWith("拍攝清單\n")).toBe(true);
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"建立拍攝清單"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  expect(field(4)).toHaveValue(snapshot);
+  fireEvent.change(field(4),{target:{value:"自訂活動計劃\n保留我的下一步"}});
+  expect(field(4)).toHaveValue("自訂活動計劃\n保留我的下一步");
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+});

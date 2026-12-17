@@ -3,6 +3,7 @@ import { createCampaignContext } from "@/lib/planning/campaignContext";
 import {
   CAMPAIGN_NEXT_REQUEST_LIMITS,
   CAMPAIGN_PLAN_LIMITS,
+  campaignPlanBriefSection,
   campaignPlanFingerprint,
   campaignPlanStepForRequest,
   campaignPlanIssue,
@@ -215,5 +216,44 @@ describe("linking plan-step requests to replies", () => {
     expect(campaignPlanStepForRequest("請協助我完成下一個活動步驟：「整理拍攝清單」。", chinesePlan)).toBeNull();
     expect(campaignPlanStepForRequest('Help me with the next campaign step: "Create the shot list".', plan)).toEqual(plan.steps[1]);
     expect(campaignPlanStepForRequest("建立拍攝清單", chinesePlan)).toBeNull();
+  });
+});
+
+describe("campaign plan brief sections", () => {
+  const plan: CampaignPlan = {
+    id: "plan-weekend", threadId: "thread-a", brandId: null, campaignId: "campaign-weekend",
+    campaignVersion: "campaign:creator-studio:1111111111111111", campaignTitle: "Weekend brunch", revision: 2,
+    updatedAt: "2026-12-18T01:00:00Z", steps: [
+      { id: "caption", text: "Draft the caption", done: true },
+      { id: "shot-list", text: "Create the shot list", done: false },
+      { id: "review", text: "Check the key facts before sharing", done: false },
+    ],
+  };
+
+  it("formats completed, next and remaining steps in English", () => {
+    expect(campaignPlanBriefSection(plan, "en")).toBe(
+      "Campaign plan\n✓ Done: Draft the caption\n→ Next: Create the shot list\n○ To do: Check the key facts before sharing",
+    );
+  });
+
+  it("formats Traditional Chinese progress and marks every step done at completion", () => {
+    const chinese = { ...plan, steps: [
+      { id: "caption", text: "撰寫文案", done: true },
+      { id: "shot-list", text: "建立拍攝清單", done: false },
+      { id: "review", text: "分享前核對重要資料", done: false },
+    ] };
+    expect(campaignPlanBriefSection(chinese, "zh")).toBe(
+      "活動計劃\n✓ 已完成：撰寫文案\n→ 下一步：建立拍攝清單\n○ 未完成：分享前核對重要資料",
+    );
+    const complete = { ...plan, steps: plan.steps.map(step => ({ ...step, done: true })) };
+    expect(campaignPlanBriefSection(complete, "en")).not.toContain("→");
+    expect(campaignPlanBriefSection(complete, "en").match(/✓ Done/g)).toHaveLength(3);
+  });
+
+  it("keeps the creator's wording and introduces no claims or promotions", () => {
+    const custom = { ...plan, steps: [{ id: "custom", text: "Harbour tea, no discount", done: false }] };
+    const section = campaignPlanBriefSection(custom, "en");
+    expect(section).toContain("→ Next: Harbour tea, no discount");
+    expect(section).not.toMatch(/\d+%|promotion|guarantee/i);
   });
 });

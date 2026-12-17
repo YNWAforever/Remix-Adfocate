@@ -67,13 +67,26 @@ When the creator sends an edited next-step request that still contains the gener
 
 The preview links the reply by matching the exact generated request marker and quoted step text against the active confirmed plan. If the creator removes that marker or rewrites the quoted step, the message stays ordinary chat and does not claim a plan association.
 
+## Brief handoff
+
+When the creator builds a **shooting outline** while an active confirmed plan matches the current campaign context, the new brief includes an editable campaign-plan progress section. It appears after the campaign deliverables and facts and before the standard shot list.
+
+- Completed steps use `✓ Done` / `✓ 已完成`.
+- The first unfinished step uses `→ Next` / `→ 下一步`.
+- Remaining steps use `○ To do` / `○ 未完成`.
+- A fully completed plan shows every step as done. Step wording is carried over without adding claims, promotions or new metrics.
+
+The generated brief is a snapshot. Later plan progress edits do not silently rewrite its text. Every section stays unsaved and editable until the creator explicitly saves the private brief.
+
+On narrow layouts the brief opens as a full-height sheet. The plan and reply-ready cards stay mounted but hidden while that sheet is open so they cannot cover brief actions. Returning to chat shows their current state.
+
 ## Boundaries
 
-- The card is supplied only by the isolated Studio review client. Production sessions do not receive the plan client and keep their existing behavior.
+- The card is supplied only by the isolated Studio review client. Production sessions do not receive the plan client and keep their existing behavior. The campaign-plan brief section appears only in that preview and only when the plan matches the active campaign context.
 - All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically. Reply prompts never mark a step done without an explicit click.
-- The preview client makes no network calls and keeps no browser storage for plans. Its reply prompt is part of the deterministic sample conversation.
+- The preview client makes no network calls and keeps no browser storage for plans. Its reply prompt is part of the deterministic sample conversation. Generated brief content remains a local editable snapshot and never saves automatically.
 - The feature does not depend on the inactive campaign persistence proposal, and it does not activate it.
 
 ## Verification
 
-Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, and updating progress only after the creator confirms a reply. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
+Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking, brief formatting and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, updating progress only after the creator confirms a reply, and carrying the current plan into an editable unsaved shooting outline without later silent rewrites. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.

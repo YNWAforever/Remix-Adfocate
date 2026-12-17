@@ -185,6 +185,17 @@ export function nextCampaignPlanStep(plan: CampaignPlan): CampaignPlanStep | nul
   return plan.steps.find(step => !step.done) ?? null;
 }
 
+/** Formats a plan snapshot for the editable shooting-outline brief. */
+export function campaignPlanBriefSection(plan: CampaignPlan, locale: CampaignPlanLocale): string {
+  const next = nextCampaignPlanStep(plan);
+  const lines = plan.steps.map(step => {
+    if (step.done) return locale === "zh" ? `✓ 已完成：${step.text}` : `✓ Done: ${step.text}`;
+    if (step.id === next?.id) return locale === "zh" ? `→ 下一步：${step.text}` : `→ Next: ${step.text}`;
+    return locale === "zh" ? `○ 未完成：${step.text}` : `○ To do: ${step.text}`;
+  });
+  return [locale === "zh" ? "活動計劃" : "Campaign plan", ...lines].join("\n");
+}
+
 /** Links only an explicit generated plan-step request back to its unfinished step. */
 export function campaignPlanStepForRequest(message: string, plan: CampaignPlan): CampaignPlanStep | null {
   const text = message.normalize("NFC");

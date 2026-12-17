@@ -36,6 +36,7 @@ type CampaignPlanProps = {
   deferProposal?: boolean;
   requestDisabled?: boolean;
   pendingReply?: { id: string; message: string } | null;
+  onPlanChange?: (plan: CampaignPlan | null) => void;
   onUseRequest?: (request: string) => boolean;
   onDismiss?: () => void;
 };
@@ -48,7 +49,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, onUseRequest, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -63,6 +64,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
   const focusAfter = useRef<string | null>(null);
+  const onPlanChangeRef = useRef(onPlanChange);
   const [plan, setPlan] = useState<CampaignPlan | null>(() => client.current(threadId));
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -74,6 +76,14 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [requestError, setRequestError] = useState("");
   const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    onPlanChangeRef.current = onPlanChange;
+  }, [onPlanChange]);
+
+  useEffect(() => {
+    onPlanChangeRef.current?.(plan);
+  }, [plan]);
 
   useEffect(() => {
     const target = focusAfter.current;
