@@ -11,6 +11,7 @@ import {
   type SkillPlanStep,
   type StudioPlan,
 } from "@/lib/studio/skillPlan";
+import type { CampaignContext } from "@/lib/planning/campaignContext";
 
 type CompletePlanTurn = (input: {
   conversationId: string;
@@ -140,7 +141,12 @@ function proposal(input: PlanProposalInput): StudioPlan | null {
   };
 }
 
-function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStepResult[]) {
+function scriptedAnswer(
+  plan: StudioPlan,
+  input: PlanRunInput,
+  results: PlanStepResult[],
+  campaign: CampaignContext | null,
+) {
   const en = plan.locale === "en";
   const completed = new Set(results.filter(result => result.status === "completed").map(result => result.stepId));
   const unavailable = new Set(results.filter(result => result.status === "unavailable").map(result => result.stepId));
@@ -159,6 +165,9 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
     : "這次跟進已成功查看連接的內容趨勢，因此更新後的草稿可以使用這些示例主題。");
   if (completed.has("creative-draft")) {
     const instruction = planInstruction(input.instruction);
+    if (campaign) parts.push(en
+      ? `Using campaign context: ${campaign.title}.`
+      : `使用中的活動背景：${campaign.title}。`);
     if (instruction) parts.push(en ? `Applied your instruction: ${instruction}` : `已套用你的指示：${instruction}`);
     parts.push(en
       ? "Suggested directions:\n1. Follow the first pour and invite viewers to notice one detail.\n2. Share a quiet opening-day moment from the founder.\n3. Show the calmest seat and ask where they would choose to sit."
@@ -170,7 +179,10 @@ function scriptedAnswer(plan: StudioPlan, input: PlanRunInput, results: PlanStep
   return parts.join("\n\n");
 }
 
-export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPlanClient {
+export function createReviewPlanClient(
+  completeTurn?: CompletePlanTurn,
+  campaignForConversation?: (conversationId: string) => CampaignContext | null,
+): SkillPlanClient {
   const completed = new Map<string, { fingerprint: string; output: PlanRunOutput }>();
   const continuationPlans = new Set<string>();
   const recoveries = new Map<string, {
@@ -230,7 +242,7 @@ export function createReviewPlanClient(completeTurn?: CompletePlanTurn): SkillPl
         };
         return { stepId: step.id, status: "completed" };
       });
-      const answer = scriptedAnswer(input.plan, input, results);
+      const answer = scriptedAnswer(input.plan, input, results, campaignForConversation?.(input.conversationId) ?? null);
       const continuation = buildPlanContinuation(input.plan, results);
       const recoveryRef = continuation?.remaining.some(step => step.kind === "lookup")
         ? crypto.randomUUID() : undefined;

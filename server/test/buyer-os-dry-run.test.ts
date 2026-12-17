@@ -4,10 +4,13 @@ import type { AssistantProvider } from "../lib/assistant/chat.js";
 import { buildPlanSkillRegistry } from "../lib/assistant/skillPlanner.js";
 import {
   BUYER_OS_DRY_RUN_CAPABILITY_IDS,
+  buildBuyerOsDryRunCampaign,
   buildBuyerOsDryRunCapabilityRegistry,
   buildBuyerOsDryRunContext,
   runBuyerOsDryRun,
 } from "../lib/buyerOs/dryRun.js";
+import { CREATOR_STUDIO_PLAN_SCOPE } from "../../src/lib/planning/contracts.js";
+import { createCampaignContext } from "../../src/lib/planning/campaignContext.js";
 
 const CATALOG_IDS: ReadonlySet<string> = new Set(Object.values(BUYER_OS_DRY_RUN_CAPABILITY_IDS));
 
@@ -19,6 +22,8 @@ describe("Buyer OS dry-run consumer", () => {
       brandName: "Harbour Coffee",
     });
     expect(result.scope).toBe("buyer-os");
+    expect(result.campaignContext.scope).toBe("buyer-os");
+    expect(result.campaignContext.title).toBe("Harbour coffee creator study");
     expect(result.provider).toBe("deterministic-dry-run");
     expect(result.registry.scope).toBe("buyer-os");
     expect(result.context.scope).toBe("buyer-os");
@@ -118,6 +123,10 @@ describe("Buyer OS dry-run consumer", () => {
     const serialized = JSON.stringify(captured[0].messages);
     expect(serialized).toContain("Buyer OS skill planner");
     expect(serialized).toContain("Harbour Coffee");
+    expect(serialized).toContain("Harbour coffee creator study");
+    expect(serialized).toContain("No invitations are sent");
+    expect(serialized).not.toContain(result.campaignContext.id);
+    expect(serialized).not.toContain(result.campaignContext.contextVersion);
     expect(serialized).not.toContain(result.context.contextVersion);
     expect(serialized).not.toContain("creatorIds");
     for (const creatorId of buildPlanSkillRegistry().skillIds) {
@@ -154,5 +163,32 @@ describe("Buyer OS dry-run consumer", () => {
     expect(changed.contextVersion).not.toBe(first.contextVersion);
     expect(first.contextVersion.startsWith("buyer-dry-run:")).toBe(true);
     expect(buildBuyerOsDryRunCapabilityRegistry().scope).toBe("buyer-os");
+    expect(buildBuyerOsDryRunCampaign().contextVersion).toBe(buildBuyerOsDryRunCampaign().contextVersion);
+    expect(buildBuyerOsDryRunCampaign({ title: "Tea study" }).contextVersion)
+      .not.toBe(buildBuyerOsDryRunCampaign().contextVersion);
+  });
+
+  it("rejects a Creator Studio campaign before calling the provider", async () => {
+    const chat = vi.fn<AssistantProvider["chat"]>(async () => ({ content: "{}", toolCalls: [] }));
+    const provider: AssistantProvider = { embed: async () => [], chat };
+    const creatorCampaign = createCampaignContext({
+      scope: CREATOR_STUDIO_PLAN_SCOPE,
+      id: "campaign-creator",
+      revision: 1,
+      updatedAt: "2026-12-17T02:00:00Z",
+      title: "Creator campaign",
+      objective: "Draft a caption",
+      audience: "Coffee drinkers",
+      channels: ["Instagram"],
+      deliverables: ["Caption"],
+      keyFacts: ["Sample"],
+      deadline: null,
+    });
+    await expect(runBuyerOsDryRun({
+      message: "Find Hong Kong coffee creators and compare their audiences.",
+      campaignContext: creatorCampaign,
+      provider,
+    })).rejects.toThrow("campaign_context_scope_mismatch");
+    expect(chat).not.toHaveBeenCalled();
   });
 });

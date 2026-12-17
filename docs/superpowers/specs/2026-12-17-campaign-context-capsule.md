@@ -1,0 +1,47 @@
+# Studio Campaign Context Capsule prototype
+
+**Status: preview prototype.** This slice adds a shared campaign context contract and an in-chat example for Creator Studio. Production storage, account writes, database migrations, and Skill Planner activation are outside this change.
+
+## Intent
+
+A creator should be able to give the studio the campaign goal, audience, channels, deliverables, important facts, and deadline once. Those details stay attached to the current brand and are available while the creator keeps working in the same conversation.
+
+The same bounded contract is available to Buyer OS through its dry-run consumer. Buyer OS uses it for a sourcing campaign, while Creator Studio uses it for a creative campaign.
+
+## Shared contract
+
+`src/lib/planning/campaignContext.ts` defines a scoped campaign context with:
+
+- Creator Studio or Buyer OS scope.
+- Stable ID, optimistic revision, and deterministic context version.
+- Required campaign name, goal, and audience.
+- Up to four channels, six deliverables, and six key facts.
+- An optional ISO calendar deadline.
+
+Every field is normalized and bounded before it reaches storage or a planner prompt. The planner projection includes only campaign content. It omits storage ID, revision, timestamp, and context version.
+
+Campaign data is treated as untrusted input in the planner prompt. A Creator Studio campaign cannot be attached to a Buyer OS registry or plan, and the reverse is also rejected.
+
+## Creator Studio preview
+
+The preview adds a compact campaign chip inside the composer on the welcome screen and in active conversations.
+
+- The chip shows the campaign name and up to two channels.
+- The editor opens over the current conversation.
+- Saving or removing context keeps the thread, unsent chat draft, brief, and notes untouched.
+- Dirty forms ask before closing.
+- Save and remove operations are revision-checked and idempotent by request ID.
+- The sample assistant includes the active brand campaign in replies and planned creative work.
+- Removing or replacing the campaign affects later replies. Earlier messages stay unchanged.
+
+The example client is in memory for one tab load. It is available only through the isolated Studio preview. It uses no network requests, browser storage, authentication, or production database writes.
+
+## Buyer OS dry-run
+
+The Buyer OS dry-run now attaches its own sample campaign to the shared shadow planner prompt. Its default scenario describes a Hong Kong coffee creator study, audience comparison, and invitation draft.
+
+The consumer still dispatches no tools, signs no plan, sends no invitation, and writes no application data. Passing a Creator Studio campaign into Buyer OS fails before the provider is called.
+
+## Next production step
+
+Production storage is intentionally absent. A production release will need a server-owned brand and workspace boundary, access policies, revision-safe endpoints, and a cleanup path. Until that release is approved, the UI remains behind the preview-only campaign client and production chat continues to use its existing brand profile fields.

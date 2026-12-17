@@ -3,6 +3,7 @@ import type { apiFetch } from "../api";
 import type { assistantChatWithFallback } from "../assistantStream";
 import type { MemoryHubClient } from "./memory";
 import type { SkillPlanClient } from "./skillPlan";
+import type { CampaignContextClient } from "./campaignContext";
 
 // Only the independent review router supplies this client. It has no session,
 // access token, platform accounts, or access to the application query cache.
@@ -11,6 +12,7 @@ export type StudioReviewClient = {
   reply: typeof assistantChatWithFallback;
   memory?: MemoryHubClient;
   plan?: SkillPlanClient;
+  campaign?: CampaignContextClient;
   // Isolated, read-only examples for destinations that require a real account.
   examples?: Record<string, {
     items: { title: [string,string]; body: [string,string] }[];

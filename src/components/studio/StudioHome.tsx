@@ -20,6 +20,7 @@ import { StudioRewardCard } from "./StudioRewardCard";
 import { StudioStats } from "./StudioStats";
 import { StudioTodayStep } from "./StudioTodayStep";
 import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, useStudioText } from "./StudioPrimitives";
+import { CampaignCapsule } from "./CampaignCapsule";
 
 export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } = {}) {
   const tx = useStudioText(), me = useMe(), balance = useBalance();
@@ -197,6 +198,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}
       <textarea id="studio-question" ref={questionRef} rows={3}
         aria-label={tx("想問甚麼？", "What would you like to ask?")} disabled={command.isPending}
         value={prompt} maxLength={4000}
