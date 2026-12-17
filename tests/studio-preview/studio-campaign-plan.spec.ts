@@ -83,6 +83,27 @@ for (const width of [320, 375, 768, 1280]) {
       await completed.check();
       await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
       await expect(completed).toBeChecked();
+      const nextSuggestion = plan.getByRole("group", { name: en ? "Next-step suggestion" : "下一步建議" });
+      const nextStepText = en ? "Adapt the deliverables for Reels" : "調整交付內容以配合 Reels";
+      await expect(nextSuggestion).toContainText(nextStepText);
+      await expect(nextSuggestion).toContainText(en ? "Deadline 2026-12-20" : "截止日期 2026-12-20");
+      await nextSuggestion.getByRole("button", { name: en ? "Review request" : "檢視要求", exact: true }).click();
+      const requestField = plan.getByRole("textbox", { name: en ? "Message for this step" : "下一步訊息", exact: true });
+      await expect(requestField).toHaveValue(new RegExp(nextStepText));
+      await expect(requestField).toBeFocused();
+      const editedRequest = en
+        ? "Please ask for my opening hours before drafting the shot list."
+        : "請先問我營業時間，再幫我整理拍攝清單。";
+      const originalNote = en ? "Keep my campaign note" : "保留我的活動訊息";
+      await requestField.fill(editedRequest);
+      await plan.getByRole("button", { name: en ? "Add to chat" : "加入對話", exact: true }).click();
+      await expect(draft).toHaveValue(`${originalNote}\n${editedRequest}`);
+      await expect(draft).toBeFocused();
+      await expect(nextSuggestion).toHaveCount(0);
+      await button(en ? "Undo addition" : "復原加入").click();
+      await expect(draft).toHaveValue(originalNote);
+      await expect(draft).toBeFocused();
+      expect(page.url()).toBe(thread);
 
       const active = button(en ? `Campaign context: ${title}` : `活動背景：${title}`);
       await active.click();

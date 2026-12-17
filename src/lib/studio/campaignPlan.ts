@@ -5,6 +5,10 @@ export const CAMPAIGN_PLAN_LIMITS = Object.freeze({
   step: 140,
 });
 
+export const CAMPAIGN_NEXT_REQUEST_LIMITS = Object.freeze({
+  request: 500,
+});
+
 export type CampaignPlanLocale = "en" | "zh";
 
 export type CampaignPlanStep = Readonly<{
@@ -175,4 +179,23 @@ export function normalizeCampaignPlanDraft(draft: CampaignPlanDraft): CampaignPl
 
 export function campaignPlanFingerprint(draft: CampaignPlanDraft): string {
   return JSON.stringify(draft.steps.map(({ id, text, done }) => ({ id, text, done })));
+}
+
+export function nextCampaignPlanStep(plan: CampaignPlan): CampaignPlanStep | null {
+  return plan.steps.find(step => !step.done) ?? null;
+}
+
+/** Builds an editable request draft from one confirmed plan step and its deadline. */
+export function suggestCampaignNextRequest(
+  step: CampaignPlanStep,
+  locale: CampaignPlanLocale,
+  deadline: string | null,
+): string {
+  const text = cleanPlanText(step.text);
+  if (locale === "zh") {
+    const due = deadline ? `截止日期是 ${deadline}。` : "";
+    return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。`;
+  }
+  const due = deadline ? ` The deadline is ${deadline}.` : "";
+  return `Help me with the next campaign step: “${text}”.${due} Use the confirmed campaign context and ask for any missing details first.`;
 }

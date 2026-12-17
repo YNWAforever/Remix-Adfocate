@@ -318,6 +318,84 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.cs-campaign-plan-next,
+.cs-campaign-plan-request {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #ead8e4;
+  border-radius: 11px;
+  background: #fcf7fa;
+}
+.cs-campaign-plan-next-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cs-campaign-plan-next-copy span {
+  color: #8a3e6a;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.cs-campaign-plan-next-copy strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cs-campaign-plan-next-copy small {
+  color: var(--s-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cs-campaign-plan-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.cs-campaign-plan-request {
+  background: #fff;
+}
+.cs-campaign-plan-request label {
+  color: #51424c;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.cs-campaign-plan-request textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 74px;
+  padding: 7px 9px;
+  border: 1px solid #d4d4d2;
+  border-radius: 9px;
+  background: white;
+  color: var(--a-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.cs-campaign-plan-request textarea:focus-visible {
+  outline: 2px solid var(--a-magenta);
+  outline-offset: 1px;
+}
+.cs-campaign-plan-done {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: #f1f8ea;
+  color: #35531e;
+  font-size: 12px;
+  line-height: 1.45;
+}
 @media (max-width: 420px) {
   .cs-campaign-plan {
     padding: 10px;
@@ -328,5 +406,8 @@
   .cs-campaign-plan-actions,
   .cs-campaign-plan-actions > button {
     flex: 1 1 100%;
+  }
+  .cs-campaign-plan-next-actions > button {
+    flex: 1 1 100px;
   }
 }

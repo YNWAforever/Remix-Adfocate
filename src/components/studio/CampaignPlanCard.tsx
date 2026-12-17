@@ -4,10 +4,13 @@ import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
 import {
+  CAMPAIGN_NEXT_REQUEST_LIMITS,
   CAMPAIGN_PLAN_LIMITS,
   campaignPlanFingerprint,
   campaignPlanIssue,
+  nextCampaignPlanStep,
   proposeCampaignPlan,
+  suggestCampaignNextRequest,
   type CampaignPlan,
   type CampaignPlanClient,
   type CampaignPlanDraft,
@@ -30,6 +33,8 @@ type CampaignPlanProps = {
   brandId: string | null;
   campaign: CampaignContext | null;
   deferProposal?: boolean;
+  requestDisabled?: boolean;
+  onUseRequest?: (request: string) => boolean;
   onDismiss?: () => void;
 };
 
@@ -41,16 +46,19 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, onUseRequest, onDismiss }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
   const listId = useId();
+  const requestId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
+  const nextReviewButton = useRef<HTMLButtonElement>(null);
+  const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
   const focusAfter = useRef<string | null>(null);
   const [plan, setPlan] = useState<CampaignPlan | null>(() => client.current(threadId));
@@ -58,6 +66,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
+  const [requestStepId, setRequestStepId] = useState<string | null>(null);
+  const [requestText, setRequestText] = useState("");
+  const [requestError, setRequestError] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -69,6 +81,11 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     else if (target === "add") addButton.current?.focus({ preventScroll: true });
     else if (target === "keep") keepButton.current?.focus({ preventScroll: true });
     else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
+    else if (target === "next-review") nextReviewButton.current?.focus({ preventScroll: true });
+    else if (target === "request") {
+      requestField.current?.focus({ preventScroll: true });
+      requestField.current?.setSelectionRange(requestField.current.value.length, requestField.current.value.length);
+    }
     else if (target.startsWith("step:")) {
       const field = fields.current.get(target.slice(5));
       if (field) {
@@ -76,7 +93,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         field.setSelectionRange(field.value.length, field.value.length);
       }
     }
-  }, [editing, plan, expanded, confirmRemove]);
+  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId]);
 
   const dirty = editing ? campaignPlanFingerprint(editing.draft) !== campaignPlanFingerprint(editing.baseline) : false;
   const version = campaign?.contextVersion ?? null;
@@ -84,6 +101,17 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const visibleProposal = Boolean(campaign && !plan && !editing && !deferProposal && version
     && version !== dismissedVersion && !client.isDismissed(threadId, version));
   const doneCount = plan?.steps.filter(step => step.done).length ?? 0;
+  const nextStep = plan ? nextCampaignPlanStep(plan) : null;
+  const nextStepKey = plan && nextStep ? `${plan.id}:${nextStep.id}` : null;
+  const activeDeadline = plan && campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
+  const nextSuggestionVisible = Boolean(expanded && plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
+    && !outdated && doneCount > 0 && doneCount < plan.steps.length && !confirmRemove);
+
+  function resetRequest() {
+    setRequestStepId(null);
+    setRequestText("");
+    setRequestError("");
+  }
 
   function referenceFor(context: CampaignContext): CampaignPlanReference {
     return { campaignId: context.id, campaignVersion: context.contextVersion, campaignTitle: context.title };
@@ -91,6 +119,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function reviewProposal(context: CampaignContext, basePlan: CampaignPlan | null) {
     const draft = proposeCampaignPlan(context, locale);
+    resetRequest();
+    setSuppressedNextKey(null);
     setError("");
     setEditing({
       draft,
@@ -104,6 +134,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   function editPlan() {
     if (!plan) return;
     const draft = { steps: cloneSteps(plan.steps) };
+    resetRequest();
+    setSuppressedNextKey(null);
     setError("");
     setConfirmRemove(false);
     setEditing({
@@ -224,6 +256,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setEditing(null);
       setExpanded(false);
       setConfirmRemove(false);
+      setSuppressedNextKey(null);
+      resetRequest();
       setError("");
       focusAfter.current = "heading";
     } catch (value) {
@@ -233,13 +267,59 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function toggleStep(stepId: string, done: boolean) {
     if (!plan) return;
+    if (requestStepId) resetRequest();
     try {
-      setPlan(client.toggle({ threadId, expectedRevision: plan.revision, stepId, done }));
+      const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done });
+      if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
+      setPlan(updated);
       setError("");
     } catch (value) {
       setError(errorMessage(value));
       setExpanded(true);
     }
+  }
+
+  function reviewNextRequest() {
+    if (!plan || !nextStep) return;
+    const deadline = campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
+    setRequestText(suggestCampaignNextRequest(nextStep, locale, deadline));
+    setRequestStepId(nextStep.id);
+    setRequestError("");
+    setError("");
+    setExpanded(true);
+    focusAfter.current = "request";
+  }
+
+  function suppressNextRequest() {
+    if (!nextStepKey) return;
+    resetRequest();
+    setError("");
+    setSuppressedNextKey(nextStepKey);
+    focusAfter.current = "heading";
+  }
+
+  function cancelNextRequest() {
+    resetRequest();
+    focusAfter.current = "next-review";
+  }
+
+  function useNextRequest() {
+    if (!nextStep || !nextStepKey || requestDisabled) return;
+    const request = requestText.trim();
+    if (!request) {
+      setRequestError(tx("請先填寫訊息再加入對話。", "Write a message before adding it to chat."));
+      requestField.current?.focus();
+      return;
+    }
+    const added = onUseRequest ? onUseRequest(request) : true;
+    if (!added) {
+      setRequestError(tx("你的訊息草稿太長。請縮短後再加入這則要求。", "Your message draft is too long. Shorten it before adding this request."));
+      requestField.current?.focus();
+      return;
+    }
+    resetRequest();
+    setSuppressedNextKey(nextStepKey);
+    setError("");
   }
 
   function removePlan() {
@@ -251,6 +331,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setPlan(null);
       setExpanded(false);
       setConfirmRemove(false);
+      setSuppressedNextKey(null);
+      resetRequest();
       setError("");
       onDismiss?.();
     } catch (value) {
@@ -326,6 +408,36 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
             </label>
           </li>)}
         </ol>
+        {!confirmRemove && plan.steps.length > 0 && doneCount === plan.steps.length
+          && <p className="cs-campaign-plan-done" role="status">{tx("所有步驟已完成。", "All steps are done.")}</p>}
+        {nextSuggestionVisible && nextStep && (requestStepId === nextStep.id
+          ? <div className="cs-campaign-plan-request">
+              <label htmlFor={requestId}>{tx("下一步訊息", "Message for this step")}</label>
+              <textarea ref={requestField} id={requestId} rows={4} value={requestText}
+                maxLength={CAMPAIGN_NEXT_REQUEST_LIMITS.request}
+                placeholder={tx("可以改成你慣用的說法。", "Edit this request in your own words.")}
+                onChange={event => { setRequestText(event.target.value); setRequestError(""); }}/>
+              {requestError && <p className="cs-campaign-plan-error" role="alert">{requestError}</p>}
+              <div className="cs-campaign-plan-footer">
+                <button type="button" className="cs-campaign-plan-secondary" onClick={cancelNextRequest}>{tx("取消", "Cancel")}</button>
+                <div className="cs-campaign-plan-footer-actions">
+                  <button type="button" className="cs-campaign-plan-primary" disabled={requestDisabled} onClick={useNextRequest}>
+                    <Check aria-hidden="true"/>{tx("加入對話", "Add to chat")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          : <div className="cs-campaign-plan-next" role="group" aria-label={tx("下一步建議", "Next-step suggestion")}>
+              <div className="cs-campaign-plan-next-copy">
+                <span>{tx("下一步", "Next up")}</span>
+                <strong>{nextStep.text}</strong>
+                {activeDeadline && <small>{tx(`截止日期 ${activeDeadline}`, `Deadline ${activeDeadline}`)}</small>}
+              </div>
+              <div className="cs-campaign-plan-next-actions">
+                <button type="button" className="cs-campaign-plan-secondary" onClick={suppressNextRequest}>{tx("先不用", "Not now")}</button>
+                <button ref={nextReviewButton} type="button" className="cs-campaign-plan-primary" onClick={reviewNextRequest}>{tx("檢視要求", "Review request")}</button>
+              </div>
+            </div>)}
         {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
         {confirmRemove
           ? <div className="cs-campaign-plan-confirm">
@@ -336,7 +448,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
                 <button type="button" className="cs-campaign-plan-remove" onClick={removePlan}><Trash2 aria-hidden="true"/>{tx("移除活動計劃", "Remove campaign plan")}</button>
               </div>
             </div>
-          : <footer className="cs-campaign-plan-footer">
+          : !requestStepId && <footer className="cs-campaign-plan-footer">
               <button ref={removeButton} type="button" className="cs-campaign-plan-remove"
                 onClick={() => { setError(""); focusAfter.current = "keep"; setConfirmRemove(true); }}><Trash2 aria-hidden="true"/>{tx("移除計劃", "Remove plan")}</button>
               <div className="cs-campaign-plan-footer-actions">

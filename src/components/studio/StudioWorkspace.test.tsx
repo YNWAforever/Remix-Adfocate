@@ -2037,6 +2037,26 @@ it("keeps a confirmed campaign plan in the chat and flags it after the campaign 
     fireEvent.click(within(planRegion()).getByRole("checkbox",{name:"寫一段親切文案"}));
     expect(planRegion()).toHaveTextContent("1 / 4 已完成");
     expect(review.campaignPlan.current("thread")?.steps[0]).toMatchObject({text:"寫一段親切文案",done:true});
+    const nextSuggestion=within(planRegion()).getByRole("group",{name:"下一步建議"});
+    expect(nextSuggestion).toHaveTextContent("建立拍攝清單");
+    expect(nextSuggestion).toHaveTextContent("截止日期 2026-12-20");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"檢視要求"}));
+    const request=within(planRegion()).getByRole("textbox",{name:"下一步訊息"});
+    expect(request).toHaveValue(
+      "請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。"
+      + "請使用已確認的活動背景，缺少的資料先問我。",
+    );
+    const editedRequest="請先問我營業時間，再幫我整理拍攝清單。";
+    fireEvent.change(request,{target:{value:editedRequest}});
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"加入對話"}));
+    expect(draft).toHaveValue("Keep my unsent note\n"+editedRequest);
+    await waitFor(()=>expect(draft).toHaveFocus());
+    expect(screen.getByText("已加入草稿")).toBeVisible();
+    expect(screen.queryByRole("group",{name:"下一步建議"})).toBeNull();
+    expect(screen.queryByRole("textbox",{name:"下一步訊息"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+    expect(draft).toHaveValue("Keep my unsent note");
+    expect(screen.queryByText("已加入草稿")).toBeNull();
 
     fireEvent.click(screen.getByRole("button",{name:"活動背景：Weekend brunch"}));
     const dialog=screen.getByRole("dialog",{name:"活動背景"});
