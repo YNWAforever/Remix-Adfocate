@@ -80,7 +80,21 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const brandId = (threadId ? detail.data?.thread.brand_id : newBrandId) ?? null;
   const [cursor, setCursor] = useState({ brandId, page: 0 });
   const page = cursor.brandId === brandId ? cursor.page : 0;
-  const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner);
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  useEffect(() => {
+    const query = historySearchInput.trim();
+    const timer = window.setTimeout(() => {
+      setHistoryQuery(query);
+      setCursor(current => current.page === 0 ? current : { ...current, page: 0 });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [historySearchInput]);
+  useEffect(() => {
+    setHistorySearchInput("");
+    setHistoryQuery("");
+  }, [brandId]);
+  const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
   const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
     queryFn: () => apiFetch<{ available?: boolean; brands: StudioBrand[] }>("/studio/brands") });
@@ -132,6 +146,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
     <Link to="/creator" className="s-btn">{tx("返回我的工作室", "Return to my studio")}</Link>
   </StudioError> : <StudioError onRetry={() => void detail.refetch()}/>;
   function selectBrand(id: string | null) {
+    setHistorySearchInput("");
+    setHistoryQuery("");
     setCursor({ brandId: id, page: 0 });
     void navigate({ to: "/creator", search: id ? { brand: id } : {} });
   }
@@ -173,6 +189,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   }
   return <StudioFrame me={me.data} onLoginRequired={onLoginRequired} brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
+      historySearch={historySearchInput} onHistorySearch={setHistorySearchInput}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
       onRetry={history.isError ? () => void history.refetch() : undefined}
       onDescribeThread={current && current.messages.length > 0 ? () => void describeThread() : undefined}
@@ -197,6 +214,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
           onCreate={thread => {
+            setHistorySearchInput(""); setHistoryQuery("");
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });
             void navigate({ to: "/creator", search: { c: thread.id } });
           }}/>

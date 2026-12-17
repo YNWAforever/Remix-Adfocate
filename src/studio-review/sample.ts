@@ -223,8 +223,10 @@ export function createReviewClient(): StudioReviewClient {
         case "/studio/brands": return { brands:[...profiles.values()] };
         case "/studio/threads": {
           const page = Number(route.searchParams.get("page")) || 0;
+          const query = (route.searchParams.get("q") ?? "").trim().toLocaleLowerCase();
           const threads = [...conversations.values()].map(d => d.thread).reverse()
-            .filter(thread => thread.brand_id === route.searchParams.get("brand"));
+            .filter(thread => thread.brand_id === route.searchParams.get("brand"))
+            .filter(thread => !query || thread.title.toLocaleLowerCase().includes(query));
           return {threads:threads.slice(30*page,30*(page+1)),nextPage:threads.length>30*(page+1)?page+1:null};
         }
       }
