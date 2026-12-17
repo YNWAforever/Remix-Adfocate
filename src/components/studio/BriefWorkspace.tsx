@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, ClipboardCopy, Eye, LockKeyhole, PanelRightClose, Pencil } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Eye, LockKeyhole, PanelRightClose, Pencil, Undo2 } from "lucide-react";
 import { useStudioText } from "./StudioPrimitives";
 import "./brief-workspace.css";
 
@@ -17,17 +17,23 @@ type Props = {
   onCopy?: () => void;
   copyState?: "idle" | "done" | "failed";
   onDiscard?: () => void;
+  onUndoDiscard?: () => void;
+  undoDiscardFocusId?: string | null;
   coach?: (onReview: (sectionId: string) => void) => ReactNode;
   preview: (onEdit: () => void) => ReactNode;
   children: ReactNode;
 };
 
 export function BriefWorkspace({ split, heading, position, status, feedback, confirmCopy,
-  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, coach, preview, children }: Props) {
+  count, canSave, onSave, onCollapse, onCopy, copyState = "idle", onDiscard, onUndoDiscard, undoDiscardFocusId,
+  coach, preview, children }: Props) {
   const tx = useStudioText();
   const pane = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | "first" | null>(null);
+  const undoDiscardButton = useRef<HTMLButtonElement>(null);
+  const focusDiscardUndo = useRef(false);
+  const [focusTick, setFocusTick] = useState(0);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const Collapse = split ? PanelRightClose : ChevronDown;
@@ -35,16 +41,9 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
   const previewLabel = previewing ? tx("編輯簡報", "Edit brief") : tx("預覽簡報", "Preview brief");
 
   function focusBrief(target: string | "first") {
-    if (previewing) {
-      pendingFocus.current = target;
-      setPreviewing(false);
-      return;
-    }
-    const element = target === "first"
-      ? body.current?.querySelector<HTMLElement>("textarea, button:not(:disabled)")
-      : document.getElementById("brief-" + target);
-    element?.focus();
-    element?.scrollIntoView?.({ block: "center" });
+    pendingFocus.current = target;
+    if (previewing) setPreviewing(false);
+    else setFocusTick(value => value + 1);
   }
 
   useLayoutEffect(() => {
@@ -63,7 +62,14 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
       : document.getElementById("brief-" + target);
     element?.focus();
     element?.scrollIntoView?.({ block: "center" });
-  }, [previewing]);
+  }, [previewing, focusTick]);
+
+  useLayoutEffect(() => {
+    if (!focusDiscardUndo.current) return;
+    focusDiscardUndo.current = false;
+    if (onUndoDiscard) undoDiscardButton.current?.focus({ preventScroll: true });
+    else if (!onDiscard) heading.current?.focus({ preventScroll: true });
+  }, [heading, onDiscard, onUndoDiscard]);
 
   useEffect(() => {
     const el = pane.current;
@@ -109,14 +115,25 @@ export function BriefWorkspace({ split, heading, position, status, feedback, con
         ? <div className="cs-brief-feedback s-row" role="alert">
             <span>{tx("放棄所有未保存的修改，回到上次保存的版本？", "Discard all unsaved changes and return to the last saved version?")}</span>
             <button type="button" className="s-btn" onClick={() => setConfirmDiscard(false)}>{tx("繼續編輯", "Keep editing")}</button>
-            <button type="button" className="s-btn s-primary" onClick={() => { setConfirmDiscard(false); onDiscard(); }}>{tx("放棄修改", "Discard")}</button>
+            <button type="button" className="s-btn s-primary" onClick={() => {
+              setConfirmDiscard(false);
+              focusDiscardUndo.current = true;
+              onDiscard();
+            }}>{tx("放棄修改", "Discard")}</button>
           </div>
         : confirmCopy || (feedback && <div className="cs-brief-feedback" role="status">{feedback}</div>)}
       <div className="cs-brief-actions">
         <span>{tx(`${count} 個段落`, count === 1 ? "1 section" : `${count} sections`)}</span>
-        {onDiscard && !confirmDiscard && <button type="button" className="s-btn" onClick={() => setConfirmDiscard(true)}>
-          {tx("放棄未保存的修改", "Discard unsaved changes")}
-        </button>}
+        {!confirmDiscard && (onUndoDiscard
+          ? <button ref={undoDiscardButton} type="button" className="s-btn" onClick={() => {
+              onUndoDiscard();
+              focusBrief(undoDiscardFocusId ?? "first");
+            }}>
+              <Undo2 size={16} aria-hidden="true"/>{tx("復原放棄", "Undo discard")}
+            </button>
+          : onDiscard && <button type="button" className="s-btn" onClick={() => setConfirmDiscard(true)}>
+              {tx("放棄未保存的修改", "Discard unsaved changes")}
+            </button>)}
         <button type="button" className="s-btn s-primary" disabled={!canSave} onClick={onSave}>
           <LockKeyhole size={16} aria-hidden="true"/>{tx("保存私人簡報", "Save private brief")}
         </button>
