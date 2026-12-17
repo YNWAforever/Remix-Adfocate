@@ -86,6 +86,57 @@ for (const width of [320, 375, 768, 1280]) {
       expect(page.url()).toBe(thread);
     });
 
+    test(lang + " discard undo at " + width, async ({ page, baseURL }) => {
+      const en = lang === "en";
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const start = field(en ? "What would you like to ask?" : "想問甚麼？");
+      await start.fill("Weekend café");
+      await start.press("Enter");
+      const draft = field(en ? "Continue the conversation" : "繼續討論");
+      await draft.fill(en ? "Write a caption" : "幫我寫文案");
+      await draft.press("Enter");
+      const thread = page.url();
+      await draft.fill("Unsent chat note");
+      await button(en ? "Edit as brief" : "編輯成簡報").click();
+      const first = field(en ? "Section 1" : "段落 1");
+      await expect(first).toBeVisible();
+      await first.fill("Edited draft");
+      await button(en ? "Add my own idea" : "加入自己的構思").click();
+      const second = field(en ? "Section 2" : "段落 2");
+      await second.fill("Extra idea");
+      await button(en ? "Preview brief" : "預覽簡報").click();
+      const preview = page.getByRole("article", { name: en ? "Brief preview" : "簡報預覽" });
+      await expect(preview).toContainText("Edited draft");
+      await button(en ? "Discard unsaved changes" : "放棄未保存的修改").click();
+      await button(en ? "Discard" : "放棄修改").click();
+      const undo = button(en ? "Undo discard" : "復原放棄");
+      await expect(undo).toBeFocused();
+      await expect(preview).not.toContainText("Edited draft");
+      await expect(preview).not.toContainText("Extra idea");
+      await expect(undo).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await undo.click();
+      await expect(first).toBeVisible();
+      await expect(first).toHaveValue("Edited draft");
+      await expect(second).toHaveValue("Extra idea");
+      await expect(first).toBeFocused();
+      await expect(undo).toHaveCount(0);
+      await expect(button(en ? "Preview brief" : "預覽簡報")).toBeVisible();
+      await expect(draft).toHaveValue("Unsent chat note");
+      await expect(button(en ? "Save private brief" : "保存私人簡報")).toBeEnabled();
+      expect(page.url()).toBe(thread);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+
     test(lang + " tools and undo at " + width, async ({ page, baseURL }) => {
       const en = lang === "en";
       await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });

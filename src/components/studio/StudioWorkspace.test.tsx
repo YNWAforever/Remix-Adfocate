@@ -1158,6 +1158,7 @@ it("keeps an outstanding save retry bound to the same order and prevents a secon
   fireEvent.click(button("上移段落 2"));
   fireEvent.click(button("保存私人簡報"));
   await screen.findByText(/未能保存，草稿仍在/);
+  expect(screen.queryByRole("button",{name:"放棄未保存的修改"})).toBeNull();
   expect(button("下移段落 1")).toBeDisabled();
   expect(button("移除段落 1")).toBeDisabled();
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveAttribute("readonly");
@@ -1370,7 +1371,7 @@ it("ignores a stored brief that was drafted against a stale revision",()=>{
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
 });
 
-it("discards unsaved brief edits after confirmation and clears the cached draft",async()=>{
+it("discards unsaved brief edits, clears the cache, and restores them on undo without saving",async()=>{
   const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
   render(<StudioWorkspace threadId="thread"/>);
   fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
@@ -1386,6 +1387,112 @@ it("discards unsaved brief edits after confirmation and clears the cached draft"
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
   expect(screen.getByText("已放棄未保存的修改，回到上次保存的版本。")).toBeVisible();
   await waitFor(()=>expect(sessionStorage.getItem(key)).toBeNull());
+  const undo=screen.getByRole("button",{name:"復原放棄"});
+  expect(undo).toHaveFocus();
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"復原放棄"}));
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Changed text");
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveFocus();
+  expect(screen.getByText("已復原未保存的修改，尚未保存。")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  await waitFor(()=>expect(sessionStorage.getItem(key)).toContain("Changed text"));
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("restores discarded order, identities, source links, and copied provenance without restoring consent",async()=>{
+  render(<StudioWorkspace threadId="thread"/>);
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(button("複製簡報 v1 成新草稿"));
+  const firstId=field(1).id, secondId=field(2).id;
+  fireEvent.change(field(1),{target:{value:"Edited copy"}});
+  fireEvent.click(button("上移段落 2"));
+  expect(field(2).id).toBe(firstId);
+  fireEvent.click(button("加入自己的構思"));
+  fireEvent.change(field(3),{target:{value:"New conclusion"}});
+  const thirdId=field(3).id;
+  expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
+  await waitFor(()=>expect(sessionStorage.getItem(briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread"))).toContain("New conclusion"));
+  fireEvent.click(button("放棄未保存的修改"));
+  fireEvent.click(button("放棄修改"));
+  expect(field(1).id).toBe("brief-private-section");
+  expect(field(1)).toHaveValue("Private observation");
+  expect(button("復原放棄")).toHaveFocus();
+  fireEvent.click(button("復原放棄"));
+  expect(field(1).id).toBe(secondId);
+  expect(field(2).id).toBe(firstId);
+  expect(field(3).id).toBe(thirdId);
+  expect(field(1)).toHaveValue("My own idea");
+  expect(field(2)).toHaveValue("Edited copy");
+  expect(field(2).closest(".s-brief-section")).toHaveTextContent("Private note");
+  expect(field(3)).toHaveValue("New conclusion");
+  expect(field(1)).toHaveFocus();
+  expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
+  expect(screen.getByRole("checkbox",{name:/段落 2/})).not.toBeChecked();
+  expect(screen.getByRole("checkbox",{name:/我已檢查所選內容/})).not.toBeChecked();
+  expect(button("存入原任務草稿")).toBeDisabled();
+  await waitFor(()=>expect(sessionStorage.getItem(briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread"))).toContain("Edited copy"));
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it.each(["revoked","missing"] as const)("clears undo discard permanently when a referenced source becomes %s",async kind=>{
+  const view=render(<StudioWorkspace threadId="thread"/>);
+  const sources=h.detail!.sources.map(source=>({...source}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  if(kind==="revoked") h.detail!.sources[0].revoked_at="2026-12-17";
+  else h.detail!.sources=[];
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  h.detail!.sources=sources;
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+});
+
+it("clears undo discard after a newer edit or once a revised thread is acknowledged",()=>{
+  const view=render(<StudioWorkspace threadId="thread"/>);
+  const field=()=>screen.getByRole("textbox",{name:"段落 1"});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(field(),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  fireEvent.change(field(),{target:{value:"Newer edit"}});
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  fireEvent.change(field(),{target:{value:"Private observation"}});
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+
+  fireEvent.change(field(),{target:{value:"Another edit"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  h.detail!.thread.revision=3;
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("button",{name:"已核對最新版本"}));
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+});
+
+it("focuses undo after discarding from preview, then returns to editing and focuses the restored section",()=>{
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"預覽簡報"}));
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  const undo=screen.getByRole("button",{name:"復原放棄"});
+  expect(undo).toHaveFocus();
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).toBeNull();
+  fireEvent.click(undo);
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Changed text");
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveFocus();
+  expect(screen.getByRole("button",{name:"預覽簡報"})).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
 });
 
 it("shows a live character count for each brief section",()=>{

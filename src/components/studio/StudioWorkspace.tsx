@@ -277,6 +277,40 @@ type PlanState = {
   previousCompleted?: PlanState;
 };
 
+type DiscardedBriefDraft = {
+  threadId: string;
+  revision: number;
+  sections: StudioSection[];
+  baselineFingerprint: string;
+  copiedFromVersion: number | null;
+  focusId: string | null;
+};
+
+function cloneBriefSections(sections: StudioSection[]): StudioSection[] {
+  return sections.map(section => ({ id: section.id, text: section.text, sourceIds: [...section.sourceIds] }));
+}
+
+function firstBriefChangeId(next: StudioSection[], baseline: StudioSection[]): string | null {
+  for (let index = 0; index < Math.max(next.length, baseline.length); index += 1) {
+    const current = next[index];
+    const saved = baseline[index];
+    if (!current) return saved?.id ?? null;
+    if (!saved || saved.id !== current.id || saved.text !== current.text ||
+      saved.sourceIds.length !== current.sourceIds.length ||
+      saved.sourceIds.some((id, sourceIndex) => id !== current.sourceIds[sourceIndex])) {
+      return current.id;
+    }
+  }
+  return next[0]?.id ?? null;
+}
+
+function briefSourcesAvailable(sections: StudioSection[], sources: StudioDetail["sources"], threadId: string) {
+  return sections.every(section => section.sourceIds.every(id => {
+    const matches = sources.filter(source => source.id === id);
+    return matches.length === 1 && matches[0].thread_id === threadId && !matches[0].revoked_at;
+  }));
+}
+
 function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
@@ -349,6 +383,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const localRevision = useRef(detail.thread.revision);
+  const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -450,6 +485,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   useEffect(() => { writeComposerDraft(composerDraftCacheKey, input); }, [input, composerDraftCacheKey]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
+  const undoDiscard = discardedDraft && discardedDraft.threadId === detail.thread.id &&
+    discardedDraft.revision === localRevision.current && discardedDraft.baselineFingerprint === sectionFingerprint &&
+    !dirty && !command.isPending && !commandOutstanding && !pendingCommand.current && proposalSaving === null &&
+    briefSourcesAvailable(discardedDraft.sections, detail.sources, detail.thread.id) ? discardedDraft : null;
+  useEffect(() => {
+    if (discardedDraft && !undoDiscard) setDiscardedDraft(null);
+  }, [discardedDraft, undoDiscard]);
   const editedIds = new Set(sections.flatMap((section, index) => {
     const base = baselineSections.find(item => item.id === section.id);
     return !base || base.text !== section.text || baselineSections[index]?.id !== section.id ? [section.id] : [];
@@ -942,16 +984,38 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
   function discardDraft() {
-    if (command.isPending || proposalSaving !== null) return;
-    const baseline: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
-      ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
-    setSections(baseline);
+    if (command.isPending || commandOutstanding || pendingCommand.current || proposalSaving !== null) return;
+    const discarded = cloneBriefSections(sections);
+    setDiscardedDraft({
+      threadId: detail.thread.id,
+      revision: localRevision.current,
+      sections: discarded,
+      baselineFingerprint: JSON.stringify(baselineSections),
+      copiedFromVersion,
+      focusId: firstBriefChangeId(discarded, baselineSections),
+    });
+    setSections(baselineSections);
     setRemovedSection(null);
     setAcceptedEdit(null);
     setRestoreNotice(false);
     setSelected([]); setConfirmed(false); confirmedKey.current = ""; setReceipt(null);
     setFeedback(tx("已放棄未保存的修改，回到上次保存的版本。", "Discarded unsaved changes and returned to the last saved version."));
     clearBriefDraft(draftCacheKey);
+  }
+  function restoreDiscardedDraft() {
+    const discarded = undoDiscard;
+    if (!discarded || command.isPending || commandOutstanding || pendingCommand.current || proposalSaving !== null) return;
+    setDiscardedDraft(null);
+    setSections(cloneBriefSections(discarded.sections));
+    setCopiedFromVersion(discarded.copiedFromVersion);
+    setRemovedSection(null);
+    setAcceptedEdit(null);
+    setRestoreNotice(false);
+    setSelected([]);
+    setConfirmed(false);
+    confirmedKey.current = "";
+    setReceipt(null);
+    setFeedback(tx("已復原未保存的修改，尚未保存。", "Restored your unsaved edits. Nothing has been saved yet."));
   }
   async function copyBrief() {
     const text = sections.map(section => section.text.trim()).filter(Boolean).join("\n\n");
@@ -1363,7 +1427,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       status={copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}
       feedback={feedback} confirmCopy={copyPrompt} count={sections.length}
       copyState={briefCopy} onCopy={() => void copyBrief()}
-      onDiscard={dirty && !command.isPending && proposalSaving === null ? discardDraft : undefined}
+      onDiscard={dirty && !command.isPending && !commandOutstanding && !pendingCommand.current && proposalSaving === null ? discardDraft : undefined}
+      onUndoDiscard={undoDiscard ? restoreDiscardedDraft : undefined}
+      undoDiscardFocusId={undoDiscard?.focusId ?? null}
       canSave={dirty && !command.isPending && proposalSaving === null && sections.length > 0 && sections.every(s => s.text.trim())}
       onSave={() => void save()} onCollapse={() => {
         setTab("chat");
