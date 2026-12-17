@@ -89,7 +89,10 @@
   line-height: 1.4;
 }
 .cs-campaign-suggestion small {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   margin-top: 2px;
   color: #775c48;
   font-size: 12px;
@@ -117,6 +120,34 @@
   border-radius: 10px;
   background: white;
   color: #5d3b22;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.cs-campaign-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: #f2f8ea;
+  color: #35531e;
+  font-size: 12px;
+}
+.cs-campaign-undo span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cs-campaign-undo button {
+  min-height: 36px;
+  padding: 3px 9px;
+  border: 1px solid #a9c58d;
+  border-radius: 8px;
+  background: white;
+  color: #35531e;
   font: inherit;
   font-size: 12px;
   font-weight: 700;

@@ -36,6 +36,7 @@ describe("review campaign context client", () => {
     const updated = await client.save({
       requestId: "update-1",
       brandId: "island-coffee",
+      expectedId: created.id,
       expectedRevision: created.revision,
       draft: { ...draft, title: "Weekend brunch and tasting" },
     });
@@ -46,6 +47,7 @@ describe("review campaign context client", () => {
     expect(await client.remove({
       requestId: "remove-1",
       brandId: "island-coffee",
+      expectedId: updated.id,
       expectedRevision: updated.revision,
     })).toEqual({ removed: true });
     expect((await client.read("island-coffee")).campaign).toBeNull();
@@ -71,5 +73,25 @@ describe("review campaign context client", () => {
       draft: { ...draft, title: " " },
     })).rejects.toMatchObject({ status: 400, code: "INVALID_CAMPAIGN_CONTEXT" });
     expect((await client.read(null)).campaign).toBeNull();
+  });
+
+  it("binds the last change to the brand and rejects old writes after delete and recreation", async () => {
+    const client = createReviewCampaignClient();
+    const create = { requestId: "first", brandId: null, expectedRevision: 0, draft };
+    const first = await client.save(create);
+    const remove = { requestId: "remove", brandId: null, expectedRevision: 1, expectedId: first.id };
+    await client.remove(remove);
+    expect(client.isLatestChange(null, "remove")).toBe(true);
+    expect(client.isLatestChange("cafe", "remove")).toBe(false);
+    const second = await client.save({ ...create, requestId: "next" });
+    expect(second.id).not.toBe(first.id);
+    expect(client.isLatestChange(null, "remove")).toBe(false);
+    await expect(client.remove(remove)).rejects.toMatchObject({ code: "STALE_CAMPAIGN_CONTEXT" });
+    await expect(client.save(create)).rejects.toMatchObject({ code: "STALE_CAMPAIGN_CONTEXT" });
+    await expect(client.save({ ...remove, draft, requestId: "late-edit" }))
+      .rejects.toMatchObject({ code: "STALE_CAMPAIGN_CONTEXT" });
+    await expect(client.remove({ ...remove, requestId: "late-delete" }))
+      .rejects.toMatchObject({ code: "STALE_CAMPAIGN_CONTEXT" });
+    expect(client.current(null)).toEqual(second);
   });
 });

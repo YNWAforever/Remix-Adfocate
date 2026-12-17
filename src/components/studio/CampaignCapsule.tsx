@@ -30,7 +30,7 @@ function splitList(value: string, pattern: RegExp) {
   return value.split(pattern).map(item => item.trim()).filter(Boolean);
 }
 
-function formFor(campaign: CampaignContext | null): CampaignForm {
+function formFor(campaign: CampaignContext | CampaignContextDraft | null): CampaignForm {
   return campaign ? {
     title: campaign.title,
     objective: campaign.objective,
@@ -87,12 +87,35 @@ function suggestionSummary(draft: CampaignContextDraft) {
   ].filter(Boolean).join(" · ");
 }
 
-export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
+function updateSummary(current: CampaignContext, next: CampaignContextDraft, tx: ReturnType<typeof useStudioText>) {
+  return [
+    current.title !== next.title && `${current.title} → ${next.title}`,
+    current.objective !== next.objective && tx(`目標改為${next.objective}`, `Goal → ${next.objective}`),
+    current.audience !== next.audience && tx(`受眾改為${next.audience}`, `Audience → ${next.audience}`),
+    JSON.stringify(current.channels) !== JSON.stringify(next.channels) &&
+      (next.channels.length ? [current.channels.join(", "), next.channels.join(", ")].filter(Boolean).join(" → ")
+        : tx("移除所有平台", "Remove all channels")),
+    JSON.stringify(current.deliverables) !== JSON.stringify(next.deliverables) && next.deliverables.join(" · "),
+    current.deadline !== next.deadline && (next.deadline
+      ? [current.deadline, next.deadline].filter(Boolean).join(" → ") : tx("移除截止日期", "Remove deadline")),
+  ].filter(Boolean).join(" · ");
+}
+
+type CampaignProps = {
   client: CampaignContextClient;
   brandId: string | null;
+  threadId?: string;
+  suggestionMessageId?: string;
   suggestion?: CampaignContextDraft | null;
+  suggestionKind?: "launch" | "update";
   onChange?: (campaign: CampaignContext | null) => void;
-}) {
+};
+
+export function CampaignCapsule(props: CampaignProps) {
+  return <CampaignEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
+}
+
+function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange }: CampaignProps) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -105,7 +128,11 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<CampaignForm>(() => formFor(null));
   const [initial, setInitial] = useState<CampaignForm>(() => formFor(null));
-  const [openingRevision, setOpeningRevision] = useState(0);
+  const [undo, setUndo] = useState<{ previous: CampaignContext | null; requestId: string } | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const [undoError, setUndoError] = useState("");
+  const [reload, setReload] = useState(0);
+  const keepButton = useRef<HTMLButtonElement>(null);
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -113,9 +140,11 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
   const [handledSuggestion, setHandledSuggestion] = useState<string | null>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const busy = saving || removing;
-  const suggestionFingerprint = suggestion ? campaignSuggestionFingerprint(suggestion) : null;
-  const visibleSuggestion = !loading && !loadError && suggestion && suggestionFingerprint !== handledSuggestion &&
-    (!campaign || campaignSuggestionDiffers(draftFor(formFor(campaign)), suggestion))
+  const suggestionKey = suggestionMessageId ?? (suggestion ? campaignSuggestionFingerprint(suggestion) : null);
+  const isUpdate = suggestionKind === "update";
+  const summaryChange = isUpdate && campaign && suggestion ? updateSummary(campaign, suggestion, tx) : "";
+  const visibleSuggestion = !loading && !loadError && suggestion && suggestionKey !== handledSuggestion &&
+    (isUpdate ? summaryChange : !campaign || campaignSuggestionDiffers(draftFor(formFor(campaign)), suggestion))
     ? suggestion : null;
 
   useEffect(() => {
@@ -126,7 +155,9 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
     let live = true;
     setLoading(true);
     setLoadError(false);
-    setHandledSuggestion(null);
+    setUndo(null);
+    setCampaign(null);
+    setOpen(false);
     onChangeRef.current?.(null);
     client.read(brandId).then(result => {
       if (!live) return;
@@ -138,28 +169,40 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
       if (live) setLoading(false);
     });
     return () => { live = false; };
-  }, [client, brandId]);
+  }, [client, brandId, reload]);
 
   useEffect(() => {
-    if (open) nameField.current?.focus();
-  }, [open]);
+    if (open) (confirmRemove ? keepButton : nameField).current?.focus();
+  }, [open, confirmRemove]);
 
   function focusTrigger() {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
-  function openEditor(prefill?: CampaignContextDraft) {
+  function openEditor(prefill?: CampaignContextDraft, recovery = false) {
     if (busy || loading) return;
     const current = formFor(campaign);
-    const next = prefill ? formWithSuggestion(current, prefill) : current;
+    let next = current;
+    if (recovery && undo?.previous) next = formFor(undo.previous);
+    else if (prefill) next = isUpdate ? formFor(prefill) : formWithSuggestion(current, prefill);
     setForm(next);
-    setInitial(current);
-    setOpeningRevision(campaign?.revision ?? 0);
-    setConfirmRemove(false);
+    setInitial(next);
+    setRecovering(recovery);
+    setConfirmRemove(recovery && !undo?.previous);
+    setUndoError("");
     setError("");
     request.current = null;
     removeRequest.current = null;
     setOpen(true);
+  }
+
+  function canRecover() {
+    if (undo && client.isLatestChange(brandId, undo.requestId)) return true;
+    setUndo(null);
+    setOpen(false);
+    setUndoError(tx("活動背景已變更，無法復原。", "This campaign changed. Undo is no longer available."));
+    setReload(value => value + 1);
+    return false;
   }
 
   function closeEditor() {
@@ -193,7 +236,7 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
   }
 
   async function save() {
-    if (saving || removing) return;
+    if (busy || confirmRemove || (recovering && !canRecover())) return;
     const draft = draftFor(form);
     if (!draft.title.trim() || !draft.objective.trim() || !draft.audience.trim()) {
       setError(tx("請填寫活動名稱、目標和受眾。", "Add a campaign name, goal, and audience."));
@@ -205,20 +248,22 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
       firstMissing?.focus();
       return;
     }
-    const fingerprint = JSON.stringify({ brandId, openingRevision, draft });
+    const fingerprint = JSON.stringify({ brandId, version: campaign?.contextVersion, draft });
     if (request.current?.fingerprint !== fingerprint) {
       request.current = { fingerprint, id: crypto.randomUUID() };
     }
-    const handled = suggestionFingerprint;
+    const handled = suggestionKey;
     setSaving(true);
     setError("");
     try {
       const saved = await client.save({
         requestId: request.current.id,
         brandId,
-        expectedRevision: openingRevision,
+        expectedId: campaign?.id ?? null,
+        expectedRevision: campaign?.revision ?? 0,
         draft,
       });
+      setUndo(recovering ? null : { previous: campaign, requestId: request.current.id });
       setCampaign(saved);
       onChangeRef.current?.(saved);
       if (handled) setHandledSuggestion(handled);
@@ -234,20 +279,22 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
   }
 
   async function remove() {
-    if (!campaign || busy) return;
-    const fingerprint = JSON.stringify({ brandId, openingRevision });
+    if (!campaign || busy || (recovering && !canRecover())) return;
+    const fingerprint = JSON.stringify({ brandId, version: campaign.contextVersion });
     if (removeRequest.current?.fingerprint !== fingerprint) {
       removeRequest.current = { fingerprint, id: crypto.randomUUID() };
     }
     setRemoving(true);
     setError("");
-    const handled = suggestionFingerprint;
+    const handled = suggestionKey;
     try {
       await client.remove({
         requestId: removeRequest.current.id,
         brandId,
-        expectedRevision: openingRevision,
+        expectedId: campaign.id,
+        expectedRevision: campaign.revision,
       });
+      setUndo(recovering ? null : { previous: campaign, requestId: removeRequest.current.id });
       setCampaign(null);
       onChangeRef.current?.(null);
       if (handled) setHandledSuggestion(handled);
@@ -290,12 +337,13 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
         <div className="cs-campaign-suggestion-copy">
           <Megaphone size={15} aria-hidden="true"/>
           <div>
-            <strong>{tx("用這段資料設定活動背景？", "Use these details for campaign context?")}</strong>
-            <small>{suggestionSummary(visibleSuggestion)}</small>
+            <strong>{isUpdate ? tx("更新活動背景？", "Update campaign context?")
+              : tx("用這段資料設定活動背景？", "Use these details for campaign context?")}</strong>
+            <small>{isUpdate ? summaryChange : suggestionSummary(visibleSuggestion)}</small>
           </div>
         </div>
         <div className="cs-campaign-suggestion-actions">
-          <button type="button" className="cs-quiet" onClick={() => setHandledSuggestion(suggestionFingerprint)}>
+          <button type="button" className="cs-quiet" onClick={() => setHandledSuggestion(suggestionKey)}>
             {tx("先不用", "Not now")}
           </button>
           <button type="button" className="cs-campaign-suggestion-review" onClick={() => openEditor(visibleSuggestion)}>
@@ -303,6 +351,14 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
           </button>
         </div>
       </section>}
+      {undo && <div className="cs-campaign-undo" role="status">
+        <span>{campaign ? tx("已儲存活動背景。", "Campaign context saved.")
+          : tx("已移除活動背景。", "Campaign context removed.")}</span>
+        <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => {
+          if (canRecover()) openEditor(undefined, true);
+        }}>{tx("復原", "Undo")}</button>
+      </div>}
+      {undoError && <span className="cs-campaign-load-error" role="alert">{undoError}</span>}
     </div>
     {open && createPortal(<StudioDialog title={tx("活動背景", "Campaign context")} onClose={closeEditor}
       closeDisabled={busy} className="cs-campaign-dialog">
@@ -311,7 +367,7 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
         event.stopPropagation();
         void save();
       }}>
-        <div className="cs-campaign-fields">
+        <div className="cs-campaign-fields" inert={confirmRemove || undefined}>
           <label>{tx("活動名稱", "Campaign name")}
             <input ref={nameField} id="campaign-title" value={form.title} required
               maxLength={CAMPAIGN_CONTEXT_LIMITS.title} disabled={busy}
@@ -351,15 +407,16 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
               placeholder={tx("營業時間、優惠內容、必須披露的合作關係", "Opening hours, offer details, required disclosures")}
               onChange={event => change({ keyFacts: event.target.value })}/>
           </label>
-          {error && <p className="cs-campaign-error" role="alert">{error}</p>}
         </div>
+        {error && <p className="cs-campaign-error" role="alert">{error}</p>}
         <footer className="cs-campaign-footer">
           {confirmRemove && campaign
             ? <>
                 <p role="alert">{tx("移除這個活動背景？將來的回覆不再使用它，既有對話不受影響。",
-                  "Remove this campaign context? Future replies will stop using it; earlier chats stay unchanged.")}</p>
+                  "Remove this campaign context? Future replies will stop using it. Earlier chats stay unchanged.")}</p>
                 <div className="cs-campaign-submit">
-                  <button type="button" className="s-btn" disabled={busy} onClick={() => setConfirmRemove(false)}>
+                  <button ref={keepButton} type="button" className="s-btn" disabled={busy}
+                    onClick={() => recovering ? closeEditor() : setConfirmRemove(false)}>
                     {tx("保留", "Keep")}
                   </button>
                   <button type="button" className="s-btn cs-campaign-remove" disabled={busy} onClick={() => void remove()}>
@@ -368,7 +425,7 @@ export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
                 </div>
               </>
             : <>
-                {campaign && <button type="button" className="s-btn cs-campaign-remove" disabled={busy}
+                {campaign && !recovering && <button type="button" className="s-btn cs-campaign-remove" disabled={busy}
                   onClick={() => { setError(""); setConfirmRemove(true); }}>
                   <Trash2 size={15} aria-hidden="true"/>{tx("移除", "Remove")}
                 </button>}

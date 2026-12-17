@@ -144,6 +144,7 @@ it("uses the current campaign context in replies and planned creative work witho
 
   await campaign.save({
     requestId: "campaign-update",
+    expectedId: saved.id,
     brandId: null,
     expectedRevision: saved.revision,
     draft: { ...draft, title: "Weekend brunch and tasting" },
@@ -172,6 +173,7 @@ it("uses the current campaign context in replies and planned creative work witho
 
   await campaign.remove({
     requestId: "campaign-remove",
+    expectedId: saved.id,
     brandId: null,
     expectedRevision: 2,
   });

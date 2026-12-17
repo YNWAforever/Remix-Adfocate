@@ -33,7 +33,11 @@ import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
 import { CampaignCapsule } from "./CampaignCapsule";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
-import { suggestCampaignContext } from "@/lib/studio/campaignContextSuggestion";
+import {
+  campaignDraftFromContext,
+  suggestCampaignContext,
+  suggestCampaignContextUpdate,
+} from "@/lib/studio/campaignContextSuggestion";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
@@ -1082,7 +1086,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles],["notes","筆記","Notes",StickyNote]] as const;
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
-  const campaignSuggestion = review?.campaign && lastUser ? suggestCampaignContext(lastUser.content) : null;
+  const launchCampaignSuggestion = review?.campaign && lastUser ? suggestCampaignContext(lastUser.content) : null;
+  const updateCampaignSuggestion = !launchCampaignSuggestion && review?.campaign && lastUser && campaignContext
+    ? suggestCampaignContextUpdate(lastUser.content, campaignDraftFromContext(campaignContext))
+    : null;
+  const campaignSuggestion = launchCampaignSuggestion ?? updateCampaignSuggestion;
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
@@ -1529,7 +1537,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
-      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion} onChange={setCampaignContext}/>}
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
+        threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
+        suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {
