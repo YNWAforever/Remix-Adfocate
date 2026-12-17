@@ -36,6 +36,19 @@ The preview adds a compact campaign chip inside the composer on the welcome scre
 
 The example client is in memory for one tab load. It is available only through the isolated Studio preview. It uses no network requests, browser storage, authentication, or production database writes.
 
+## Suggestions from the conversation
+
+When the latest creator message explicitly names a campaign or launch goal together with audience, channel, deliverable, or deadline details, the preview offers to use those details as campaign context.
+
+- The suggestion appears beside the campaign chip and summarizes only fields copied from the creator's message.
+- **Review & edit** opens the existing editor prefilled with those details. Nothing is saved until the creator confirms.
+- Existing campaign fields that the suggestion does not mention remain intact during review.
+- **Not now** dismisses that suggestion without changing the campaign. A later different suggestion can still appear.
+- Saving or removing a campaign retires the handled suggestion.
+- Ordinary creative requests and incomplete fragments produce no suggestion.
+
+The preview parser is deterministic and bounded to 1,200 input characters. It recognizes explicit English and Traditional Chinese launch phrasing, known channels and deliverables, ISO or Chinese numeric dates, and English month-name dates. It does not infer missing details, call a model, or treat a channel name as an audience.
+
 ## Buyer OS dry-run
 
 The Buyer OS dry-run now attaches its own sample campaign to the shared shadow planner prompt. Its default scenario describes a Hong Kong coffee creator study, audience comparison, and invitation draft.

@@ -1,9 +1,14 @@
 .cs-campaign-slot {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 2px 8px;
+}
+.cs-campaign-slot-row {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  margin: 0 2px 8px;
 }
 .cs-campaign-chip {
   display: inline-flex;
@@ -50,6 +55,71 @@
 .cs-campaign-load-error {
   color: #8b2424;
   font-size: 12px;
+}
+.cs-campaign-suggestion {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid #ebd4c1;
+  border-radius: 14px;
+  background: #fff8f1;
+  color: #5d3b22;
+}
+.cs-campaign-suggestion-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.cs-campaign-suggestion-copy > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: #985b25;
+}
+.cs-campaign-suggestion-copy > div {
+  min-width: 0;
+}
+.cs-campaign-suggestion strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.cs-campaign-suggestion small {
+  display: block;
+  margin-top: 2px;
+  color: #775c48;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.cs-campaign-suggestion-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cs-campaign-suggestion-actions .cs-quiet {
+  min-height: 36px;
+  padding: 5px 9px;
+  color: #77513a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cs-campaign-suggestion-review {
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid #6b4025;
+  border-radius: 10px;
+  background: white;
+  color: #5d3b22;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
 }
 .cs-dialog.cs-campaign-dialog {
   width: min(580px, calc(100vw - 24px));

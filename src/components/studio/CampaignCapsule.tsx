@@ -8,6 +8,10 @@ import {
   type CampaignContextDraft,
 } from "@/lib/planning/campaignContext";
 import type { CampaignContextClient } from "@/lib/studio/campaignContext";
+import {
+  campaignSuggestionDiffers,
+  campaignSuggestionFingerprint,
+} from "@/lib/studio/campaignContextSuggestion";
 import { StudioDialog } from "./StudioBrandSettings";
 import { useStudioText } from "./StudioPrimitives";
 import "./campaign-capsule.css";
@@ -58,9 +62,35 @@ function draftFor(form: CampaignForm): CampaignContextDraft {
   };
 }
 
-export function CampaignCapsule({ client, brandId }: {
+function formWithSuggestion(
+  current: CampaignForm,
+  suggestion: CampaignContextDraft,
+): CampaignForm {
+  return {
+    title: suggestion.title || current.title,
+    objective: suggestion.objective || current.objective,
+    audience: suggestion.audience || current.audience,
+    channels: suggestion.channels.length ? suggestion.channels.join(", ") : current.channels,
+    deliverables: suggestion.deliverables.length ? suggestion.deliverables.join(", ") : current.deliverables,
+    keyFacts: suggestion.keyFacts.length ? suggestion.keyFacts.join("\n") : current.keyFacts,
+    deadline: suggestion.deadline ?? current.deadline,
+  };
+}
+
+function suggestionSummary(draft: CampaignContextDraft) {
+  return [
+    draft.title,
+    draft.audience,
+    draft.channels.join(" · "),
+    draft.deliverables.join(" · "),
+    draft.deadline,
+  ].filter(Boolean).join(" · ");
+}
+
+export function CampaignCapsule({ client, brandId, suggestion }: {
   client: CampaignContextClient;
   brandId: string | null;
+  suggestion?: CampaignContextDraft | null;
 }) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -78,13 +108,19 @@ export function CampaignCapsule({ client, brandId }: {
   const [removing, setRemoving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState("");
+  const [handledSuggestion, setHandledSuggestion] = useState<string | null>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const busy = saving || removing;
+  const suggestionFingerprint = suggestion ? campaignSuggestionFingerprint(suggestion) : null;
+  const visibleSuggestion = !loading && !loadError && suggestion && suggestionFingerprint !== handledSuggestion &&
+    (!campaign || campaignSuggestionDiffers(draftFor(formFor(campaign)), suggestion))
+    ? suggestion : null;
 
   useEffect(() => {
     let live = true;
     setLoading(true);
     setLoadError(false);
+    setHandledSuggestion(null);
     client.read(brandId).then(result => {
       if (!live) return;
       setCampaign(result.campaign);
@@ -104,11 +140,12 @@ export function CampaignCapsule({ client, brandId }: {
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
 
-  function openEditor() {
+  function openEditor(prefill?: CampaignContextDraft) {
     if (busy || loading) return;
-    const next = formFor(campaign);
+    const current = formFor(campaign);
+    const next = prefill ? formWithSuggestion(current, prefill) : current;
     setForm(next);
-    setInitial(next);
+    setInitial(current);
     setOpeningRevision(campaign?.revision ?? 0);
     setConfirmRemove(false);
     setError("");
@@ -164,6 +201,7 @@ export function CampaignCapsule({ client, brandId }: {
     if (request.current?.fingerprint !== fingerprint) {
       request.current = { fingerprint, id: crypto.randomUUID() };
     }
+    const handled = suggestionFingerprint;
     setSaving(true);
     setError("");
     try {
@@ -174,6 +212,7 @@ export function CampaignCapsule({ client, brandId }: {
         draft,
       });
       setCampaign(saved);
+      if (handled) setHandledSuggestion(handled);
       request.current = null;
       setOpen(false);
       setConfirmRemove(false);
@@ -193,6 +232,7 @@ export function CampaignCapsule({ client, brandId }: {
     }
     setRemoving(true);
     setError("");
+    const handled = suggestionFingerprint;
     try {
       await client.remove({
         requestId: removeRequest.current.id,
@@ -200,6 +240,7 @@ export function CampaignCapsule({ client, brandId }: {
         expectedRevision: openingRevision,
       });
       setCampaign(null);
+      if (handled) setHandledSuggestion(handled);
       removeRequest.current = null;
       setOpen(false);
       setConfirmRemove(false);
@@ -221,17 +262,37 @@ export function CampaignCapsule({ client, brandId }: {
 
   return <>
     <div className="cs-campaign-slot">
-      <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
-        aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
-        onClick={openEditor}>
-        <Megaphone size={15} aria-hidden="true"/>
-        <span className="cs-campaign-chip-title">{campaign?.title ?? tx("活動背景", "Campaign")}</span>
-        {summary && <small>{summary}</small>}
-        <ChevronRight size={14} aria-hidden="true"/>
-      </button>
-      {loadError && <span className="cs-campaign-load-error" role="status">
-        {tx("活動背景暫時不可用。", "Campaign context is unavailable.")}
-      </span>}
+      <div className="cs-campaign-slot-row">
+        <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
+          aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
+          onClick={() => openEditor()}>
+          <Megaphone size={15} aria-hidden="true"/>
+          <span className="cs-campaign-chip-title">{campaign?.title ?? tx("活動背景", "Campaign")}</span>
+          {summary && <small>{summary}</small>}
+          <ChevronRight size={14} aria-hidden="true"/>
+        </button>
+        {loadError && <span className="cs-campaign-load-error" role="status">
+          {tx("活動背景暫時不可用。", "Campaign context is unavailable.")}
+        </span>}
+      </div>
+      {visibleSuggestion && <section className="cs-campaign-suggestion"
+        aria-label={tx("活動背景建議", "Campaign context suggestion")}>
+        <div className="cs-campaign-suggestion-copy">
+          <Megaphone size={15} aria-hidden="true"/>
+          <div>
+            <strong>{tx("用這段資料設定活動背景？", "Use these details for campaign context?")}</strong>
+            <small>{suggestionSummary(visibleSuggestion)}</small>
+          </div>
+        </div>
+        <div className="cs-campaign-suggestion-actions">
+          <button type="button" className="cs-quiet" onClick={() => setHandledSuggestion(suggestionFingerprint)}>
+            {tx("先不用", "Not now")}
+          </button>
+          <button type="button" className="cs-campaign-suggestion-review" onClick={() => openEditor(visibleSuggestion)}>
+            {tx("檢視及編輯", "Review & edit")}
+          </button>
+        </div>
+      </section>}
     </div>
     {open && createPortal(<StudioDialog title={tx("活動背景", "Campaign context")} onClose={closeEditor}
       closeDisabled={busy} className="cs-campaign-dialog">

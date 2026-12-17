@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createReviewCampaignClient } from "@/studio-review/campaignContext";
+import { suggestCampaignContext } from "@/lib/studio/campaignContextSuggestion";
 import { CampaignCapsule } from "./CampaignCapsule";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
@@ -88,5 +89,80 @@ describe("CampaignCapsule", () => {
     confirm.mockReturnValue(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("offers explicit message details for review without saving and preserves unrelated existing fields", async () => {
+    const client = createReviewCampaignClient();
+    const existing = await client.save({
+      requestId: "existing",
+      brandId: "cafe",
+      expectedRevision: 0,
+      draft: {
+        title: "Existing campaign",
+        objective: "Existing goal",
+        audience: "Existing audience",
+        channels: ["Instagram"],
+        deliverables: ["Caption"],
+        keyFacts: ["Keep this approved fact"],
+        deadline: null,
+      },
+    });
+    const suggestion = suggestCampaignContext(
+      "Launch weekend brunch for Hong Kong office workers on Instagram and Reels, "
+      + "deadline 2026-12-20. Include a caption and reel script.",
+    )!;
+    render(<CampaignCapsule client={client} brandId="cafe" suggestion={suggestion}/>);
+    const region = await screen.findByRole("region", { name: "活動背景建議" });
+    expect(region).toHaveTextContent("Weekend brunch");
+    expect(region).toHaveTextContent("Hong Kong office workers");
+    expect(region).toHaveTextContent("Instagram · Reels");
+    expect((await client.read("cafe")).campaign).toEqual(existing);
+
+    fireEvent.click(within(region).getByRole("button", { name: "檢視及編輯" }));
+    const dialog = screen.getByRole("dialog", { name: "活動背景" });
+    expect(within(dialog).getByRole("textbox", { name: "活動名稱" })).toHaveValue("Weekend brunch");
+    expect(within(dialog).getByRole("textbox", { name: "目標" })).toHaveValue("Launch weekend brunch");
+    expect(within(dialog).getByRole("textbox", { name: "受眾" })).toHaveValue("Hong Kong office workers");
+    expect(within(dialog).getByRole("textbox", { name: "平台" })).toHaveValue("Instagram, Reels");
+    expect(within(dialog).getByRole("textbox", { name: "交付內容" })).toHaveValue("Caption, Reel script");
+    expect(within(dialog).getByRole("textbox", { name: "重要資料（每行一項）" })).toHaveValue("Keep this approved fact");
+    expect(within(dialog).getByLabelText("截止日期")).toHaveValue("2026-12-20");
+    expect((await client.read("cafe")).campaign).toEqual(existing);
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "活動名稱" }), {
+      target: { value: "Weekend brunch and tasting" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "儲存活動背景" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await client.read("cafe")).campaign).toMatchObject({
+      title: "Weekend brunch and tasting",
+      objective: "Launch weekend brunch",
+      audience: "Hong Kong office workers",
+      channels: ["Instagram", "Reels"],
+      deliverables: ["Caption", "Reel script"],
+      keyFacts: ["Keep this approved fact"],
+      deadline: "2026-12-20",
+      revision: existing.revision + 1,
+    });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "活動背景建議" })).toBeNull());
+  });
+
+  it("dismisses one suggestion without saving and shows a later different suggestion", async () => {
+    const client = createReviewCampaignClient();
+    const first = suggestCampaignContext(
+      "Launch weekend brunch for Hong Kong office workers on Instagram, deadline 2026-12-20.",
+    )!;
+    const view = render(<CampaignCapsule client={client} brandId={null} suggestion={first}/>);
+    const region = await screen.findByRole("region", { name: "活動背景建議" });
+    fireEvent.click(within(region).getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("region", { name: "活動背景建議" })).toBeNull();
+    expect((await client.read(null)).campaign).toBeNull();
+
+    const second = suggestCampaignContext(
+      "Launch weekday tea set for nearby students on Instagram, deadline 2026-12-24.",
+    )!;
+    view.rerender(<CampaignCapsule client={client} brandId={null} suggestion={second}/>);
+    expect(await screen.findByRole("region", { name: "活動背景建議" })).toHaveTextContent("Weekday tea set");
+    expect((await client.read(null)).campaign).toBeNull();
   });
 });
