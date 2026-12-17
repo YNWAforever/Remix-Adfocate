@@ -2018,11 +2018,16 @@ it("links a sent campaign plan request to its reply and updates progress only af
   fireEvent.click(screen.getByRole("button",{name:"查看步驟"}));
   fireEvent.click(screen.getByRole("checkbox",{name:"撰寫文案"}));
   fireEvent.click(screen.getByRole("button",{name:"檢視要求"}));
-  const editedRequest="請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。請先問我營業時間再開始。";
+  const editedRequest="請先問我營業時間，再幫我整理拍攝清單。";
   fireEvent.change(screen.getByRole("textbox",{name:"下一步訊息"}),{target:{value:editedRequest}});
   fireEvent.click(screen.getByRole("button",{name:"加入對話"}));
   const draft=screen.getByRole("textbox",{name:"繼續討論"});
   expect(draft).toHaveValue(editedRequest);
+  expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
+  const rewrittenRequest="請先問我營業時間，再用簡單易明的方式整理拍攝清單。";
+  fireEvent.change(draft,{target:{value:rewrittenRequest}});
+  expect(draft).toHaveValue(rewrittenRequest);
+  expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
   h.invalidate.mockClear();
   fireEvent.keyDown(draft,{key:"Enter"});
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
@@ -2030,6 +2035,8 @@ it("links a sent campaign plan request to its reply and updates progress only af
   view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
   const prompt=await screen.findByRole("region",{name:"計劃步驟回覆"});
   expect(prompt).toHaveTextContent("完成「建立拍攝清單」？");
+  expect(screen.queryByText("下一步：建立拍攝清單",{exact:true})).toBeNull();
+  expect(h.detail.messages.at(-2)?.content).toBe(rewrittenRequest);
   expect(h.detail.messages.at(-1)?.content).toContain("拍攝清單");
   expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("1 / 4 已完成");
   expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(false);
@@ -2092,6 +2099,7 @@ it("keeps a confirmed campaign plan in the chat and flags it after the campaign 
     fireEvent.change(request,{target:{value:editedRequest}});
     fireEvent.click(within(planRegion()).getByRole("button",{name:"加入對話"}));
     expect(draft).toHaveValue("Keep my unsent note\n"+editedRequest);
+    expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
     await waitFor(()=>expect(draft).toHaveFocus());
     expect(screen.getByText("已加入草稿")).toBeVisible();
     expect(screen.queryByRole("group",{name:"下一步建議"})).toBeNull();
@@ -2099,6 +2107,7 @@ it("keeps a confirmed campaign plan in the chat and flags it after the campaign 
     fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
     expect(draft).toHaveValue("Keep my unsent note");
     expect(screen.queryByText("已加入草稿")).toBeNull();
+    expect(screen.queryByText("下一步：建立拍攝清單",{exact:true})).toBeNull();
 
     fireEvent.click(screen.getByRole("button",{name:"活動背景：Weekend brunch"}));
     const dialog=screen.getByRole("dialog",{name:"活動背景"});

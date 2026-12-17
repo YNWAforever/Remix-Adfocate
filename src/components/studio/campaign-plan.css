@@ -13,8 +13,58 @@
   border-color: #e7d5df;
   background: #fcf8fb;
 }
+.cs-plan-draft-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 2px 8px;
+  padding: 5px 6px 5px 9px;
+  border: 1px solid #ead8e4;
+  border-radius: 10px;
+  background: #fcf7fa;
+  color: #51424c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cs-plan-draft-link > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #7b3158;
+}
+.cs-plan-draft-link span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cs-plan-draft-link button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #71606b;
+  cursor: pointer;
+}
+.cs-plan-draft-link button:hover {
+  background: #f7edf3;
+}
+.cs-plan-draft-link button:focus-visible {
+  outline: 2px solid var(--a-magenta);
+  outline-offset: 2px;
+}
+.cs-plan-draft-link button svg {
+  width: 14px;
+  height: 14px;
+}
 /* The mobile brief sheet owns the screen; keep plan state mounted but hidden so it never covers brief actions. */
-.cs-thread[data-brief="sheet"] > .cs-composer .cs-campaign-plan {
+.cs-thread[data-brief="sheet"] > .cs-composer .cs-campaign-plan,
+.cs-thread[data-brief="sheet"] > .cs-composer .cs-plan-draft-link {
   display: none;
 }
 .cs-campaign-plan.is-reply {
