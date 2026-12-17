@@ -40,6 +40,7 @@ import {
   suggestCampaignContextUpdate,
 } from "@/lib/studio/campaignContextSuggestion";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
+import { campaignPlanBriefSection, type CampaignPlan } from "@/lib/studio/campaignPlan";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -393,6 +394,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const localRevision = useRef(detail.thread.revision);
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
+  const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
@@ -943,10 +945,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             : "",
         ].filter(Boolean).join("\n\n")
       : "";
+    const campaignProgress = activeCampaignPlan && campaignContext && activeCampaignPlan.campaignVersion === campaignContext.contextVersion
+      ? campaignPlanBriefSection(activeCampaignPlan, lang === "en" ? "en" : "zh")
+      : "";
     setSections([
       { id:crypto.randomUUID(),text:direction,sourceIds:[] },
       { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
       ...(campaignPlan ? [{ id:crypto.randomUUID(),text:campaignPlan,sourceIds:[] }] : []),
+      ...(campaignProgress ? [{ id:crypto.randomUUID(),text:campaignProgress,sourceIds:[] }] : []),
       { id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[] },
     ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
@@ -1559,7 +1565,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
         brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
         pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
-        onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
+        onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
         suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}
