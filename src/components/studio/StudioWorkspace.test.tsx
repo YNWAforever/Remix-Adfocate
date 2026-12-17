@@ -1518,7 +1518,7 @@ it("renames the thread from the latest substantive turn",async()=>{
 describe("manual chat title editing",()=>{
   let restoreDialog:()=>void;
   beforeEach(()=>{restoreDialog=mockStudioDialog();});
-  afterEach(()=>restoreDialog());
+  afterEach(()=>{cleanup();restoreDialog();});
   it("saves a trimmed title while keeping the same thread, draft and focus",async()=>{
     h.title.mockResolvedValue({id:"thread",title:"Weekend café"});
     render(<StudioWorkspace threadId="thread"/>);
@@ -1992,8 +1992,13 @@ it("builds an editable shooting brief from the active campaign context without s
     + "截止日期：2026-12-20\n先用真實體驗交代觀眾想知道的問題。",
   );
   expect(field(2)).toHaveValue("Private note：Private observation");
-  expect(field(3)).toHaveValue("交付內容\n• Caption\n• Shot list\n\n重要資料\n• Opens at 10:00");
-  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^拍攝清單\n/);
+  expect((field(3) as HTMLTextAreaElement).value).toMatch(/^Caption\n.*Hong Kong office workers/m);
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^Shot list\n.*Weekend brunch/m);
+  expect(field(5)).toHaveValue("重要資料\n• Opens at 10:00");
+  expect(screen.queryByRole("textbox",{name:"段落 6"})).toBeNull();
+  fireEvent.change(field(3),{target:{value:"My caption draft"}});
+  expect(field(3)).toHaveValue("My caption draft");
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^Shot list\n/);
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
 });

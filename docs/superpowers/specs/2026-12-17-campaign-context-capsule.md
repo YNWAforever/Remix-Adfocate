@@ -53,7 +53,7 @@ The preview parser is deterministic and bounded to 1,200 input characters. It re
 
 The active campaign feeds the creative workspace after the creator confirms it.
 
-- **Create a shooting outline** starts the private brief with the campaign title, goal, audience, and optional deadline. It adds a separate editable section for deliverables and key facts before the standard shot list.
+- **Create a shooting outline** starts the private brief with the campaign title, goal, audience, and optional deadline. Each deliverable gets an editable starter in the order it was entered. Campaign facts appear in their own section. The standard shot list fills in when the campaign has no shot-list deliverable.
 - Unknown or optional campaign fields stay out of the brief. Every generated section remains editable and unsaved until the creator explicitly saves it.
 - The sample caption direction uses the campaign title as its subject. The assistant still shows the bounded campaign summary after its reply.
 - Removing or replacing the campaign affects later briefs and replies. Existing saved briefs and earlier replies stay unchanged.
