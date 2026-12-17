@@ -99,6 +99,52 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(page.locator(".cs-answer").last()).toContainText(en ? "Caption ideas" : "貼文開場");
       await expect(page.locator(".cs-answer").last()).not.toContainText(updatedTitle);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      await draft.fill(en
+        ? "Launch weekday tea set for nearby university students on Instagram and TikTok, deadline 2026-12-24. Include a caption and shot list."
+        : "幫我推廣平日茶餐，對象是附近大學生，平台 Instagram，截止 2026-12-24，需要文案和拍攝清單。");
+      await draft.press("Enter");
+      const suggestion = page.getByRole("region", { name: en ? "Campaign context suggestion" : "活動背景建議" });
+      const suggestedTitle = en ? "Weekday tea set" : "平日茶餐";
+      const suggestedAudience = en ? "nearby university students" : "附近大學生";
+      await expect(suggestion).toBeVisible();
+      await expect(suggestion).toContainText(suggestedTitle);
+      await expect(suggestion).toContainText(suggestedAudience);
+      await expect(suggestion).toBeInViewport();
+      await expect(setup).toBeVisible();
+      await expect(page.getByRole("button", { name: en ? `Campaign context: ${suggestedTitle}` : `活動背景：${suggestedTitle}`, exact: true })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      await suggestion.getByRole("button", { name: en ? "Review & edit" : "檢視及編輯", exact: true }).click();
+      const suggestedDialog = page.getByRole("dialog", { name: en ? "Campaign context" : "活動背景" });
+      const suggestedName = suggestedDialog.getByRole("textbox", { name: en ? "Campaign name" : "活動名稱", exact: true });
+      await expect(suggestedName).toHaveValue(suggestedTitle);
+      await expect(suggestedDialog.getByRole("textbox", { name: en ? "Goal" : "目標", exact: true }))
+        .toHaveValue(en ? "Launch weekday tea set" : "推廣平日茶餐");
+      await expect(suggestedDialog.getByRole("textbox", { name: en ? "Audience" : "受眾", exact: true }))
+        .toHaveValue(suggestedAudience);
+      await expect(suggestedDialog.getByRole("textbox", { name: en ? "Channels" : "平台", exact: true }))
+        .toHaveValue(en ? "Instagram, TikTok" : "Instagram");
+      await expect(suggestedDialog.getByRole("textbox", { name: en ? "Deliverables" : "交付內容", exact: true }))
+        .toHaveValue(en ? "Caption, Shot list" : "文案, 拍攝清單");
+      await expect(suggestedDialog.getByLabel(en ? "Deadline" : "截止日期", { exact: true })).toHaveValue("2026-12-24");
+      const suggestedUpdatedTitle = en ? "Weekday tea set and tasting" : "平日茶餐及試飲";
+      await suggestedName.fill(suggestedUpdatedTitle);
+      await suggestedDialog.getByRole("button", { name: en ? "Save campaign" : "儲存活動背景", exact: true }).click();
+      await expect(suggestedDialog).toHaveCount(0);
+      const suggestedActive = button(en ? `Campaign context: ${suggestedUpdatedTitle}` : `活動背景：${suggestedUpdatedTitle}`);
+      await expect(suggestedActive).toBeVisible();
+      await expect(suggestedActive).toBeFocused();
+      await expect(suggestion).toHaveCount(0);
+      expect(page.url()).toBe(thread);
+
+      await draft.fill(en ? "Write a caption" : "幫我寫文案");
+      await draft.press("Enter");
+      await expect(page.locator(".cs-answer").last()).toContainText(
+        en ? `Campaign context · ${suggestedUpdatedTitle} · ${suggestedAudience}`
+          : `活動背景 · ${suggestedUpdatedTitle} · ${suggestedAudience}`,
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }
 }
