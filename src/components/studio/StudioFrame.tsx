@@ -253,7 +253,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
           </div>}
           {screen==="missions" && <StudioMissions {...panelProps}/>}
           {screen==="work" && <StudioWork mine={mine} {...panelProps}/>}
-          {screen==="library" && <StudioLibrary brandId={brandId} owner={me?.id ?? ""} onClose={close} {...panelProps}/>}
+          {screen==="library" && <StudioLibrary brandId={brandId} owner={me?.id ?? ""} inThread={Boolean(thread)} onClose={close} {...panelProps}/>}
           {screen==="progress" && <StudioRewards me={me} balance={points} {...panelProps}/>}
           {screen==="notifications" && <StudioInbox {...panelProps}/>}
           {screen==="images" && <GrowthImageWorkspaceEntry threadId="unsent" identityKey={me?.id ?? "pending"} skillId="image_diagnosis"
