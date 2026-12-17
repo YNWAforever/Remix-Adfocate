@@ -8,7 +8,9 @@ import { parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
+import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
+import { createReviewCampaignClient } from "./campaignContext";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 
@@ -17,7 +19,7 @@ const id = () => crypto.randomUUID();
 const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
 
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
-  activeMemories: readonly string[] | undefined) {
+  activeMemories: readonly string[] | undefined, campaign: CampaignContext | null) {
   const tx = (zh: string, english: string) => en ? english : zh;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
   const subject = conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
@@ -30,7 +32,10 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const memoryNote = fixtureMemory
     ? tx(`\n\n示例使用的品牌記憶 · ${fixtureMemory}`, `\n\nSample memory used · ${fixtureMemory}`)
     : "";
-  const direction = voice + memoryNote;
+  const campaignNote = campaign
+    ? tx(`\n\n活動背景 · ${campaign.title} · ${campaign.audience}`, `\n\nCampaign context · ${campaign.title} · ${campaign.audience}`)
+    : "";
+  const direction = voice + memoryNote + campaignNote;
   // In the sample only, show a deterministic example of revising the latest output.
   // No text is read from another thread and the original message stays in history.
   const previous = detail.messages.at(-1);
@@ -147,16 +152,23 @@ export function createReviewClient(): StudioReviewClient {
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
-  const plan = createReviewPlanClient(({ conversationId, message, answer, requestId, receipt }) => {
-    const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
-    if (!detail) return false;
-    const createdAt = now();
-    detail.messages.push(
-      { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt },
-      { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt, plan: receipt },
-    );
-    return true;
-  });
+  const campaign = createReviewCampaignClient();
+  const plan = createReviewPlanClient(
+    ({ conversationId, message, answer, requestId, receipt }) => {
+      const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
+      if (!detail) return false;
+      const createdAt = now();
+      detail.messages.push(
+        { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt },
+        { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt, plan: receipt },
+      );
+      return true;
+    },
+    conversationId => {
+      const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
+      return detail ? campaign.current(detail.thread.brand_id ?? null) : null;
+    },
+  );
 
   function command({action,payload}: StudioCommand) {
     if (action === "create_thread") {
@@ -268,6 +280,7 @@ export function createReviewClient(): StudioReviewClient {
     examples: reviewExamples,
     memory,
     plan,
+    campaign,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
@@ -275,6 +288,7 @@ export function createReviewClient(): StudioReviewClient {
       const brandId = detail.thread.brand_id ?? null;
       const brand = profiles.get(brandId);
       const activeMemories = memory.activeTexts(brandId);
+      const activeCampaign = campaign.current(brandId);
       const edit = parseEdit(body.message);
       let answer: string;
       if (edit) {
@@ -282,7 +296,7 @@ export function createReviewClient(): StudioReviewClient {
         const en = body.locale === "en";
         if (source && edit.mode === "regenerate") {
           const prompt = (en ? "Revise the previous reply. Please " : "請調整上一則回覆，") + edit.instruction;
-          answer = sampleReply(detail, prompt, brand, en, activeMemories);
+          answer = sampleReply(detail, prompt, brand, en, activeMemories, activeCampaign);
         } else {
           const short = /short|簡短|精簡/i.test(edit.instruction);
           const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
@@ -290,7 +304,7 @@ export function createReviewClient(): StudioReviewClient {
           answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
         }
       } else {
-        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories);
+        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign);
       }
       const created_at = now();
       detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});

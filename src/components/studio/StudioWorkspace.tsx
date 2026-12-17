@@ -31,6 +31,7 @@ import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
+import { CampaignCapsule } from "./CampaignCapsule";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
@@ -1507,6 +1508,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {

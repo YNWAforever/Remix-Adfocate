@@ -7,6 +7,11 @@ import {
   type PlanningCapabilityRegistry,
   type PlanningContextManifest,
 } from "../../../src/lib/planning/contracts.js";
+import {
+  createCampaignContext,
+  type CampaignContext,
+  type CampaignContextDraft,
+} from "../../../src/lib/planning/campaignContext.js";
 import type { SkillPlanLocale } from "../../../src/lib/studio/skillPlan.js";
 import type { AssistantProvider } from "../assistant/chat.js";
 import { runShadowSkillPlanner, type ShadowPlanRun } from "../assistant/skillPlanShadow.js";
@@ -17,6 +22,23 @@ export const BUYER_OS_DRY_RUN_CAPABILITY_IDS = Object.freeze({
   listSavedShortlists: "buyer_list_saved_shortlists",
   reviewBrandBrief: "buyer_review_brand_brief",
 });
+
+/** Sample campaign context for the Buyer OS dry-run consumer. It never leaves the deterministic or explicitly injected run. */
+export function buildBuyerOsDryRunCampaign(overrides: Partial<CampaignContextDraft> = {}): CampaignContext {
+  return createCampaignContext({
+    scope: BUYER_OS_PLAN_SCOPE,
+    id: "buyer-dry-run-harbour-coffee",
+    revision: 1,
+    updatedAt: "2026-12-17T00:00:00.000Z",
+    title: overrides.title ?? "Harbour coffee creator study",
+    objective: overrides.objective ?? "Find Hong Kong coffee creators, compare audience fit, and draft an invitation for review.",
+    audience: overrides.audience ?? "Hong Kong coffee creators making pour-over or café content",
+    channels: overrides.channels ?? ["Instagram"],
+    deliverables: overrides.deliverables ?? ["Creator shortlist", "Audience comparison", "Invitation draft"],
+    keyFacts: overrides.keyFacts ?? ["Dry-run sample data only", "No invitations are sent"],
+    deadline: overrides.deadline === undefined ? null : overrides.deadline,
+  });
+}
 
 /** The dry-run catalog reads simulated data only. Invitation sending is intentionally absent. */
 export function buildBuyerOsDryRunCapabilityRegistry(): PlanningCapabilityRegistry {
@@ -216,6 +238,7 @@ export function buildBuyerOsDryRunContext(input: {
 export type BuyerOsDryRunResult = Readonly<{
   scope: typeof BUYER_OS_PLAN_SCOPE;
   context: PlanningContextManifest;
+  campaignContext: CampaignContext;
   registry: PlanningCapabilityRegistry;
   provider: "deterministic-dry-run" | "injected-shadow-provider";
   shadow: ShadowPlanRun;
@@ -232,8 +255,10 @@ export async function runBuyerOsDryRun(input: {
   title?: string;
   topic?: string;
   brandName?: string;
+  campaignContext?: CampaignContext;
 }): Promise<BuyerOsDryRunResult> {
   const registry = input.registry ?? buildBuyerOsDryRunCapabilityRegistry();
+  const campaignContext = input.campaignContext ?? buildBuyerOsDryRunCampaign();
   const context = buildBuyerOsDryRunContext({
     registry,
     title: input.title,
@@ -245,12 +270,14 @@ export async function runBuyerOsDryRun(input: {
     message: input.message,
     locale: input.locale ?? "en",
     context,
+    campaignContext,
     registry,
     timeoutMs: input.timeoutMs,
   });
   return {
     scope: BUYER_OS_PLAN_SCOPE,
     context,
+    campaignContext,
     registry,
     provider: input.provider ? "injected-shadow-provider" : "deterministic-dry-run",
     shadow,

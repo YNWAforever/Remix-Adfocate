@@ -102,6 +102,82 @@ it("uses the current brand's active sample memory, with no fallback after pausin
   expect(deletedReply).not.toContain("Legacy preference");
 });
 
+it("uses the current campaign context in replies and planned creative work without crossing brands", async () => {
+  const { campaign, plan, request, reply } = createReviewClient();
+  if (!campaign || !plan) throw new Error("Missing review campaign or plan client");
+  const draft = {
+    title: "Weekend brunch launch",
+    objective: "Bring nearby office workers in this weekend",
+    audience: "Hong Kong office workers who enjoy pour-over",
+    channels: ["Instagram", "Reels"],
+    deliverables: ["Caption", "Shot list"],
+    keyFacts: ["Opens at 10:00", "Weekend menu only"],
+    deadline: "2026-12-20",
+  };
+  const saved = await campaign.save({
+    requestId: "campaign-create",
+    brandId: null,
+    expectedRevision: 0,
+    draft,
+  });
+  const { result: personal } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const personalBody = { conversation_id: personal.conversation_id, locale: "en" };
+  await reply({ ...personalBody, message: "Weekend café" });
+  expect((await reply({ ...personalBody, message: "Write a caption" })).answer)
+    .toContain("Campaign context · Weekend brunch launch · Hong Kong office workers who enjoy pour-over");
+
+  const brand = await request<StudioBrand>("/studio/brands", {
+    method: "PUT", body: JSON.stringify({
+      ...defaultBrand, id: "tea", profile: { ...defaultBrand.profile, name: "Tea House" },
+    }),
+  });
+  const { result: branded } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: {
+      title: "Tea launch", topic: "creation", brandId: brand.id,
+    } }),
+  });
+  await reply({ conversation_id: branded.conversation_id, locale: "en", message: "Tea launch" });
+  expect((await reply({ conversation_id: branded.conversation_id, locale: "en", message: "Write a caption" })).answer)
+    .not.toContain("Weekend brunch launch");
+
+  await campaign.save({
+    requestId: "campaign-update",
+    brandId: null,
+    expectedRevision: saved.revision,
+    draft: { ...draft, title: "Weekend brunch and tasting" },
+  });
+  expect((await reply({ ...personalBody, message: "Write a caption" })).answer)
+    .toContain("Weekend brunch and tasting");
+
+  const proposed = await plan.propose({
+    message: "Check my missions and draft a caption",
+    locale: "en",
+    threadId: personal.id,
+    conversationId: personal.conversation_id,
+    contextVersion: "review:campaign",
+  });
+  expect(proposed).not.toBeNull();
+  const output = await plan.run({
+    plan: proposed!,
+    message: "Check my missions and draft a caption",
+    requestId: proposed!.executionRequestId,
+    selectedStepIds: proposed!.steps.map(step => step.id),
+    instruction: "",
+    conversationId: personal.conversation_id,
+  });
+  expect(output.answer).toContain("Using campaign context: Weekend brunch and tasting.");
+
+  await campaign.remove({
+    requestId: "campaign-remove",
+    brandId: null,
+    expectedRevision: 2,
+  });
+  expect((await reply({ ...personalBody, message: "Write a caption" })).answer)
+    .not.toContain("Weekend brunch and tasting");
+});
+
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
   const { request, reply } = createReviewClient();
   const { result } = await request<{result:StudioThread}>("/studio/commands", {

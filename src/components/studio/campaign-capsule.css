@@ -1,0 +1,178 @@
+.cs-campaign-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 2px 8px;
+}
+.cs-campaign-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid #e8d8e1;
+  border-radius: 999px;
+  background: #fff9fc;
+  color: #7b3158;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.cs-campaign-chip.is-active {
+  background: #fff1f8;
+  border-color: #e1b6cf;
+}
+.cs-campaign-chip:disabled {
+  opacity: .55;
+}
+.cs-campaign-chip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.cs-campaign-chip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-campaign-chip small {
+  color: var(--s-muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-campaign-load-error {
+  color: #8b2424;
+  font-size: 12px;
+}
+.cs-dialog.cs-campaign-dialog {
+  width: min(580px, calc(100vw - 24px));
+  max-width: min(580px, calc(100vw - 24px));
+}
+.cs-dialog.cs-campaign-dialog[open] > div {
+  max-height: min(90dvh, 780px);
+}
+.cs-campaign-form {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cs-campaign-fields {
+  display: grid;
+  gap: 13px;
+  padding: 18px 24px 20px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.cs-campaign-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.cs-campaign-fields input,
+.cs-campaign-fields textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d4d4d2;
+  border-radius: 10px;
+  background: white;
+  color: var(--a-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 9px 11px;
+}
+.cs-campaign-fields input:focus-visible,
+.cs-campaign-fields textarea:focus-visible {
+  outline: 2px solid var(--a-magenta);
+  outline-offset: 1px;
+}
+.cs-campaign-fields textarea {
+  resize: vertical;
+  min-height: 72px;
+  line-height: 1.5;
+}
+.cs-campaign-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(140px, .8fr);
+  gap: 12px;
+  min-width: 0;
+}
+.cs-campaign-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fde8e8;
+  color: #8b2424;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cs-campaign-footer {
+  flex-wrap: wrap;
+  padding: 12px 24px;
+}
+.cs-campaign-footer > p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #753322;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.cs-campaign-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.cs-campaign-footer .s-btn {
+  min-height: 42px;
+  padding: 8px 12px;
+}
+.cs-campaign-footer .cs-campaign-remove {
+  color: #963a28;
+  margin-right: auto;
+}
+.cs-campaign-footer > p + .cs-campaign-submit {
+  flex: 1 1 100%;
+}
+.cs-campaign-footer > p + .cs-campaign-submit .cs-campaign-remove {
+  margin-right: 0;
+}
+@media (max-width: 480px) {
+  .cs-dialog.cs-campaign-dialog {
+    width: calc(100vw - 20px);
+    max-width: calc(100vw - 20px);
+  }
+  .cs-dialog.cs-campaign-dialog header {
+    padding: 12px 16px;
+  }
+  .cs-campaign-fields {
+    padding: 14px 16px 16px;
+  }
+  .cs-campaign-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cs-campaign-footer {
+    padding: 10px 16px;
+  }
+}
+@media (max-width: 370px) {
+  .cs-campaign-footer .cs-campaign-submit {
+    width: 100%;
+    margin-left: 0;
+  }
+  .cs-campaign-footer .cs-campaign-submit .s-btn {
+    flex: 1 1 130px;
+    justify-content: center;
+  }
+}

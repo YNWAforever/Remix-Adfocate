@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ChevronRight, Megaphone, Save, Trash2 } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import {
+  CAMPAIGN_CONTEXT_LIMITS,
+  type CampaignContext,
+  type CampaignContextDraft,
+} from "@/lib/planning/campaignContext";
+import type { CampaignContextClient } from "@/lib/studio/campaignContext";
+import { StudioDialog } from "./StudioBrandSettings";
+import { useStudioText } from "./StudioPrimitives";
+import "./campaign-capsule.css";
+
+type CampaignForm = {
+  title: string;
+  objective: string;
+  audience: string;
+  channels: string;
+  deliverables: string;
+  keyFacts: string;
+  deadline: string;
+};
+
+function splitList(value: string, pattern: RegExp) {
+  return value.split(pattern).map(item => item.trim()).filter(Boolean);
+}
+
+function formFor(campaign: CampaignContext | null): CampaignForm {
+  return campaign ? {
+    title: campaign.title,
+    objective: campaign.objective,
+    audience: campaign.audience,
+    channels: campaign.channels.join(", "),
+    deliverables: campaign.deliverables.join(", "),
+    keyFacts: campaign.keyFacts.join("\n"),
+    deadline: campaign.deadline ?? "",
+  } : {
+    title: "",
+    objective: "",
+    audience: "",
+    channels: "",
+    deliverables: "",
+    keyFacts: "",
+    deadline: "",
+  };
+}
+
+function draftFor(form: CampaignForm): CampaignContextDraft {
+  return {
+    title: form.title,
+    objective: form.objective,
+    audience: form.audience,
+    channels: splitList(form.channels, /[,\n，、]+/),
+    deliverables: splitList(form.deliverables, /[,\n，、]+/),
+    keyFacts: splitList(form.keyFacts, /\n+/).map(item => item.replace(/^[-•*]\s*/, "")),
+    deadline: form.deadline.trim() || null,
+  };
+}
+
+export function CampaignCapsule({ client, brandId }: {
+  client: CampaignContextClient;
+  brandId: string | null;
+}) {
+  const tx = useStudioText();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const request = useRef<{ fingerprint: string; id: string } | null>(null);
+  const removeRequest = useRef<{ fingerprint: string; id: string } | null>(null);
+  const [campaign, setCampaign] = useState<CampaignContext | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<CampaignForm>(() => formFor(null));
+  const [initial, setInitial] = useState<CampaignForm>(() => formFor(null));
+  const [openingRevision, setOpeningRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [error, setError] = useState("");
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const busy = saving || removing;
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    setLoadError(false);
+    client.read(brandId).then(result => {
+      if (!live) return;
+      setCampaign(result.campaign);
+    }).catch(() => {
+      if (live) setLoadError(true);
+    }).finally(() => {
+      if (live) setLoading(false);
+    });
+    return () => { live = false; };
+  }, [client, brandId]);
+
+  useEffect(() => {
+    if (open) nameField.current?.focus();
+  }, [open]);
+
+  function focusTrigger() {
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }
+
+  function openEditor() {
+    if (busy || loading) return;
+    const next = formFor(campaign);
+    setForm(next);
+    setInitial(next);
+    setOpeningRevision(campaign?.revision ?? 0);
+    setConfirmRemove(false);
+    setError("");
+    request.current = null;
+    removeRequest.current = null;
+    setOpen(true);
+  }
+
+  function closeEditor() {
+    if (busy) return;
+    if (dirty && !window.confirm(tx("放棄活動背景的未儲存修改？", "Discard your unsaved campaign context changes?"))) return;
+    setOpen(false);
+    setConfirmRemove(false);
+    setError("");
+    focusTrigger();
+  }
+
+  function change(patch: Partial<CampaignForm>) {
+    setError("");
+    setForm(current => ({ ...current, ...patch }));
+  }
+
+  function errorMessage(value: unknown) {
+    if (value instanceof ApiError) {
+      if (value.code === "STALE_CAMPAIGN_CONTEXT") {
+        return tx("活動背景已在別處更新。關閉後重新開啟，核對最新內容再修改。",
+          "This campaign context changed elsewhere. Close and reopen it to review the latest version.");
+      }
+      if (value.code === "INVALID_CAMPAIGN_CONTEXT") {
+        return tx("請檢查必填欄位與長度，然後再試一次。", "Check the required fields and limits, then try again.");
+      }
+      if (value.code === "CAMPAIGN_CONTEXT_REQUEST_MISMATCH") {
+        return tx("儲存內容在重試前已改變。請再按一次儲存。", "The saved content changed before retrying. Save again.");
+      }
+    }
+    return tx("未能儲存活動背景，請再試一次。", "Could not save the campaign context. Please try again.");
+  }
+
+  async function save() {
+    if (saving || removing) return;
+    const draft = draftFor(form);
+    if (!draft.title.trim() || !draft.objective.trim() || !draft.audience.trim()) {
+      setError(tx("請填寫活動名稱、目標和受眾。", "Add a campaign name, goal, and audience."));
+      const firstMissing = !draft.title.trim()
+        ? document.getElementById("campaign-title")
+        : !draft.objective.trim()
+          ? document.getElementById("campaign-objective")
+          : document.getElementById("campaign-audience");
+      firstMissing?.focus();
+      return;
+    }
+    const fingerprint = JSON.stringify({ brandId, openingRevision, draft });
+    if (request.current?.fingerprint !== fingerprint) {
+      request.current = { fingerprint, id: crypto.randomUUID() };
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await client.save({
+        requestId: request.current.id,
+        brandId,
+        expectedRevision: openingRevision,
+        draft,
+      });
+      setCampaign(saved);
+      request.current = null;
+      setOpen(false);
+      setConfirmRemove(false);
+      focusTrigger();
+    } catch (value) {
+      setError(errorMessage(value));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove() {
+    if (!campaign || busy) return;
+    const fingerprint = JSON.stringify({ brandId, openingRevision });
+    if (removeRequest.current?.fingerprint !== fingerprint) {
+      removeRequest.current = { fingerprint, id: crypto.randomUUID() };
+    }
+    setRemoving(true);
+    setError("");
+    try {
+      await client.remove({
+        requestId: removeRequest.current.id,
+        brandId,
+        expectedRevision: openingRevision,
+      });
+      setCampaign(null);
+      removeRequest.current = null;
+      setOpen(false);
+      setConfirmRemove(false);
+      focusTrigger();
+    } catch (value) {
+      setError(errorMessage(value));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  const activeLabel = campaign
+    ? tx(`活動背景：${campaign.title}`, `Campaign context: ${campaign.title}`)
+    : tx("設定活動背景", "Set campaign context");
+  const summary = campaign
+    ? campaign.channels.slice(0, 2).join(" · ") || campaign.deadline || tx("使用中", "Active")
+    : "";
+  const portalTarget = open ? trigger.current?.closest<HTMLElement>(".studio") ?? document.body : document.body;
+
+  return <>
+    <div className="cs-campaign-slot">
+      <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
+        aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
+        onClick={openEditor}>
+        <Megaphone size={15} aria-hidden="true"/>
+        <span className="cs-campaign-chip-title">{campaign?.title ?? tx("活動背景", "Campaign")}</span>
+        {summary && <small>{summary}</small>}
+        <ChevronRight size={14} aria-hidden="true"/>
+      </button>
+      {loadError && <span className="cs-campaign-load-error" role="status">
+        {tx("活動背景暫時不可用。", "Campaign context is unavailable.")}
+      </span>}
+    </div>
+    {open && createPortal(<StudioDialog title={tx("活動背景", "Campaign context")} onClose={closeEditor}
+      closeDisabled={busy} className="cs-campaign-dialog">
+      <form className="cs-campaign-form" noValidate onSubmit={event => {
+        event.preventDefault();
+        event.stopPropagation();
+        void save();
+      }}>
+        <div className="cs-campaign-fields">
+          <label>{tx("活動名稱", "Campaign name")}
+            <input ref={nameField} id="campaign-title" value={form.title} required
+              maxLength={CAMPAIGN_CONTEXT_LIMITS.title} disabled={busy}
+              placeholder={tx("例如：週末早午餐推廣", "e.g. Weekend brunch launch")}
+              onChange={event => change({ title: event.target.value })}/>
+          </label>
+          <label>{tx("目標", "Goal")}
+            <textarea id="campaign-objective" rows={2} value={form.objective} required
+              maxLength={CAMPAIGN_CONTEXT_LIMITS.objective} disabled={busy}
+              placeholder={tx("例如：吸引附近上班族週末到店", "e.g. Bring nearby office workers in this weekend")}
+              onChange={event => change({ objective: event.target.value })}/>
+          </label>
+          <label>{tx("受眾", "Audience")}
+            <input id="campaign-audience" value={form.audience} required
+              maxLength={CAMPAIGN_CONTEXT_LIMITS.audience} disabled={busy}
+              placeholder={tx("例如：喜歡手沖的香港上班族", "e.g. Hong Kong office workers who enjoy pour-over")}
+              onChange={event => change({ audience: event.target.value })}/>
+          </label>
+          <div className="cs-campaign-pair">
+            <label>{tx("平台", "Channels")}
+              <input value={form.channels} disabled={busy}
+                placeholder={tx("Instagram, Reels", "Instagram, Reels")}
+                onChange={event => change({ channels: event.target.value })}/>
+            </label>
+            <label>{tx("截止日期", "Deadline")}
+              <input type="date" value={form.deadline} disabled={busy}
+                onChange={event => change({ deadline: event.target.value })}/>
+            </label>
+          </div>
+          <label>{tx("交付內容", "Deliverables")}
+            <input value={form.deliverables} disabled={busy}
+              placeholder={tx("文案, 30 秒短片, 拍攝清單", "Caption, 30-second reel, shot list")}
+              onChange={event => change({ deliverables: event.target.value })}/>
+          </label>
+          <label>{tx("重要資料（每行一項）", "Key facts (one per line)")}
+            <textarea rows={3} value={form.keyFacts} disabled={busy}
+              placeholder={tx("營業時間、優惠內容、必須披露的合作關係", "Opening hours, offer details, required disclosures")}
+              onChange={event => change({ keyFacts: event.target.value })}/>
+          </label>
+          {error && <p className="cs-campaign-error" role="alert">{error}</p>}
+        </div>
+        <footer className="cs-campaign-footer">
+          {confirmRemove && campaign
+            ? <>
+                <p role="alert">{tx("移除這個活動背景？將來的回覆不再使用它，既有對話不受影響。",
+                  "Remove this campaign context? Future replies will stop using it; earlier chats stay unchanged.")}</p>
+                <div className="cs-campaign-submit">
+                  <button type="button" className="s-btn" disabled={busy} onClick={() => setConfirmRemove(false)}>
+                    {tx("保留", "Keep")}
+                  </button>
+                  <button type="button" className="s-btn cs-campaign-remove" disabled={busy} onClick={() => void remove()}>
+                    <Trash2 size={15} aria-hidden="true"/>{removing ? tx("移除中…", "Removing…") : tx("移除活動背景", "Remove campaign")}
+                  </button>
+                </div>
+              </>
+            : <>
+                {campaign && <button type="button" className="s-btn cs-campaign-remove" disabled={busy}
+                  onClick={() => { setError(""); setConfirmRemove(true); }}>
+                  <Trash2 size={15} aria-hidden="true"/>{tx("移除", "Remove")}
+                </button>}
+                <div className="cs-campaign-submit">
+                  <button type="button" className="s-btn" disabled={busy} onClick={closeEditor}>{tx("取消", "Cancel")}</button>
+                  <button type="submit" className="s-btn s-primary" disabled={busy}>
+                    <Save size={15} aria-hidden="true"/>{saving ? tx("儲存中…", "Saving…") : tx("儲存活動背景", "Save campaign")}
+                  </button>
+                </div>
+              </>}
+        </footer>
+      </form>
+    </StudioDialog>, portalTarget)}
+  </>;
+}
