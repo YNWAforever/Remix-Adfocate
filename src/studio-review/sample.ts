@@ -22,7 +22,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   activeMemories: readonly string[] | undefined, campaign: CampaignContext | null) {
   const tx = (zh: string, english: string) => en ? english : zh;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
-  const subject = conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
+  const subject = campaign?.title ?? conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
   const notes = detail.sources.filter(s => !s.revoked_at);
   const memoryEnabled = brand?.profile.memoryEnabled !== false;
   const fixtureMemory = memoryEnabled ? activeMemories?.[0] : undefined;

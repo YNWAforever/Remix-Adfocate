@@ -34,6 +34,7 @@ import { BriefCoach } from "./BriefCoach";
 import { CampaignCapsule } from "./CampaignCapsule";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import { suggestCampaignContext } from "@/lib/studio/campaignContextSuggestion";
+import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -386,6 +387,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const localRevision = useRef(detail.thread.revision);
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
+  const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -919,9 +921,26 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setAcceptedEdit(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
+    const direction = campaignContext
+      ? tx(
+          `活動方向：${campaignContext.title}\n目標：${campaignContext.objective}\n受眾：${campaignContext.audience}${campaignContext.deadline ? `\n截止日期：${campaignContext.deadline}` : ""}\n先用真實體驗交代觀眾想知道的問題。`,
+          `Campaign direction: ${campaignContext.title}\nGoal: ${campaignContext.objective}\nAudience: ${campaignContext.audience}${campaignContext.deadline ? `\nDeadline: ${campaignContext.deadline}` : ""}\nStart with a real experience and the audience's question.`,
+        )
+      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`);
+    const campaignPlan = campaignContext && (campaignContext.deliverables.length || campaignContext.keyFacts.length)
+      ? [
+          campaignContext.deliverables.length
+            ? tx(`交付內容\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`, `Deliverables\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`)
+            : "",
+          campaignContext.keyFacts.length
+            ? tx(`重要資料\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`, `Key facts\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`)
+            : "",
+        ].filter(Boolean).join("\n\n")
+      : "";
     setSections([
-      { id:crypto.randomUUID(),text:tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`),sourceIds:[] },
+      { id:crypto.randomUUID(),text:direction,sourceIds:[] },
       { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
+      ...(campaignPlan ? [{ id:crypto.randomUUID(),text:campaignPlan,sourceIds:[] }] : []),
       { id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[] },
     ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
@@ -1510,7 +1529,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
-      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}/>}
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion} onChange={setCampaignContext}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {

@@ -1963,3 +1963,37 @@ it("cancels or replans when the creator edits a pending plan message",async()=>{
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
   expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
 });
+
+it("builds an editable shooting brief from the active campaign context without saving",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign) throw new Error("Missing review campaign client");
+  await review.campaign.save({
+    requestId:"campaign-brief",
+    brandId:null,
+    expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",
+      objective:"Bring weekend visitors in",
+      audience:"Hong Kong office workers",
+      channels:["Instagram"],
+      deliverables:["Caption","Shot list"],
+      keyFacts:["Opens at 10:00"],
+      deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,briefs:[]};
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  await screen.findByRole("button",{name:"活動背景：Weekend brunch"});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"建立拍攝範本"}));
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  expect(field(1)).toHaveValue(
+    "活動方向：Weekend brunch\n目標：Bring weekend visitors in\n受眾：Hong Kong office workers\n"
+    + "截止日期：2026-12-20\n先用真實體驗交代觀眾想知道的問題。",
+  );
+  expect(field(2)).toHaveValue("Private note：Private observation");
+  expect(field(3)).toHaveValue("交付內容\n• Caption\n• Shot list\n\n重要資料\n• Opens at 10:00");
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^拍攝清單\n/);
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+});

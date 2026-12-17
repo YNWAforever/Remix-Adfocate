@@ -49,6 +49,15 @@ When the latest creator message explicitly names a campaign or launch goal toget
 
 The preview parser is deterministic and bounded to 1,200 input characters. It recognizes explicit English and Traditional Chinese launch phrasing, known channels and deliverables, ISO or Chinese numeric dates, and English month-name dates. It does not infer missing details, call a model, or treat a channel name as an audience.
 
+## Use in creative work
+
+The active campaign feeds the creative workspace after the creator confirms it.
+
+- **Create a shooting outline** starts the private brief with the campaign title, goal, audience, and optional deadline. It adds a separate editable section for deliverables and key facts before the standard shot list.
+- Unknown or optional campaign fields stay out of the brief. Every generated section remains editable and unsaved until the creator explicitly saves it.
+- The sample caption direction uses the campaign title as its subject. The assistant still shows the bounded campaign summary after its reply.
+- Removing or replacing the campaign affects later briefs and replies. Existing saved briefs and earlier replies stay unchanged.
+
 ## Buyer OS dry-run
 
 The Buyer OS dry-run now attaches its own sample campaign to the shared shadow planner prompt. Its default scenario describes a Hong Kong coffee creator study, audience comparison, and invitation draft.

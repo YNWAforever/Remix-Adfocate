@@ -60,6 +60,21 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(page.locator(".cs-answer").last()).toContainText(note);
       await expect(active).toBeVisible();
 
+      await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
+      await button(en ? "Create a shooting outline" : "建立拍攝範本").click();
+      const briefDirection = field(en ? "Section 1" : "段落 1");
+      const briefPlan = field(en ? "Section 3" : "段落 3");
+      await expect(briefDirection).toHaveValue(new RegExp(title));
+      await expect(briefDirection).toHaveValue(new RegExp(objective));
+      await expect(briefDirection).toHaveValue(new RegExp(audience));
+      await expect(briefDirection).toHaveValue(/2026-12-20/);
+      await expect(briefPlan).toHaveValue(new RegExp(en ? "Caption" : "文案"));
+      await expect(briefPlan).toHaveValue(new RegExp(en ? "Opens at 10:00" : "十點開門"));
+      await button(en ? "Save private brief" : "保存私人簡報").click();
+      await expect(page.getByText(en ? "Saved in this preview." : "已儲存到此預覽。")).toBeVisible();
+      await button(en ? "Collapse brief" : "收起簡報").click();
+      await expect(draft).toBeVisible();
+
       const answerCount = await page.locator(".cs-answer").count();
       await draft.fill("Unsent chat note");
       await active.click();

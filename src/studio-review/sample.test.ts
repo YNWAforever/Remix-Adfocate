@@ -148,8 +148,9 @@ it("uses the current campaign context in replies and planned creative work witho
     expectedRevision: saved.revision,
     draft: { ...draft, title: "Weekend brunch and tasting" },
   });
-  expect((await reply({ ...personalBody, message: "Write a caption" })).answer)
-    .toContain("Weekend brunch and tasting");
+  const updatedReply = (await reply({ ...personalBody, message: "Write a caption" })).answer;
+  expect(updatedReply).toContain("Direction · Weekend brunch and tasting");
+  expect(updatedReply).toContain("Weekend brunch and tasting");
 
   const proposed = await plan.propose({
     message: "Check my missions and draft a caption",

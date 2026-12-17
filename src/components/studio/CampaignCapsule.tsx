@@ -87,14 +87,16 @@ function suggestionSummary(draft: CampaignContextDraft) {
   ].filter(Boolean).join(" · ");
 }
 
-export function CampaignCapsule({ client, brandId, suggestion }: {
+export function CampaignCapsule({ client, brandId, suggestion, onChange }: {
   client: CampaignContextClient;
   brandId: string | null;
   suggestion?: CampaignContextDraft | null;
+  onChange?: (campaign: CampaignContext | null) => void;
 }) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
+  const onChangeRef = useRef(onChange);
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
   const removeRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const [campaign, setCampaign] = useState<CampaignContext | null>(null);
@@ -117,13 +119,19 @@ export function CampaignCapsule({ client, brandId, suggestion }: {
     ? suggestion : null;
 
   useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
     let live = true;
     setLoading(true);
     setLoadError(false);
     setHandledSuggestion(null);
+    onChangeRef.current?.(null);
     client.read(brandId).then(result => {
       if (!live) return;
       setCampaign(result.campaign);
+      onChangeRef.current?.(result.campaign);
     }).catch(() => {
       if (live) setLoadError(true);
     }).finally(() => {
@@ -212,6 +220,7 @@ export function CampaignCapsule({ client, brandId, suggestion }: {
         draft,
       });
       setCampaign(saved);
+      onChangeRef.current?.(saved);
       if (handled) setHandledSuggestion(handled);
       request.current = null;
       setOpen(false);
@@ -240,6 +249,7 @@ export function CampaignCapsule({ client, brandId, suggestion }: {
         expectedRevision: openingRevision,
       });
       setCampaign(null);
+      onChangeRef.current?.(null);
       if (handled) setHandledSuggestion(handled);
       removeRequest.current = null;
       setOpen(false);
