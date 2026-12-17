@@ -234,6 +234,29 @@ describe("Creator Studio feature access",()=>{
     expect(panel().getByRole("link",{name:"開啟原對話"})).toHaveAttribute("href","/creator?c="+result.id);
     expect(h.navigate).not.toHaveBeenCalled();
   });
+  it("searches saved briefs through the active brand and keeps the query field available through refetches",async()=>{
+    const client=createReviewClient();
+    const post=(action:string,payload:object)=>({method:"POST",body:JSON.stringify({action,payload})});
+    for(const title of ["Weekend café","Tea notes"]) {
+      const {result}=await client.request<{result:StudioThread}>("/studio/commands",post("create_thread",{title,topic:"creation",initialPrompt:""}));
+      await client.request("/studio/commands",post("save_brief",{threadId:result.id,revision:0,sections:[{id:"a",sourceIds:[],text:title+" draft"}]}));
+    }
+    mount(client);
+    await screen.findByRole("textbox",{name:"想問甚麼？"});
+    open("作品庫");
+    const search=await panel().findByRole("searchbox",{name:"搜尋已存簡報"});
+    expect(panel().getByRole("button",{name:/Weekend café/})).toBeVisible();
+    fireEvent.change(search,{target:{value:"Tea"}});
+    await waitFor(()=>expect(panel().queryByRole("button",{name:/Weekend café/})).toBeNull(),{timeout:1500});
+    expect(panel().getByRole("button",{name:/Tea notes/})).toBeVisible();
+    expect(search).toHaveValue("Tea");
+    fireEvent.change(search,{target:{value:"missing"}});
+    expect(await panel().findByText("沒有符合的已存簡報")).toBeVisible();
+    expect(search).toHaveValue("missing");
+    fireEvent.change(search,{target:{value:""}});
+    await waitFor(()=>expect(panel().getByRole("button",{name:/Weekend café/})).toBeVisible(),{timeout:1500});
+    expect(panel().getByRole("button",{name:/Tea notes/})).toBeVisible();
+  });
 
   it("opens tools from the composer and undoes an insertion without losing a selected reply",async()=>{
     const client=createReviewClient();

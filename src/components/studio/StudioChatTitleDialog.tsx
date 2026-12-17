@@ -32,6 +32,9 @@ export function StudioChatTitleDialog({ title, onSave, onClose }: {
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    if (!saving && error) field.current?.focus();
+  }, [saving, error]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -56,7 +59,6 @@ export function StudioChatTitleDialog({ title, onSave, onClose }: {
     if (!saved) {
       setSaving(false);
       setError(tx("未能儲存新標題，原標題仍保留。", "Couldn't save the new title. The previous title is kept."));
-      requestAnimationFrame(() => field.current?.focus());
       return;
     }
     onClose();

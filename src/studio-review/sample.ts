@@ -215,8 +215,10 @@ export function createReviewClient(): StudioReviewClient {
         ]};
         case "/studio/library": {
           const page = Number(route.searchParams.get("page")) || 0;
+          const query = (route.searchParams.get("q") ?? "").trim().toLocaleLowerCase();
           const entries = [...conversations.values()].reverse()
             .filter(d => d.thread.brand_id === route.searchParams.get("brand") && d.briefs.length)
+            .filter(d => !query || d.thread.title.toLocaleLowerCase().includes(query))
             .map(({thread,briefs})=>({id:thread.id,title:thread.title,version:briefs[0].version,savedAt:briefs[0].created_at}));
           return {entries:entries.slice(page*30,(page+1)*30),nextPage:entries.length>(page+1)*30?page+1:null};
         }

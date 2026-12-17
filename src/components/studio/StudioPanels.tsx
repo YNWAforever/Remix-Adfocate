@@ -190,13 +190,27 @@ export function StudioLibrary({brandId,owner,inThread,onLoginRequired,onInsert,o
   const request=useStudioReview()?.request ?? apiFetch;
   const [page,setPage]=useState(0);
   const [selected,setSelected]=useState("");
+  const [searchInput,setSearchInput]=useState("");
+  const [query,setQuery]=useState("");
+  const [known,setKnown]=useState(false);
+  useEffect(()=>{
+    const next=searchInput.trim();
+    const timer=window.setTimeout(()=>{setQuery(next);setPage(0);setSelected("");},250);
+    return ()=>window.clearTimeout(timer);
+  },[searchInput]);
   const library=useQuery({
-    queryKey:["studio","library",getWorkspaceSlug(),owner,brandId,page],
-    queryFn:()=>request<StudioLibraryPage>(`/studio/library?page=${page}${brandId ? "&brand="+encodeURIComponent(brandId):""}`),
+    queryKey:["studio","library",getWorkspaceSlug(),owner,brandId,page,query],
+    queryFn:()=>request<StudioLibraryPage>(`/studio/library?page=${page}${brandId ? "&brand="+encodeURIComponent(brandId):""}${query ? "&q="+encodeURIComponent(query) : ""}`),
     enabled:!!owner,
+    placeholderData:previous=>previous,
   });
+  useEffect(()=>{if(library.data)setKnown(true);},[library.data]);
   const entries=library.data?.entries ?? [];
   return <PanelRead query={library} onLoginRequired={onLoginRequired}>
+    {(known || Boolean(library.data) || Boolean(searchInput.trim())) && <label className="hub-search">
+      <Search/><input type="search" maxLength={72} aria-label={tx("搜尋已存簡報","Search saved briefs")}
+        placeholder={tx("搜尋已存簡報","Search saved briefs")} value={searchInput} onChange={event=>setSearchInput(event.target.value)}/>
+    </label>}
     {entries.map(entry=><div className="hub-file" key={entry.id}>
       <button className="hub-row" aria-expanded={entry.id===selected} onClick={()=>setSelected(current=>current===entry.id ? "" : entry.id)}>
         <FileText/><span>{entry.title}<small>v{entry.version} · <DateLabel value={entry.savedAt}/></small></span><ChevronDown/>
@@ -204,9 +218,10 @@ export function StudioLibrary({brandId,owner,inThread,onLoginRequired,onInsert,o
       {entry.id===selected && <LibraryPreview id={entry.id} owner={owner} brandId={brandId} inThread={inThread}
         onLoginRequired={onLoginRequired} onInsert={onInsert} onClose={onClose}/>}
     </div>)}
-    {!entries.length && <div className="hub-blank"><FolderOpen/><h3>{tx("尚未儲存簡報","No briefs saved yet")}</h3>
+    {!entries.length && (query ? <p role="status" className="hub-empty">{tx("沒有符合的已存簡報","No matching saved briefs")}</p> :
+      <div className="hub-blank"><FolderOpen/><h3>{tx("尚未儲存簡報","No briefs saved yet")}</h3>
       <button className="cs-action" onClick={()=>onInsert({text:tx("幫我整理一份拍攝簡報。","Help me write a shooting brief.")})}>
-        <BookOpen/>{tx("草擬第一份簡報","Start a brief")}</button></div>}
+        <BookOpen/>{tx("草擬第一份簡報","Start a brief")}</button></div>)}
     {(page>0 || library.data?.nextPage!=null) && <div className="cs-pages">
       <button className="cs-icon" aria-label={tx("上一頁","Previous")} disabled={!page} onClick={()=>{setPage(page-1);setSelected("");}}><ChevronLeft/></button>
       {page+1}
