@@ -8,6 +8,7 @@ import {
   CAMPAIGN_PLAN_LIMITS,
   campaignPlanFingerprint,
   campaignPlanIssue,
+  campaignPlanStepForRequest,
   nextCampaignPlanStep,
   proposeCampaignPlan,
   suggestCampaignNextRequest,
@@ -34,6 +35,7 @@ type CampaignPlanProps = {
   campaign: CampaignContext | null;
   deferProposal?: boolean;
   requestDisabled?: boolean;
+  pendingReply?: { id: string; message: string } | null;
   onUseRequest?: (request: string) => boolean;
   onDismiss?: () => void;
 };
@@ -46,7 +48,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, onUseRequest, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, onUseRequest, onDismiss }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -70,6 +72,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
+  const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -93,7 +96,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         field.setSelectionRange(field.value.length, field.value.length);
       }
     }
-  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId]);
+  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId]);
 
   const dirty = editing ? campaignPlanFingerprint(editing.draft) !== campaignPlanFingerprint(editing.baseline) : false;
   const version = campaign?.contextVersion ?? null;
@@ -106,6 +109,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const activeDeadline = plan && campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
   const nextSuggestionVisible = Boolean(expanded && plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
     && !outdated && doneCount > 0 && doneCount < plan.steps.length && !confirmRemove);
+  const replyStep = plan && pendingReply && pendingReply.id !== dismissedReplyId && !editing && !outdated && !requestStepId
+    ? campaignPlanStepForRequest(pendingReply.message, plan) : null;
 
   function resetRequest() {
     setRequestStepId(null);
@@ -279,6 +284,20 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     }
   }
 
+  function markReplyStepDone(stepId: string) {
+    if (!plan) return;
+    try {
+      const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done: true });
+      setPlan(updated);
+      setExpanded(true);
+      setError("");
+      focusAfter.current = "heading";
+    } catch (value) {
+      setError(errorMessage(value));
+      setExpanded(true);
+    }
+  }
+
   function reviewNextRequest() {
     if (!plan || !nextStep) return;
     const deadline = campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
@@ -384,7 +403,21 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   }
 
   if (plan) {
-    return <section className={`cs-campaign-plan is-active${outdated ? " is-outdated" : ""}`} aria-label={tx("活動計劃", "Campaign plan")}>
+    return <>
+      {replyStep && pendingReply && <section className="cs-campaign-plan is-suggestion is-reply" aria-label={tx("計劃步驟回覆", "Plan step reply")}>
+        <div className="cs-campaign-plan-copy">
+          <span className="cs-campaign-reply-label">{tx("回覆已準備好", "Reply ready")}</span>
+          <strong>{tx(`完成「${replyStep.text}」？`, `Finished “${replyStep.text}”?`)}</strong>
+        </div>
+        <div className="cs-campaign-plan-actions">
+          <button type="button" className="cs-campaign-plan-secondary"
+            onClick={() => { focusAfter.current = "heading"; setDismissedReplyId(pendingReply.id); }}>{tx("先不用", "Not now")}</button>
+          <button type="button" className="cs-campaign-plan-primary" onClick={() => markReplyStepDone(replyStep.id)}>
+            <Check aria-hidden="true"/>{tx("標記為完成", "Mark step done")}
+          </button>
+        </div>
+      </section>}
+      <section className={`cs-campaign-plan is-active${outdated ? " is-outdated" : ""}`} aria-label={tx("活動計劃", "Campaign plan")}>
       <header className="cs-campaign-plan-head">
         <div className="cs-campaign-plan-title">
           <span className="cs-campaign-plan-icon"><ListChecks aria-hidden="true"/></span>
@@ -456,7 +489,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
               </div>
             </footer>}
       </div>}
-    </section>;
+      </section>
+    </>;
   }
 
   if (!visibleProposal || !campaign) return null;

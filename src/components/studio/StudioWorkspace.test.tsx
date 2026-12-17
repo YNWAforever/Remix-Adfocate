@@ -1998,6 +1998,48 @@ it("builds an editable shooting brief from the active campaign context without s
   expect(h.mutate).not.toHaveBeenCalled();
 });
 
+it("links a sent campaign plan request to its reply and updates progress only after confirmation",async()=>{
+  const {review,threadId}=await mountReviewThread();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan clients");
+  const seed=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  await review.reply({conversation_id:seed.thread.conversation_id,message:"Coffee launch",locale:"zh-HK"});
+  h.detail=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  await review.campaign.save({
+    requestId:"campaign-plan-reply-loop",brandId:null,expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",objective:"Bring weekend visitors in",audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],deliverables:["Caption","Shot list"],keyFacts:["Opens at 10:00"],deadline:"2026-12-20",
+    },
+  });
+  const view=render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+  fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"查看步驟"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"撰寫文案"}));
+  fireEvent.click(screen.getByRole("button",{name:"檢視要求"}));
+  const editedRequest="請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。請先問我營業時間再開始。";
+  fireEvent.change(screen.getByRole("textbox",{name:"下一步訊息"}),{target:{value:editedRequest}});
+  fireEvent.click(screen.getByRole("button",{name:"加入對話"}));
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(draft).toHaveValue(editedRequest);
+  h.invalidate.mockClear();
+  fireEvent.keyDown(draft,{key:"Enter"});
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
+  h.detail=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const prompt=await screen.findByRole("region",{name:"計劃步驟回覆"});
+  expect(prompt).toHaveTextContent("完成「建立拍攝清單」？");
+  expect(h.detail.messages.at(-1)?.content).toContain("拍攝清單");
+  expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("1 / 4 已完成");
+  expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(false);
+  fireEvent.click(within(prompt).getByRole("button",{name:"標記為完成"}));
+  expect(screen.queryByRole("region",{name:"計劃步驟回覆"})).toBeNull();
+  expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("2 / 4 已完成");
+  expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(true);
+  expect(screen.getByRole("group",{name:"下一步建議"})).toHaveTextContent("調整交付內容以配合 Reels");
+});
+
 it("keeps a confirmed campaign plan in the chat and flags it after the campaign changes",async()=>{
   const review=createReviewClient();
   if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan client");

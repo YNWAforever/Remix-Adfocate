@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createCampaignContext } from "@/lib/planning/campaignContext";
+import { suggestCampaignNextRequest } from "@/lib/studio/campaignPlan";
 import { createReviewCampaignPlanClient } from "@/studio-review/campaignPlan";
 import { CampaignPlanCard } from "./CampaignPlanCard";
 
@@ -266,6 +267,58 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("你的訊息草稿太長");
     expect(message).toBeVisible();
     expect(message).toHaveFocus();
+  });
+
+  it("offers to mark the linked plan step done after a reply and remembers dismissal for that reply", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    const saved = await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [
+        { id: "caption", text: "撰寫文案", done: true },
+        { id: "shot-list", text: "建立拍攝清單", done: false },
+        { id: "review", text: "分享前核對重要資料", done: false },
+      ] },
+    });
+    const request = suggestCampaignNextRequest(saved.steps[1], "zh", current.deadline);
+    const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "reply-user-1", message: request }}/>);
+    const prompt = () => screen.queryByRole("region", { name: "計劃步驟回覆" });
+    expect(prompt()).toHaveTextContent("回覆已準備好");
+    expect(prompt()).toHaveTextContent("完成「建立拍攝清單」？");
+    fireEvent.click(within(prompt()!).getByRole("button", { name: "先不用" }));
+    expect(prompt()).toBeNull();
+    expect(client.current("thread-a")?.steps[1].done).toBe(false);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "reply-user-2", message: request }}/>);
+    expect(prompt()).toHaveTextContent("建立拍攝清單");
+    fireEvent.click(within(prompt()!).getByRole("button", { name: "標記為完成" }));
+    expect(prompt()).toBeNull();
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("2 / 3 已完成");
+    expect(client.current("thread-a")?.steps[1].done).toBe(true);
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("分享前核對重要資料");
+    await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
+  });
+
+  it("ignores ordinary replies, edited step wording and outdated campaigns", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    const saved = await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "shot-list", text: "建立拍攝清單", done: false }] },
+    });
+    const request = suggestCampaignNextRequest(saved.steps[0], "zh", current.deadline);
+    const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "ordinary", message: "幫我建立拍攝清單" }}/>);
+    expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "edited", message: request.replace("建立拍攝清單", "整理拍攝清單") }}/>);
+    expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
+    const updated = context({ revision: 2, updatedAt: "2026-12-18T01:00:00Z", title: "週末早午餐及試飲" });
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated}
+      pendingReply={{ id: "reply-user-1", message: request }}/>);
+    expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
   });
 
   it("renders English controls and starter copy", () => {

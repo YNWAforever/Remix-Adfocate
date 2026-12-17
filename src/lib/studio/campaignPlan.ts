@@ -185,6 +185,16 @@ export function nextCampaignPlanStep(plan: CampaignPlan): CampaignPlanStep | nul
   return plan.steps.find(step => !step.done) ?? null;
 }
 
+/** Links only an explicit generated plan-step request back to its unfinished step. */
+export function campaignPlanStepForRequest(message: string, plan: CampaignPlan): CampaignPlanStep | null {
+  const text = message.normalize("NFC");
+  const match = /Help me with the next campaign step:\s*[“"]([^”"\n]+)[”"]/i.exec(text)
+    ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(text);
+  if (!match) return null;
+  const requested = cleanPlanText(match[1]).toLocaleLowerCase();
+  return plan.steps.find(step => !step.done && step.text.toLocaleLowerCase() === requested) ?? null;
+}
+
 /** Builds an editable request draft from one confirmed plan step and its deadline. */
 export function suggestCampaignNextRequest(
   step: CampaignPlanStep,
