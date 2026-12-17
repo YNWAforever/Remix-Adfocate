@@ -1,0 +1,178 @@
+import type { CampaignContext } from "@/lib/planning/campaignContext";
+
+export const CAMPAIGN_PLAN_LIMITS = Object.freeze({
+  steps: 8,
+  step: 140,
+});
+
+export type CampaignPlanLocale = "en" | "zh";
+
+export type CampaignPlanStep = Readonly<{
+  id: string;
+  text: string;
+  done: boolean;
+}>;
+
+export type CampaignPlanDraft = Readonly<{
+  steps: readonly CampaignPlanStep[];
+}>;
+
+export type CampaignPlanReference = Readonly<{
+  campaignId: string;
+  campaignVersion: string;
+  campaignTitle: string;
+}>;
+
+export type CampaignPlan = Readonly<{
+  id: string;
+  threadId: string;
+  brandId: string | null;
+  campaignId: string;
+  campaignVersion: string;
+  campaignTitle: string;
+  revision: number;
+  steps: readonly CampaignPlanStep[];
+  updatedAt: string;
+}>;
+
+export type CampaignPlanClient = {
+  current(threadId: string): CampaignPlan | null;
+  isDismissed(threadId: string, campaignVersion: string): boolean;
+  dismiss(threadId: string, campaignVersion: string): void;
+  save(input: {
+    threadId: string;
+    brandId: string | null;
+    expectedRevision: number;
+    reference: CampaignPlanReference;
+    draft: CampaignPlanDraft;
+  }): CampaignPlan;
+  toggle(input: {
+    threadId: string;
+    expectedRevision: number;
+    stepId: string;
+    done: boolean;
+  }): CampaignPlan;
+  remove(input: { threadId: string; expectedRevision: number }): void;
+};
+
+export type CampaignPlanIssue = "required" | "too-many" | "empty" | "too-long" | "duplicate";
+
+type NewStepId = () => string;
+
+function cleanPlanText(value: string): string {
+  let out = "";
+  for (const char of value.normalize("NFC")) {
+    const code = char.codePointAt(0) ?? 0;
+    out += code <= 0x1f || code === 0x7f ? " " : char;
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function actionForDeliverable(deliverable: string, locale: CampaignPlanLocale): string {
+  const value = deliverable.trim();
+  if (locale === "zh") {
+    const knownEnglish = value.toLowerCase();
+    if (/^(captions?|post copy)$/.test(knownEnglish)) return "撰寫文案";
+    if (/^(shot list|filming checklist)$/.test(knownEnglish)) return "建立拍攝清單";
+    if (/^carousel$/.test(knownEnglish)) return "規劃輪播內容";
+    if (/^invitations?$/.test(knownEnglish)) return "撰寫邀請訊息";
+    if (/^(reel script|video script|short-video script)$/.test(knownEnglish)) return "撰寫短片腳本";
+    if (/^(reels?|short[- ]?video|video)$/.test(knownEnglish)) return "規劃短片內容";
+    if (/文案/.test(value)) return "撰寫文案";
+    if (/拍攝清單/.test(value)) return "建立拍攝清單";
+    if (/輪播/.test(value)) return "規劃輪播內容";
+    if (/邀請/.test(value)) return "撰寫邀請訊息";
+    if (/腳本/.test(value)) return `撰寫${value}`;
+    if (/短片|影片|視頻|视频/.test(value)) return `規劃${value}`;
+    return `準備「${value}」`;
+  }
+  const lower = value.toLowerCase();
+  if (/captions?|post copy/.test(lower)) return "Draft the caption";
+  if (/shot list|filming checklist/.test(lower)) return "Create the shot list";
+  if (/carousel/.test(lower)) return "Plan the carousel";
+  if (/invitations?/.test(lower)) return "Draft the invitation";
+  if (/script/.test(lower)) return `Draft the ${value}`;
+  if (/reels?|short[- ]?video|video/.test(lower)) return `Plan the ${value}`;
+  return `Prepare ${value}`;
+}
+
+function reviewStep(campaign: CampaignContext, locale: CampaignPlanLocale): string | null {
+  const facts = campaign.keyFacts.length > 0;
+  const deadline = Boolean(campaign.deadline);
+  if (locale === "zh") {
+    if (facts && deadline) return "分享前核對重要資料與截止日期";
+    if (facts) return "分享前核對重要資料";
+    if (deadline) return "分享前核對截止日期";
+    return null;
+  }
+  if (facts && deadline) return "Check the key facts and deadline before sharing";
+  if (facts) return "Check the key facts before sharing";
+  if (deadline) return "Check the deadline before sharing";
+  return null;
+}
+
+/**
+ * Deterministic preview starter. It turns confirmed campaign fields into
+ * suggested actions without adding facts, promises or unlisted deliverables.
+ */
+export function proposeCampaignPlan(
+  campaign: CampaignContext,
+  locale: CampaignPlanLocale,
+  newStepId: NewStepId = () => crypto.randomUUID(),
+): CampaignPlanDraft {
+  const titles: string[] = [];
+  const deliverables = campaign.deliverables.slice(0, 6);
+  if (deliverables.length) {
+    for (const deliverable of deliverables) titles.push(actionForDeliverable(deliverable, locale));
+    if (campaign.channels.length > 1) {
+      const extra = campaign.channels.slice(1);
+      const extraText = extra.join("、");
+      titles.push(locale === "zh"
+        ? `調整交付內容以配合${/^[A-Za-z0-9]/.test(extraText) ? " " : ""}${extraText}`
+        : `Adapt the deliverables for ${extra.join(", ")}`);
+    }
+  } else {
+    titles.push(locale === "zh" ? "定下主要訊息" : "Agree the main message");
+    if (campaign.channels.length) {
+      campaign.channels.forEach((channel, index) => {
+        titles.push(index === 0
+          ? (locale === "zh" ? `規劃 ${channel} 內容` : `Outline the ${channel} content`)
+          : (locale === "zh" ? `調整訊息以配合 ${channel}` : `Adapt the message for ${channel}`));
+      });
+    } else {
+      titles.push(locale === "zh" ? "構思主要貼文內容" : "Outline the main post");
+    }
+  }
+  const review = reviewStep(campaign, locale);
+  if (review) titles.push(review);
+  return {
+    steps: titles.slice(0, CAMPAIGN_PLAN_LIMITS.steps).map(text => ({ id: newStepId(), text, done: false })),
+  };
+}
+
+export function campaignPlanIssue(draft: CampaignPlanDraft): CampaignPlanIssue | null {
+  if (draft.steps.length === 0) return "required";
+  if (draft.steps.length > CAMPAIGN_PLAN_LIMITS.steps) return "too-many";
+  const ids = new Set<string>();
+  for (const step of draft.steps) {
+    const id = step.id.trim();
+    if (!id || ids.has(id)) return "duplicate";
+    ids.add(id);
+    const text = cleanPlanText(step.text);
+    if (!text) return "empty";
+    if (Array.from(text).length > CAMPAIGN_PLAN_LIMITS.step) return "too-long";
+  }
+  return null;
+}
+
+export function normalizeCampaignPlanDraft(draft: CampaignPlanDraft): CampaignPlanDraft {
+  const issue = campaignPlanIssue(draft);
+  if (issue) throw new Error(`campaign_plan_${issue}`);
+  return {
+    steps: draft.steps.map(step => ({ id: step.id.trim(), text: cleanPlanText(step.text), done: Boolean(step.done) })),
+  };
+}
+
+export function campaignPlanFingerprint(draft: CampaignPlanDraft): string {
+  return JSON.stringify(draft.steps.map(({ id, text, done }) => ({ id, text, done })));
+}

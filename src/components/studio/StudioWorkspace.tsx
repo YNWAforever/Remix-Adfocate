@@ -32,6 +32,7 @@ import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./Br
 import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
 import { CampaignCapsule } from "./CampaignCapsule";
+import { CampaignPlanCard } from "./CampaignPlanCard";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import {
   campaignDraftFromContext,
@@ -392,6 +393,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const localRevision = useRef(detail.thread.revision);
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
+  const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -1537,9 +1539,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
+      {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
+        brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
+        onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
-        suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}/>}
+        suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}
+        onSuggestionVisibilityChange={review.campaignPlan ? visible => setCampaignSuggestionOpen(visible) : undefined}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {

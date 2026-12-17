@@ -109,17 +109,19 @@ type CampaignProps = {
   suggestion?: CampaignContextDraft | null;
   suggestionKind?: "launch" | "update";
   onChange?: (campaign: CampaignContext | null) => void;
+  onSuggestionVisibilityChange?: (visible: boolean) => void;
 };
 
 export function CampaignCapsule(props: CampaignProps) {
   return <CampaignEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange }: CampaignProps) {
+function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange, onSuggestionVisibilityChange }: CampaignProps) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
+  const suggestionVisibilityRef = useRef(onSuggestionVisibilityChange);
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
   const removeRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const [campaign, setCampaign] = useState<CampaignContext | null>(null);
@@ -150,6 +152,16 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    suggestionVisibilityRef.current = onSuggestionVisibilityChange;
+  }, [onSuggestionVisibilityChange]);
+
+  const suggestionVisible = !loading && Boolean(visibleSuggestion);
+  useEffect(() => {
+    if (loading) return;
+    suggestionVisibilityRef.current?.(suggestionVisible);
+  }, [loading, suggestionVisible]);
 
   useEffect(() => {
     let live = true;

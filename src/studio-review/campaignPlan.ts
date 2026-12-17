@@ -1,0 +1,98 @@
+import { ApiError } from "@/lib/api";
+import {
+  normalizeCampaignPlanDraft,
+  type CampaignPlan,
+  type CampaignPlanClient,
+} from "@/lib/studio/campaignPlan";
+
+function dismissalKey(threadId: string, campaignVersion: string) {
+  return JSON.stringify([threadId, campaignVersion]);
+}
+
+function stale(): ApiError {
+  return new ApiError(409, "STALE_CAMPAIGN_PLAN", "STALE_CAMPAIGN_PLAN");
+}
+
+/**
+ * Tab-local campaign plan store used only by the isolated Studio preview.
+ * It keeps confirmed plans across tab changes and thread switches in this tab.
+ */
+export function createReviewCampaignPlanClient(): CampaignPlanClient {
+  const plans = new Map<string, CampaignPlan>();
+  const dismissed = new Set<string>();
+  let serial = 0;
+
+  function owned(threadId: string): CampaignPlan {
+    const plan = plans.get(threadId);
+    if (!plan) throw new ApiError(404, "CAMPAIGN_PLAN_NOT_FOUND", "CAMPAIGN_PLAN_NOT_FOUND");
+    return plan;
+  }
+
+  function requireRevision(threadId: string, expectedRevision: number): CampaignPlan {
+    const plan = owned(threadId);
+    if (plan.revision !== expectedRevision) throw stale();
+    return plan;
+  }
+
+  return {
+    current(threadId) {
+      const plan = plans.get(threadId);
+      return plan ? structuredClone(plan) : null;
+    },
+    isDismissed(threadId, campaignVersion) {
+      return dismissed.has(dismissalKey(threadId, campaignVersion));
+    },
+    dismiss(threadId, campaignVersion) {
+      dismissed.add(dismissalKey(threadId, campaignVersion));
+    },
+    save(input) {
+      let draft;
+      try {
+        draft = normalizeCampaignPlanDraft(input.draft);
+      } catch {
+        throw new ApiError(400, "INVALID_CAMPAIGN_PLAN", "INVALID_CAMPAIGN_PLAN");
+      }
+      const reference = input.reference;
+      if (!reference.campaignId.trim() || !reference.campaignVersion.trim() || !reference.campaignTitle.trim()) {
+        throw new ApiError(400, "INVALID_CAMPAIGN_PLAN", "INVALID_CAMPAIGN_PLAN");
+      }
+      const current = plans.get(input.threadId);
+      if (input.expectedRevision === 0) {
+        if (current) throw stale();
+      }
+      const existing = input.expectedRevision === 0 ? null : requireRevision(input.threadId, input.expectedRevision);
+      const plan: CampaignPlan = {
+        id: existing?.id ?? current?.id ?? `campaign-plan-${crypto.randomUUID()}`,
+        threadId: input.threadId,
+        brandId: input.brandId,
+        campaignId: reference.campaignId,
+        campaignVersion: reference.campaignVersion,
+        campaignTitle: reference.campaignTitle,
+        revision: (existing?.revision ?? 0) + 1,
+        steps: draft.steps.map(step => ({ id: step.id, text: step.text, done: step.done })),
+        updatedAt: new Date(Date.now() + serial++).toISOString(),
+      };
+      plans.set(input.threadId, plan);
+      dismissed.delete(dismissalKey(input.threadId, reference.campaignVersion));
+      return structuredClone(plan);
+    },
+    toggle(input) {
+      const current = requireRevision(input.threadId, input.expectedRevision);
+      if (!current.steps.some(step => step.id === input.stepId)) {
+        throw new ApiError(404, "CAMPAIGN_PLAN_STEP_NOT_FOUND", "CAMPAIGN_PLAN_STEP_NOT_FOUND");
+      }
+      const updated: CampaignPlan = {
+        ...current,
+        revision: current.revision + 1,
+        steps: current.steps.map(step => step.id === input.stepId ? { ...step, done: Boolean(input.done) } : { ...step }),
+        updatedAt: new Date(Date.now() + serial++).toISOString(),
+      };
+      plans.set(input.threadId, updated);
+      return structuredClone(updated);
+    },
+    remove(input) {
+      requireRevision(input.threadId, input.expectedRevision);
+      plans.delete(input.threadId);
+    },
+  };
+}
