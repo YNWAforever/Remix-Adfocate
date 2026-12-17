@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Megaphone, Save, Trash2 } from "lucide-react";
+import { ChevronRight, Megaphone, Save, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import {
   CAMPAIGN_CONTEXT_LIMITS,
@@ -319,7 +319,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
 
   return <>
     <div className="cs-campaign-slot">
-      <div className="cs-campaign-slot-row">
+      <div className="cs-campaign-slot-row" aria-live="polite">
         <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
           aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
           onClick={() => openEditor()}>
@@ -328,6 +328,11 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
           {summary && <small>{summary}</small>}
           <ChevronRight size={14} aria-hidden="true"/>
         </button>
+        {undo && <button type="button" className="cs-campaign-undo" disabled={busy} aria-haspopup="dialog"
+          onClick={() => { if (canRecover()) openEditor(undefined, true); }}>
+          <Undo2 size={14} aria-hidden="true"/>
+          {campaign ? tx("復原上次儲存", "Undo last save") : tx("復原移除", "Undo removal")}
+        </button>}
         {loadError && <span className="cs-campaign-load-error" role="status">
           {tx("活動背景暫時不可用。", "Campaign context is unavailable.")}
         </span>}
@@ -351,13 +356,6 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
           </button>
         </div>
       </section>}
-      {undo && <div className="cs-campaign-undo" role="status">
-        <span>{campaign ? tx("已儲存活動背景。", "Campaign context saved.")
-          : tx("已移除活動背景。", "Campaign context removed.")}</span>
-        <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => {
-          if (canRecover()) openEditor(undefined, true);
-        }}>{tx("復原", "Undo")}</button>
-      </div>}
       {undoError && <span className="cs-campaign-load-error" role="alert">{undoError}</span>}
     </div>
     {open && createPortal(<StudioDialog title={tx("活動背景", "Campaign context")} onClose={closeEditor}

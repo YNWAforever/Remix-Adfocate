@@ -96,7 +96,10 @@ for (const width of [320, 375, 768, 1280]) {
       await updateDialog.getByRole("button", { name: en ? "Save campaign" : "儲存活動背景", exact: true }).click();
       await expect(updateDialog).toHaveCount(0);
       await expect(updateSuggestion).toHaveCount(0);
-      const undo = page.locator(".cs-campaign-undo").getByRole("button", { name: en ? "Undo" : "復原", exact: true });
+      const undo = button(en ? "Undo last save" : "復原上次儲存");
+      const campaignRow = page.locator(".cs-campaign-slot-row");
+      await expect(campaignRow).toContainText(en ? "Undo last save" : "復原上次儲存");
+      expect(await campaignRow.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       await expect(active).not.toContainText("Reels");
       await undo.click();
       await expect(nameField).toBeFocused();
@@ -162,7 +165,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(remove).toHaveCount(0);
       await expect(setup).toBeVisible();
       await expect(setup).toBeFocused();
-      await undo.click();
+      await button(en ? "Undo removal" : "復原移除").click();
       await expect(nameField).toHaveValue(updatedTitle);
       await cancel.click();
       await expect(setup).toBeVisible();

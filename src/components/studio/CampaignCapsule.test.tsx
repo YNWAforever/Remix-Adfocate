@@ -245,17 +245,17 @@ describe("CampaignCapsule", () => {
     }
     click("儲存活動背景");
     await closed();
-    click("復原");
+    click("復原上次儲存");
     expect(screen.getByRole("alert")).toHaveTextContent("移除這個活動背景");
     expect(client.current(null)?.title).toBe(original.title);
     click("保留");
     await closed();
     expect(client.current(null)?.title).toBe(original.title);
-    click("復原");
+    click("復原上次儲存");
     click("移除活動背景");
     await closed();
     expect(client.current(null)).toBeNull();
-    expect(screen.queryByRole("button",{ name: "復原" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull();
   });
 
   async function editedCampaign() {
@@ -272,43 +272,43 @@ describe("CampaignCapsule", () => {
   it("opens undo as an editable draft, applies only on save, and restores a removal under a new identity", async () => {
     const { client, saved } = await editedCampaign();
     const current = client.current(null);
-    click("復原");
+    click("復原上次儲存");
     expect(screen.getByLabelText("活動名稱")).toHaveValue(original.title);
     expect(client.current(null)).toEqual(current);
     click("取消");
     await closed();
     expect(client.current(null)).toEqual(current);
-    click("復原");
+    click("復原上次儲存");
     fireEvent.change(screen.getByLabelText("活動名稱"), { target: { value: "Edited recovery" } });
     click("儲存活動背景");
     await closed();
     expect(client.current(null)).toMatchObject({ ...original, id: saved.id, revision: 3, title: "Edited recovery" });
-    expect(screen.queryByRole("button", { name: "復原" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull();
     click("活動背景：Edited recovery");
     click("移除");
     click("移除活動背景");
     await closed();
-    click("復原");
+    click("復原移除");
     expect(client.current(null)).toBeNull();
     expect(screen.getByLabelText("活動名稱")).toHaveValue("Edited recovery");
     click("取消");
     await closed();
     expect(client.current(null)).toBeNull();
-    click("復原");
+    click("復原移除");
     click("儲存活動背景");
     await closed();
     expect(client.current(null)).toMatchObject({ ...original, title: "Edited recovery", revision: 1 });
     expect(client.current(null)?.id).not.toBe(saved.id);
-    expect(screen.queryByRole("button", { name: "復原" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "復原移除" })).toBeNull();
   });
 
   it("retires undo on thread or brand switches, even while the editor is open", async () => {
     const { client, view } = await editedCampaign();
-    click("復原");
+    click("復原上次儲存");
     view.rerender(<CampaignCapsule client={client} brandId={null} threadId="b"/>);
     await screen.findByRole("button", { name: "活動背景：Updated campaign" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("button", { name: "復原" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull();
     click("活動背景：Updated campaign");
     view.rerender(<CampaignCapsule client={client} brandId="other" threadId="b"/>);
     await screen.findByRole("button", { name: "設定活動背景" });
@@ -319,12 +319,12 @@ describe("CampaignCapsule", () => {
   it("rejects stale recovery on open or save and reloads the current campaign", async () => {
     for (const alreadyOpen of [false, true]) {
       const { client, view, saved } = await editedCampaign();
-      if (alreadyOpen) click("復原");
+      if (alreadyOpen) click("復原上次儲存");
       await client.save({ requestId: "new", brandId: null, expectedId: saved.id, expectedRevision: 2,
         draft: { ...original, title: "Latest" } });
-      click(alreadyOpen ? "儲存活動背景" : "復原");
+      click(alreadyOpen ? "儲存活動背景" : "復原上次儲存");
       await screen.findByRole("button", { name: "活動背景：Latest" });
-      expect(screen.queryByRole("button", { name: "復原" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull();
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(client.current(null)?.revision).toBe(3);
       view.unmount();
