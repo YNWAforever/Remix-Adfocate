@@ -13,6 +13,18 @@
   border-color: #e7d5df;
   background: #fcf8fb;
 }
+.cs-campaign-plan.is-reply {
+  border-color: #d7e5cf;
+  background: #f6faf1;
+}
+.cs-campaign-reply-label {
+  color: #4a6741;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .02em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
 .cs-campaign-plan.is-editing {
   border-color: #d9c9d6;
   background: #fff;
@@ -406,6 +418,9 @@
   .cs-campaign-plan-actions,
   .cs-campaign-plan-actions > button {
     flex: 1 1 100%;
+  }
+  .cs-campaign-plan.is-reply .cs-campaign-plan-actions > button {
+    flex: 1 1 100px;
   }
   .cs-campaign-plan-next-actions > button {
     flex: 1 1 100px;

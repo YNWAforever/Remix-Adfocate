@@ -55,13 +55,25 @@ After the creator completes at least one plan step, the expanded plan shows a ne
 
 The generated request asks for missing details to be clarified and makes no claims, promotions or scheduling commitments. In this preview slice, the request is only placed in the composer for review. Sending remains the creator's action.
 
+## Reply-linked step confirmation
+
+When the creator sends an edited next-step request that still contains the generated step marker, the preview replies in the same thread. After a final reply is ready, the plan card offers a short confirmation above the active plan.
+
+- The prompt names the linked unfinished step and asks whether it is finished.
+- **Mark step done** marks only that step complete, expands the plan, updates the completion count and refreshes the next-step suggestion.
+- **Not now** hides the prompt for that reply while leaving the step and its progress unchanged. A later qualifying reply can prompt again.
+- A reply never marks a step complete automatically. The creator can also update the same checkbox in the plan.
+- Ordinary chat messages, requests whose generated step wording was replaced, completed steps, outdated plans, replies still waiting for a choice and incomplete streaming replies show no reply prompt.
+
+The preview links the reply by matching the exact generated request marker and quoted step text against the active confirmed plan. If the creator removes that marker or rewrites the quoted step, the message stays ordinary chat and does not claim a plan association.
+
 ## Boundaries
 
 - The card is supplied only by the isolated Studio review client. Production sessions do not receive the plan client and keep their existing behavior.
-- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically.
-- The preview client makes no network calls and keeps no browser storage for plans.
+- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically. Reply prompts never mark a step done without an explicit click.
+- The preview client makes no network calls and keeps no browser storage for plans. Its reply prompt is part of the deterministic sample conversation.
 - The feature does not depend on the inactive campaign persistence proposal, and it does not activate it.
 
 ## Verification
 
-Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text and restoring it through Undo addition. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
+Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, and updating progress only after the creator confirms a reply. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.

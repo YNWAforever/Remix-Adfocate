@@ -4,6 +4,7 @@ import {
   CAMPAIGN_NEXT_REQUEST_LIMITS,
   CAMPAIGN_PLAN_LIMITS,
   campaignPlanFingerprint,
+  campaignPlanStepForRequest,
   campaignPlanIssue,
   nextCampaignPlanStep,
   normalizeCampaignPlanDraft,
@@ -179,5 +180,40 @@ describe("campaign next-step requests", () => {
     const request = suggestCampaignNextRequest(custom, "en", null);
     expect(request).toContain("“Harbour tea, no discount”");
     expect(request).not.toMatch(/\d+%|promotion|guarantee/i);
+  });
+});
+
+describe("linking plan-step requests to replies", () => {
+  const plan: CampaignPlan = {
+    id: "plan-weekend", threadId: "thread-a", brandId: null, campaignId: "campaign-weekend",
+    campaignVersion: "campaign:creator-studio:1111111111111111", campaignTitle: "Weekend brunch", revision: 2,
+    updatedAt: "2026-12-18T01:00:00Z", steps: [
+      { id: "caption", text: "Draft the caption", done: true },
+      { id: "shot-list", text: "Create the shot list", done: false },
+      { id: "review", text: "Check the key facts before sharing", done: false },
+    ],
+  };
+
+  it("matches only an explicit generated request to its unfinished step", () => {
+    const step = plan.steps[1];
+    expect(campaignPlanStepForRequest(suggestCampaignNextRequest(step, "en", "2026-12-20"), plan)).toEqual(step);
+    expect(campaignPlanStepForRequest(suggestCampaignNextRequest(step, "en", null) + " Please keep it brief.", plan)).toEqual(step);
+    expect(campaignPlanStepForRequest("Create the shot list for the weekend campaign.", plan)).toBeNull();
+    expect(campaignPlanStepForRequest(suggestCampaignNextRequest(step, "en", null), {
+      ...plan, steps: plan.steps.map(item => item.id === "shot-list" ? { ...item, done: true } : item),
+    })).toBeNull();
+  });
+
+  it("matches Traditional Chinese requests and ignores edited step wording", () => {
+    const chinesePlan = { ...plan, steps: [
+      { id: "caption", text: "撰寫文案", done: true },
+      { id: "shot-list", text: "建立拍攝清單", done: false },
+    ] };
+    const step = chinesePlan.steps[1];
+    expect(campaignPlanStepForRequest(suggestCampaignNextRequest(step, "zh", "2026-12-20"), chinesePlan)).toEqual(step);
+    expect(campaignPlanStepForRequest("請協助我完成下一個活動步驟：「建立拍攝清單」並直接發布。", chinesePlan)).toEqual(step);
+    expect(campaignPlanStepForRequest("請協助我完成下一個活動步驟：「整理拍攝清單」。", chinesePlan)).toBeNull();
+    expect(campaignPlanStepForRequest('Help me with the next campaign step: "Create the shot list".', plan)).toEqual(plan.steps[1]);
+    expect(campaignPlanStepForRequest("建立拍攝清單", chinesePlan)).toBeNull();
   });
 });

@@ -1096,6 +1096,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
+  const previousMessage = detail.messages.at(-2);
+  const pendingReply = ready && chatVisible && !choices.length && !partialContinuation && previousMessage?.role === "user"
+    ? { id: previousMessage.id, message: previousMessage.content } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
   const nextSuggestions = nextSkill
@@ -1555,7 +1558,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       </div>}
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
         brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
-        requestDisabled={busy} onUseRequest={insertCampaignRequest}
+        pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
         onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
