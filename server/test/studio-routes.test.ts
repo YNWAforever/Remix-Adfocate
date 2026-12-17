@@ -58,6 +58,34 @@ it("keeps the library available on the current schema and rejects cross-brand fa
   expect((await app.request("/studio/library?brand=wrong")).status).toBe(400);
   expect(mock.reads).toHaveLength(3);
 });
+it("searches saved briefs within the active brand and escapes LIKE wildcards",async()=>{
+  const brand=crypto.randomUUID();
+  mock.rows.studio_threads=[];
+  const search="50%_\\tea";
+  const response=await app.request(`/studio/library?brand=${brand}&page=1&q=${encodeURIComponent(search)}`);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({entries:[],nextPage:null});
+  expect(mock.reads).toHaveLength(1);
+  expect(mock.reads[0].filters).toContainEqual(["creator_id",actor]);
+  expect(mock.reads[0].filters).toContainEqual(["workspace_id",workspace]);
+  expect(mock.reads[0].filters).toContainEqual(["brand_id",brand]);
+  expect(mock.reads[0].filters).toContainEqual(["title.ilike","%50\\%\\_\\\\tea%"]);
+});
+it("rejects invalid saved-brief searches before reading private outputs",async()=>{
+  expect((await app.request("/studio/library?q="+encodeURIComponent("x".repeat(73)))).status).toBe(400);
+  expect((await app.request("/studio/library?q=%00")).status).toBe(400);
+  expect(mock.reads).toHaveLength(0);
+});
+it("applies saved-brief search to the legacy personal library without weakening brand checks",async()=>{
+  mock.errors.push(missingBrandColumn);
+  mock.rows.studio_threads=[];
+  const response=await app.request("/studio/library?q=tea");
+  expect(response.status).toBe(200);
+  expect(mock.reads).toHaveLength(2);
+  expect(mock.reads[1].filters).toContainEqual(["creator_id",actor]);
+  expect(mock.reads[1].filters).toContainEqual(["workspace_id",workspace]);
+  expect(mock.reads[1].filters).toContainEqual(["title.ilike","%tea%"]);
+});
 it.each(["42P01", "PGRST205"])("reports missing profiles without disabling chat (%s)",async code=>{
   mock.errors.push({ code, message: "Could not find the table 'public.studio_brand_profiles'" });
   const response=await app.request("/studio/brands");
