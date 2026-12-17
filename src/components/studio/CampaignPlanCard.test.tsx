@@ -180,6 +180,94 @@ describe("CampaignPlanCard", () => {
     expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
   });
 
+  it("suggests the next unfinished step after progress and uses an edited request", async () => {
+    const client = createReviewCampaignPlanClient();
+    const onUseRequest = vi.fn(() => true);
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [
+        { id: "caption", text: "撰寫文案", done: false },
+        { id: "shot-list", text: "建立拍攝清單", done: false },
+        { id: "review", text: "分享前核對重要資料", done: false },
+      ] },
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current} onUseRequest={onUseRequest}/>);
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "撰寫文案" }));
+    const next = screen.getByRole("group", { name: "下一步建議" });
+    expect(next).toHaveTextContent("建立拍攝清單");
+    expect(next).toHaveTextContent("截止日期 2026-12-20");
+    expect(next).not.toHaveTextContent("分享前核對重要資料");
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const message = screen.getByRole("textbox", { name: "下一步訊息" });
+    expect(message).toHaveValue(
+      "請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。"
+      + "請使用已確認的活動背景，缺少的資料先問我。",
+    );
+    await waitFor(() => expect(message).toHaveFocus());
+    fireEvent.change(message, { target: { value: "請先問我營業時間，再幫我整理拍攝清單。" } });
+    fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
+    expect(onUseRequest).toHaveBeenCalledWith("請先問我營業時間，再幫我整理拍攝清單。");
+    expect(onUseRequest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("textbox", { name: "下一步訊息" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("分享前核對重要資料");
+    fireEvent.click(screen.getByRole("checkbox", { name: "分享前核對重要資料" }));
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    expect(screen.getByText("所有步驟已完成。")).toBeVisible();
+  });
+
+  it("dismisses the next-step suggestion until progress reopens that step", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [
+        { id: "caption", text: "撰寫文案", done: false },
+        { id: "shot-list", text: "建立拍攝清單", done: false },
+        { id: "review", text: "分享前核對重要資料", done: false },
+      ] },
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "撰寫文案" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
+    fireEvent.click(screen.getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("分享前核對重要資料");
+    fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
+  });
+
+  it("requires a non-empty request and keeps the editor open when the draft cannot take it", async () => {
+    const client = createReviewCampaignPlanClient();
+    const onUseRequest = vi.fn(() => false);
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "shot-list", text: "建立拍攝清單", done: true }, { id: "review", text: "分享前核對重要資料", done: false }] },
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current} onUseRequest={onUseRequest}/>);
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const message = screen.getByRole("textbox", { name: "下一步訊息" });
+    fireEvent.change(message, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("請先填寫訊息再加入對話。");
+    expect(message).toHaveFocus();
+    expect(onUseRequest).not.toHaveBeenCalled();
+    fireEvent.change(message, { target: { value: "幫我核對重要資料" } });
+    fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
+    expect(onUseRequest).toHaveBeenCalledWith("幫我核對重要資料");
+    expect(screen.getByRole("alert")).toHaveTextContent("你的訊息草稿太長");
+    expect(message).toBeVisible();
+    expect(message).toHaveFocus();
+  });
+
   it("renders English controls and starter copy", () => {
     language.lang = "en";
     const client = createReviewCampaignPlanClient();
@@ -195,5 +283,15 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("textbox", { name: "Step 1" })).toHaveValue("Draft the caption");
     expect(screen.getByRole("button", { name: "Move step 2 up" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Confirm plan" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm plan" }));
+    fireEvent.click(screen.getByRole("button", { name: "View plan" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Draft the caption" }));
+    expect(screen.getByRole("group", { name: "Next-step suggestion" })).toHaveTextContent("Create the shot list");
+    fireEvent.click(screen.getByRole("button", { name: "Review request" }));
+    expect(screen.getByLabelText("Message for this step")).toHaveValue(
+      "Help me with the next campaign step: “Create the shot list”. "
+      + "Use the confirmed campaign context and ask for any missing details first.",
+    );
+    expect(screen.getByRole("button", { name: "Add to chat" })).toBeVisible();
   });
 });

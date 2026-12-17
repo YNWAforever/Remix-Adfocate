@@ -44,13 +44,24 @@ Each confirmed plan keeps the campaign identity and version it was created from.
 
 Removing campaign context leaves an existing plan available in the conversation. Saving or removing a campaign continues to preserve unsent chat text, messages, briefs and notes.
 
+## Next-step suggestions
+
+After the creator completes at least one plan step, the expanded plan shows a next-step suggestion for the first unfinished step. The suggestion keeps the creator in the conversation and includes the active campaign deadline when the plan still matches that campaign.
+
+- **Review request** opens an inline editor prefilled with a draft chat request built only from that step and the deadline. The creator can edit the wording before doing anything with it.
+- **Add to chat** appends the edited request to the composer through the existing draft-insertion helper. Existing unsent text is preserved on a new line, the composer receives focus at the end, and **Undo addition** restores the prior draft. If the combined text would exceed the 4,000-character composer limit, the request stays in its editor with an explanation.
+- **Not now** hides the suggestion for that next step. Completing another step reveals the new first unfinished step. Unchecking a step that was previously dismissed or used makes its suggestion eligible again.
+- All steps complete shows a short completion status. A changed or outdated campaign suppresses next-step requests until the creator confirms a refreshed plan.
+
+The generated request asks for missing details to be clarified and makes no claims, promotions or scheduling commitments. In this preview slice, the request is only placed in the composer for review. Sending remains the creator's action.
+
 ## Boundaries
 
 - The card is supplied only by the isolated Studio review client. Production sessions do not receive the plan client and keep their existing behavior.
-- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work.
+- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically.
 - The preview client makes no network calls and keeps no browser storage for plans.
 - The feature does not depend on the inactive campaign persistence proposal, and it does not activate it.
 
 ## Verification
 
-Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal and campaign-change recovery. An isolated workspace test verifies the card stays in the same conversation while preserving unsent text. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
+Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text and restoring it through Undo addition. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.

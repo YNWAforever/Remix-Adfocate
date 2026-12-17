@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createCampaignContext } from "@/lib/planning/campaignContext";
 import {
+  CAMPAIGN_NEXT_REQUEST_LIMITS,
   CAMPAIGN_PLAN_LIMITS,
   campaignPlanFingerprint,
   campaignPlanIssue,
+  nextCampaignPlanStep,
   normalizeCampaignPlanDraft,
   proposeCampaignPlan,
+  suggestCampaignNextRequest,
+  type CampaignPlan,
   type CampaignPlanLocale,
 } from "./campaignPlan";
 
@@ -130,5 +134,50 @@ describe("campaign plan drafts", () => {
     ] });
     expect(campaignPlanFingerprint(draft)).toBe(JSON.stringify(draft.steps));
     expect(() => normalizeCampaignPlanDraft({ steps: [] })).toThrow("campaign_plan_required");
+  });
+});
+
+describe("campaign next-step requests", () => {
+  const plan: CampaignPlan = {
+    id: "plan-weekend", threadId: "thread-a", brandId: null, campaignId: "campaign-weekend",
+    campaignVersion: "campaign:creator-studio:1111111111111111", campaignTitle: "Weekend brunch", revision: 2,
+    updatedAt: "2026-12-18T01:00:00Z", steps: [
+      { id: "caption", text: "Draft the caption", done: true },
+      { id: "shot-list", text: "Create the shot list", done: false },
+      { id: "review", text: "Check the key facts before sharing", done: false },
+    ],
+  };
+
+  it("selects only the first unfinished step and stops when all steps are done", () => {
+    expect(nextCampaignPlanStep(plan)).toEqual({ id: "shot-list", text: "Create the shot list", done: false });
+    expect(nextCampaignPlanStep({ ...plan, steps: plan.steps.map(step => ({ ...step, done: true })) })).toBeNull();
+  });
+
+  it("builds editable English and Traditional Chinese requests from the step and deadline", () => {
+    const step = plan.steps[1];
+    expect(suggestCampaignNextRequest(step, "en", "2026-12-20")).toBe(
+      "Help me with the next campaign step: “Create the shot list”. The deadline is 2026-12-20. "
+      + "Use the confirmed campaign context and ask for any missing details first.",
+    );
+    expect(suggestCampaignNextRequest(step, "en", null)).toBe(
+      "Help me with the next campaign step: “Create the shot list”. "
+      + "Use the confirmed campaign context and ask for any missing details first.",
+    );
+    expect(suggestCampaignNextRequest({ ...step, text: "建立拍攝清單" }, "zh", "2026-12-20")).toBe(
+      "請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。"
+      + "請使用已確認的活動背景，缺少的資料先問我。",
+    );
+    expect(suggestCampaignNextRequest({ ...step, text: "建立拍攝清單" }, "zh", null)).toBe(
+      "請協助我完成下一個活動步驟：「建立拍攝清單」。請使用已確認的活動背景，缺少的資料先問我。",
+    );
+    expect(suggestCampaignNextRequest({ ...step, text: "x".repeat(140) }, "en", "2026-12-20").length)
+      .toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
+  });
+
+  it("keeps the creator's step wording and introduces no promotion or claim", () => {
+    const custom = { id: "custom", text: "Harbour tea, no discount", done: false };
+    const request = suggestCampaignNextRequest(custom, "en", null);
+    expect(request).toContain("“Harbour tea, no discount”");
+    expect(request).not.toMatch(/\d+%|promotion|guarantee/i);
   });
 });

@@ -1208,6 +1208,20 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     return true;
   }
 
+  function insertCampaignRequest(text: string) {
+    if (busy || !appendToDraft(text)) return false;
+    if (!split) setTab("chat");
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+      composerSelection.current = { start: end, end };
+    });
+    return true;
+  }
+
   function reuse(text: string) {
     if (!appendToDraft(text)) {
       setTooLong(true);
@@ -1541,6 +1555,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       </div>}
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
         brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
+        requestDisabled={busy} onUseRequest={insertCampaignRequest}
         onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
