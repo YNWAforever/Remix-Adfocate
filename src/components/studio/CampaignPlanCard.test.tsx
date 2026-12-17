@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createCampaignContext } from "@/lib/planning/campaignContext";
+import { createReviewCampaignPlanClient } from "@/studio-review/campaignPlan";
+import { CampaignPlanCard } from "./CampaignPlanCard";
+
+const language = vi.hoisted(() => ({ lang: "zh" }));
+vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: language.lang, t: (key: string) => key }) }));
+
+function context(overrides: Partial<{ title: string; revision: number; updatedAt: string }> = {}) {
+  return createCampaignContext({
+    scope: "creator-studio",
+    id: "campaign-weekend",
+    revision: 1,
+    updatedAt: "2026-12-18T00:00:00Z",
+    title: "週末早午餐",
+    objective: "吸引附近學生週末到店",
+    audience: "附近大學生",
+    channels: ["Instagram", "Reels"],
+    deliverables: ["文案", "拍攝清單"],
+    keyFacts: ["十點開門"],
+    deadline: "2026-12-20",
+    ...overrides,
+  });
+}
+
+const reference = (campaign: ReturnType<typeof context>) => ({
+  campaignId: campaign.id,
+  campaignVersion: campaign.contextVersion,
+  campaignTitle: campaign.title,
+});
+
+describe("CampaignPlanCard", () => {
+  beforeEach(() => { language.lang = "zh"; });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+  it("offers a plan after campaign confirmation, remembers Not now and reappears after a campaign change", () => {
+    const client = createReviewCampaignPlanClient();
+    const onDismiss = vi.fn();
+    const first = context();
+    const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={null} onDismiss={onDismiss}/>);
+    expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={first} deferProposal onDismiss={onDismiss}/>);
+    expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={first} onDismiss={onDismiss}/>);
+    expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("週末早午餐 · 4 個建議步驟");
+    expect(client.current("thread-a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(client.isDismissed("thread-a", first.contextVersion)).toBe(true);
+    const updated = context({ revision: 2, updatedAt: "2026-12-18T01:00:00Z", title: "週末早午餐及試飲" });
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onDismiss={onDismiss}/>);
+    expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("週末早午餐及試飲 · 4 個建議步驟");
+  });
+
+  it("lets the creator edit, reorder, remove, add and confirm steps, then track progress across edits", async () => {
+    const client = createReviewCampaignPlanClient();
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={context()}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    const first = screen.getByRole("textbox", { name: "步驟 1" });
+    expect(first).toHaveValue("撰寫文案");
+    await waitFor(() => expect(first).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "步驟 2" })).toHaveValue("建立拍攝清單");
+    expect(screen.getByRole("textbox", { name: "步驟 3" })).toHaveValue("調整交付內容以配合 Reels");
+    expect(screen.getByRole("textbox", { name: "步驟 4" })).toHaveValue("分享前核對重要資料與截止日期");
+    fireEvent.change(first, { target: { value: "寫一段親切文案" } });
+    fireEvent.click(screen.getByRole("button", { name: "上移步驟 2" }));
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("建立拍攝清單");
+    expect(screen.getByRole("textbox", { name: "步驟 2" })).toHaveValue("寫一段親切文案");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "移除步驟 1" }));
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("寫一段親切文案");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "加入步驟" }));
+    const added = screen.getByRole("textbox", { name: "步驟 4" });
+    expect(added).toHaveValue("");
+    expect(added).toHaveFocus();
+    fireEvent.change(added, { target: { value: "請朋友幫忙檢查" } });
+    expect(client.current("thread-a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    const heading = screen.getByRole("heading", { name: "活動計劃" });
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(client.current("thread-a")).toMatchObject({
+      revision: 1,
+      campaignId: context().id,
+      steps: [
+        { text: "寫一段親切文案", done: false },
+        { text: "調整交付內容以配合 Reels", done: false },
+        { text: "分享前核對重要資料與截止日期", done: false },
+        { text: "請朋友幫忙檢查", done: false },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "寫一段親切文案" }));
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 4 已完成");
+    expect(client.current("thread-a")?.steps[0].done).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "編輯計劃" }));
+    const editFirst = screen.getByRole("textbox", { name: "步驟 1" });
+    expect(editFirst).toHaveValue("寫一段親切文案");
+    await waitFor(() => expect(editFirst).toHaveFocus());
+    fireEvent.change(editFirst, { target: { value: "寫一段更親切的文案" } });
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 4 已完成");
+    expect(client.current("thread-a")?.revision).toBe(3);
+    expect(client.current("thread-a")?.steps).toHaveLength(4);
+    expect(client.current("thread-a")?.steps[0]).toMatchObject({ text: "寫一段更親切的文案", done: true });
+  });
+
+  it("validates empty steps and asks before discarding unsaved plan edits", async () => {
+    const client = createReviewCampaignPlanClient();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={context()}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(confirm).not.toHaveBeenCalled();
+    const review = screen.getByRole("button", { name: "檢視計劃" });
+    await waitFor(() => expect(review).toHaveFocus());
+    fireEvent.click(review);
+    fireEvent.change(screen.getByRole("textbox", { name: "步驟 1" }), { target: { value: "寫一段親切文案" } });
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(confirm).toHaveBeenCalledWith("放棄未確認的活動計劃修改？");
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("寫一段親切文案");
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("textbox", { name: "步驟 1" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    for (let index = 0; index < 4; index += 1) fireEvent.click(screen.getByRole("button", { name: "移除步驟 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("請至少加入一個步驟。");
+    expect(screen.getByRole("button", { name: "加入步驟" })).toHaveFocus();
+    expect(client.current("thread-a")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "加入步驟" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("請填寫每個步驟，或移除空白步驟。");
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus();
+    expect(client.current("thread-a")).toBeNull();
+  });
+
+  it("keeps the previous plan when campaign details change and lets the creator review, remove or keep it", async () => {
+    const client = createReviewCampaignPlanClient();
+    const onDismiss = vi.fn();
+    const original = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(original),
+      draft: { steps: [{ id: "caption", text: "舊版文案步驟", done: true }] },
+    });
+    const updated = context({ revision: 2, updatedAt: "2026-12-18T01:00:00Z", title: "週末早午餐及試飲" });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onDismiss={onDismiss}/>);
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("活動背景已更新");
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 1 已完成");
+    fireEvent.click(screen.getByRole("button", { name: "檢視新計劃" }));
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("撰寫文案");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(client.current("thread-a")).toMatchObject({ revision: 1, campaignTitle: "週末早午餐" });
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("活動背景已更新");
+    fireEvent.click(screen.getByRole("button", { name: "檢視新計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(client.current("thread-a")).toMatchObject({
+      revision: 2, campaignVersion: updated.contextVersion, campaignTitle: "週末早午餐及試飲",
+    });
+    expect(client.current("thread-a")?.steps).toHaveLength(4);
+    expect(client.current("thread-a")?.steps[0]).toMatchObject({ text: "撰寫文案", done: false });
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
+    expect(screen.getByRole("region", { name: "活動計劃" })).not.toHaveTextContent("活動背景已更新");
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("button", { name: "移除計劃" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("已勾選的進度也會清除");
+    const keep = screen.getByRole("button", { name: "保留" });
+    await waitFor(() => expect(keep).toHaveFocus());
+    fireEvent.click(keep);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(client.current("thread-a")).toMatchObject({ revision: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "移除計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "移除活動計劃" }));
+    expect(client.current("thread-a")).toBeNull();
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: "活動計劃" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
+  });
+
+  it("renders English controls and starter copy", () => {
+    language.lang = "en";
+    const client = createReviewCampaignPlanClient();
+    const english = createCampaignContext({
+      scope: "creator-studio", id: "campaign-english", revision: 1, updatedAt: "2026-12-18T00:00:00Z",
+      title: "Weekend brunch", objective: "Bring nearby students in", audience: "Students",
+      channels: ["Instagram", "Reels"], deliverables: ["Caption", "Shot list"], keyFacts: [], deadline: null,
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-en" brandId={null} campaign={english}/>);
+    expect(screen.getByRole("region", { name: "Campaign plan suggestion" })).toHaveTextContent("3 suggested steps");
+    fireEvent.click(screen.getByRole("button", { name: "Review plan" }));
+    expect(screen.getByRole("heading", { name: "Your campaign plan" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Step 1" })).toHaveValue("Draft the caption");
+    expect(screen.getByRole("button", { name: "Move step 2 up" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Confirm plan" })).toBeVisible();
+  });
+});

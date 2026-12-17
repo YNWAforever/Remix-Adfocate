@@ -11,6 +11,7 @@ import type { StudioCommand } from "@/lib/studio/queries";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
 import { createReviewCampaignClient } from "./campaignContext";
+import { createReviewCampaignPlanClient } from "./campaignPlan";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 
@@ -153,6 +154,7 @@ export function createReviewClient(): StudioReviewClient {
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
   const campaign = createReviewCampaignClient();
+  const campaignPlan = createReviewCampaignPlanClient();
   const plan = createReviewPlanClient(
     ({ conversationId, message, answer, requestId, receipt }) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
@@ -281,6 +283,7 @@ export function createReviewClient(): StudioReviewClient {
     memory,
     plan,
     campaign,
+    campaignPlan,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);

@@ -1997,3 +1997,64 @@ it("builds an editable shooting brief from the active campaign context without s
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
 });
+
+it("keeps a confirmed campaign plan in the chat and flags it after the campaign changes",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan client");
+  await review.campaign.save({
+    requestId:"campaign-plan-brief",
+    brandId:null,
+    expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",
+      objective:"Bring weekend visitors in",
+      audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],
+      deliverables:["Caption","Shot list"],
+      keyFacts:["Opens at 10:00"],
+      deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,messages:[],briefs:[]};
+  const restore=mockStudioDialog();
+  try{
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+    expect(proposal).toHaveTextContent("Weekend brunch · 4 個建議步驟");
+    const draft=screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"Keep my unsent note"}});
+    fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+    const first=screen.getByRole("textbox",{name:"步驟 1"});
+    expect(first).toHaveValue("撰寫文案");
+    await waitFor(()=>expect(first).toHaveFocus());
+    fireEvent.change(first,{target:{value:"寫一段親切文案"}});
+    fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+    const planRegion=()=>screen.getByRole("region",{name:"活動計劃"});
+    await waitFor(()=>expect(within(planRegion()).getByRole("heading",{name:"活動計劃"})).toHaveFocus());
+    expect(planRegion()).toHaveTextContent("0 / 4 已完成");
+    expect(draft).toHaveValue("Keep my unsent note");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"查看步驟"}));
+    fireEvent.click(within(planRegion()).getByRole("checkbox",{name:"寫一段親切文案"}));
+    expect(planRegion()).toHaveTextContent("1 / 4 已完成");
+    expect(review.campaignPlan.current("thread")?.steps[0]).toMatchObject({text:"寫一段親切文案",done:true});
+
+    fireEvent.click(screen.getByRole("button",{name:"活動背景：Weekend brunch"}));
+    const dialog=screen.getByRole("dialog",{name:"活動背景"});
+    fireEvent.change(within(dialog).getByRole("textbox",{name:"活動名稱"}),{target:{value:"Weekend brunch and tasting"}});
+    fireEvent.click(within(dialog).getByRole("button",{name:"儲存活動背景"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(()=>expect(planRegion()).toHaveTextContent("活動背景已更新"));
+    expect(planRegion()).toHaveTextContent("1 / 4 已完成");
+    expect(draft).toHaveValue("Keep my unsent note");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"檢視新計劃"}));
+    expect(screen.getByRole("textbox",{name:"步驟 1"})).toHaveValue("撰寫文案");
+    fireEvent.click(screen.getByRole("button",{name:"取消"}));
+    expect(planRegion()).toHaveTextContent("活動背景已更新");
+    const savedPlan=review.campaignPlan.current("thread");
+    expect(savedPlan?.revision).toBe(2);
+    expect(savedPlan?.steps).toHaveLength(4);
+    expect(savedPlan?.steps[0]).toMatchObject({text:"寫一段親切文案",done:true});
+  }finally{
+    restore();
+  }
+});

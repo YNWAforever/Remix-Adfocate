@@ -1,0 +1,362 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Check, ListChecks, Plus, Trash2 } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
+import type { CampaignContext } from "@/lib/planning/campaignContext";
+import {
+  CAMPAIGN_PLAN_LIMITS,
+  campaignPlanFingerprint,
+  campaignPlanIssue,
+  proposeCampaignPlan,
+  type CampaignPlan,
+  type CampaignPlanClient,
+  type CampaignPlanDraft,
+  type CampaignPlanIssue,
+  type CampaignPlanReference,
+} from "@/lib/studio/campaignPlan";
+import { useStudioText } from "./StudioPrimitives";
+import "./campaign-plan.css";
+
+type EditingState = {
+  draft: CampaignPlanDraft;
+  baseline: CampaignPlanDraft;
+  basePlan: CampaignPlan | null;
+  reference: CampaignPlanReference;
+};
+
+type CampaignPlanProps = {
+  client: CampaignPlanClient;
+  threadId: string;
+  brandId: string | null;
+  campaign: CampaignContext | null;
+  deferProposal?: boolean;
+  onDismiss?: () => void;
+};
+
+function cloneSteps(steps: CampaignPlanDraft["steps"]): CampaignPlanDraft["steps"] {
+  return steps.map(step => ({ id: step.id, text: step.text, done: step.done }));
+}
+
+export function CampaignPlanCard(props: CampaignPlanProps) {
+  return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
+}
+
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, onDismiss }: CampaignPlanProps) {
+  const tx = useStudioText();
+  const { lang } = useI18n();
+  const locale = lang === "en" ? "en" : "zh";
+  const listId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const fields = useRef(new Map<string, HTMLInputElement>());
+  const focusAfter = useRef<string | null>(null);
+  const [plan, setPlan] = useState<CampaignPlan | null>(() => client.current(threadId));
+  const [editing, setEditing] = useState<EditingState | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (!target) return;
+    focusAfter.current = null;
+    if (target === "heading") heading.current?.focus({ preventScroll: true });
+    else if (target === "review") reviewButton.current?.focus({ preventScroll: true });
+    else if (target === "add") addButton.current?.focus({ preventScroll: true });
+    else if (target === "keep") keepButton.current?.focus({ preventScroll: true });
+    else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
+    else if (target.startsWith("step:")) {
+      const field = fields.current.get(target.slice(5));
+      if (field) {
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
+    }
+  }, [editing, plan, expanded, confirmRemove]);
+
+  const dirty = editing ? campaignPlanFingerprint(editing.draft) !== campaignPlanFingerprint(editing.baseline) : false;
+  const version = campaign?.contextVersion ?? null;
+  const outdated = Boolean(plan && campaign && campaign.contextVersion !== plan.campaignVersion);
+  const visibleProposal = Boolean(campaign && !plan && !editing && !deferProposal && version
+    && version !== dismissedVersion && !client.isDismissed(threadId, version));
+  const doneCount = plan?.steps.filter(step => step.done).length ?? 0;
+
+  function referenceFor(context: CampaignContext): CampaignPlanReference {
+    return { campaignId: context.id, campaignVersion: context.contextVersion, campaignTitle: context.title };
+  }
+
+  function reviewProposal(context: CampaignContext, basePlan: CampaignPlan | null) {
+    const draft = proposeCampaignPlan(context, locale);
+    setError("");
+    setEditing({
+      draft,
+      baseline: { steps: cloneSteps(draft.steps) },
+      basePlan,
+      reference: referenceFor(context),
+    });
+    focusAfter.current = draft.steps[0] ? `step:${draft.steps[0].id}` : "add";
+  }
+
+  function editPlan() {
+    if (!plan) return;
+    const draft = { steps: cloneSteps(plan.steps) };
+    setError("");
+    setConfirmRemove(false);
+    setEditing({
+      draft,
+      baseline: { steps: cloneSteps(plan.steps) },
+      basePlan: plan,
+      reference: { campaignId: plan.campaignId, campaignVersion: plan.campaignVersion, campaignTitle: plan.campaignTitle },
+    });
+    focusAfter.current = plan.steps[0] ? `step:${plan.steps[0].id}` : "add";
+  }
+
+  function dismissProposal() {
+    if (!campaign) return;
+    client.dismiss(threadId, campaign.contextVersion);
+    setDismissedVersion(campaign.contextVersion);
+    setError("");
+    onDismiss?.();
+  }
+
+  function errorMessage(value: unknown) {
+    if (value instanceof ApiError) {
+      if (value.code === "STALE_CAMPAIGN_PLAN") {
+        return tx("活動計劃已更新，請重新開啟最新版本。", "This campaign plan changed. Reopen the latest version.");
+      }
+      if (value.code === "INVALID_CAMPAIGN_PLAN") {
+        return tx("請檢查計劃步驟後再試一次。", "Check the plan steps and try again.");
+      }
+    }
+    return tx("未能更新活動計劃，請再試一次。", "Could not update the campaign plan. Please try again.");
+  }
+
+  function issueMessage(issue: CampaignPlanIssue) {
+    if (issue === "required") return tx("請至少加入一個步驟。", "Add at least one step.");
+    if (issue === "empty") return tx("請填寫每個步驟，或移除空白步驟。", "Fill in each step or remove the empty one.");
+    if (issue === "too-long") return tx(`每個步驟最多 ${CAMPAIGN_PLAN_LIMITS.step} 個字元。`, `Each step can be up to ${CAMPAIGN_PLAN_LIMITS.step} characters.`);
+    if (issue === "too-many") return tx(`最多可有 ${CAMPAIGN_PLAN_LIMITS.steps} 個步驟。`, `A plan can have up to ${CAMPAIGN_PLAN_LIMITS.steps} steps.`);
+    return tx("每個步驟需要獨立編號，請重新加入步驟。", "Each step needs its own identity. Add it again.");
+  }
+
+  function closeEditor() {
+    if (!editing) return;
+    if (dirty && !window.confirm(tx("放棄未確認的活動計劃修改？", "Discard your unsaved campaign plan changes?"))) return;
+    setEditing(null);
+    setError("");
+    setConfirmRemove(false);
+    if (plan) {
+      setExpanded(true);
+      focusAfter.current = "heading";
+    } else {
+      focusAfter.current = "review";
+    }
+  }
+
+  function updateStep(index: number, text: string) {
+    if (!editing) return;
+    setError("");
+    setEditing({
+      ...editing,
+      draft: { steps: editing.draft.steps.map((step, at) => at === index ? { ...step, text } : step) },
+    });
+  }
+
+  function moveStep(index: number, delta: -1 | 1) {
+    if (!editing) return;
+    const target = index + delta;
+    if (target < 0 || target >= editing.draft.steps.length) return;
+    const steps = [...editing.draft.steps];
+    [steps[index], steps[target]] = [steps[target], steps[index]];
+    focusAfter.current = `step:${steps[target].id}`;
+    setError("");
+    setEditing({ ...editing, draft: { steps } });
+  }
+
+  function removeStep(index: number) {
+    if (!editing) return;
+    const steps = editing.draft.steps.filter((_, at) => at !== index);
+    focusAfter.current = steps.length ? `step:${steps[Math.min(index, steps.length - 1)].id}` : "add";
+    setError("");
+    setEditing({ ...editing, draft: { steps } });
+  }
+
+  function addStep() {
+    if (!editing || editing.draft.steps.length >= CAMPAIGN_PLAN_LIMITS.steps) return;
+    const step = { id: `plan-step-${crypto.randomUUID()}`, text: "", done: false };
+    focusAfter.current = `step:${step.id}`;
+    setError("");
+    setEditing({ ...editing, draft: { steps: [...editing.draft.steps, step] } });
+  }
+
+  function confirmPlan() {
+    if (!editing) return;
+    const issue = campaignPlanIssue(editing.draft);
+    if (issue) {
+      let target = "add";
+      if (issue === "empty" || issue === "too-long") {
+        const step = editing.draft.steps.find(item =>
+          issue === "empty" ? !item.text.trim() : Array.from(item.text.trim()).length > CAMPAIGN_PLAN_LIMITS.step);
+        if (step) target = `step:${step.id}`;
+      } else if (issue === "duplicate") {
+        const seen = new Set<string>();
+        const duplicate = editing.draft.steps.find(item => seen.has(item.id.trim()) || (seen.add(item.id.trim()), false));
+        if (duplicate) target = `step:${duplicate.id}`;
+      }
+      setError(issueMessage(issue));
+      focusAfter.current = target;
+      setEditing({ ...editing });
+      return;
+    }
+    try {
+      const saved = client.save({
+        threadId,
+        brandId,
+        expectedRevision: editing.basePlan?.revision ?? 0,
+        reference: editing.reference,
+        draft: editing.draft,
+      });
+      setPlan(saved);
+      setEditing(null);
+      setExpanded(false);
+      setConfirmRemove(false);
+      setError("");
+      focusAfter.current = "heading";
+    } catch (value) {
+      setError(errorMessage(value));
+    }
+  }
+
+  function toggleStep(stepId: string, done: boolean) {
+    if (!plan) return;
+    try {
+      setPlan(client.toggle({ threadId, expectedRevision: plan.revision, stepId, done }));
+      setError("");
+    } catch (value) {
+      setError(errorMessage(value));
+      setExpanded(true);
+    }
+  }
+
+  function removePlan() {
+    if (!plan) return;
+    try {
+      client.remove({ threadId, expectedRevision: plan.revision });
+      client.dismiss(threadId, campaign?.contextVersion ?? plan.campaignVersion);
+      if (campaign) setDismissedVersion(campaign.contextVersion);
+      setPlan(null);
+      setExpanded(false);
+      setConfirmRemove(false);
+      setError("");
+      onDismiss?.();
+    } catch (value) {
+      setError(errorMessage(value));
+    }
+  }
+
+  if (editing) {
+    const count = editing.draft.steps.length;
+    return <section className="cs-campaign-plan is-editing" aria-label={tx("編輯活動計劃", "Edit campaign plan")}>
+      <header className="cs-campaign-plan-head">
+        <div className="cs-campaign-plan-title">
+          <span className="cs-campaign-plan-icon"><ListChecks aria-hidden="true"/></span>
+          <div className="cs-campaign-plan-copy">
+            <h3 ref={heading} tabIndex={-1}>{tx("你的活動計劃", "Your campaign plan")}</h3>
+            <p className="cs-campaign-plan-meta">{editing.reference.campaignTitle} · {tx(`${count} 步`, `${count} ${count === 1 ? "step" : "steps"}`)}</p>
+          </div>
+        </div>
+      </header>
+      <div className="cs-campaign-plan-editor-scroll">
+        <ol className="cs-campaign-plan-edit-list">
+          {editing.draft.steps.map((step, index) => <li className="cs-campaign-plan-edit-row" key={step.id}>
+            <input ref={element => { if (element) fields.current.set(step.id, element); else fields.current.delete(step.id); }}
+              aria-label={tx(`步驟 ${index + 1}`, `Step ${index + 1}`)} value={step.text} maxLength={CAMPAIGN_PLAN_LIMITS.step}
+              placeholder={tx("這一步要做甚麼？", "What should this step do?")}
+              onChange={event => updateStep(index, event.target.value)}/>
+            <div className="cs-campaign-plan-row-actions">
+              <button type="button" aria-label={tx(`上移步驟 ${index + 1}`, `Move step ${index + 1} up`)}
+                disabled={index === 0} onClick={() => moveStep(index, -1)}><ArrowUp aria-hidden="true"/></button>
+              <button type="button" aria-label={tx(`下移步驟 ${index + 1}`, `Move step ${index + 1} down`)}
+                disabled={index === editing.draft.steps.length - 1} onClick={() => moveStep(index, 1)}><ArrowDown aria-hidden="true"/></button>
+              <button type="button" aria-label={tx(`移除步驟 ${index + 1}`, `Remove step ${index + 1}`)}
+                onClick={() => removeStep(index)}><Trash2 aria-hidden="true"/></button>
+            </div>
+          </li>)}
+        </ol>
+      </div>
+      {count < CAMPAIGN_PLAN_LIMITS.steps && <button ref={addButton} type="button" className="cs-campaign-plan-add" onClick={addStep}>
+        <Plus aria-hidden="true"/>{tx("加入步驟", "Add step")}
+      </button>}
+      {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
+      <footer className="cs-campaign-plan-footer">
+        <button type="button" className="cs-campaign-plan-secondary" onClick={closeEditor}>{tx("取消", "Cancel")}</button>
+        <div className="cs-campaign-plan-footer-actions">
+          <button type="button" className="cs-campaign-plan-primary" onClick={confirmPlan}><Check aria-hidden="true"/>{tx("確認計劃", "Confirm plan")}</button>
+        </div>
+      </footer>
+    </section>;
+  }
+
+  if (plan) {
+    return <section className={`cs-campaign-plan is-active${outdated ? " is-outdated" : ""}`} aria-label={tx("活動計劃", "Campaign plan")}>
+      <header className="cs-campaign-plan-head">
+        <div className="cs-campaign-plan-title">
+          <span className="cs-campaign-plan-icon"><ListChecks aria-hidden="true"/></span>
+          <div className="cs-campaign-plan-copy">
+            <h3 ref={heading} tabIndex={-1}>{tx("活動計劃", "Campaign plan")}</h3>
+            <p className="cs-campaign-plan-meta" aria-live="polite">{plan.campaignTitle} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
+          </div>
+        </div>
+        <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
+          onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
+      </header>
+      {outdated && campaign && <div className="cs-campaign-plan-outdated">
+        <span>{tx("活動背景已更新，這個計劃仍使用先前的資料。", "Campaign context changed. This plan still uses the earlier details.")}</span>
+        <button type="button" className="cs-campaign-plan-review" onClick={() => reviewProposal(campaign, plan)}>{tx("檢視新計劃", "Review updated plan")}</button>
+      </div>}
+      {expanded && <div id={listId} className="cs-campaign-plan-body">
+        <ol className="cs-campaign-plan-steps">
+          {plan.steps.map(step => <li key={step.id}>
+            <label>
+              <input type="checkbox" checked={step.done} onChange={event => toggleStep(step.id, event.target.checked)}/><span>{step.text}</span>
+            </label>
+          </li>)}
+        </ol>
+        {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
+        {confirmRemove
+          ? <div className="cs-campaign-plan-confirm">
+              <p role="alert">{tx("移除這個活動計劃？已勾選的進度也會清除。", "Remove this campaign plan? Checked progress will also be cleared.")}</p>
+              <div className="cs-campaign-plan-footer-actions">
+                <button ref={keepButton} type="button" className="cs-campaign-plan-secondary"
+                  onClick={() => { setConfirmRemove(false); focusAfter.current = "remove"; }}>{tx("保留", "Keep")}</button>
+                <button type="button" className="cs-campaign-plan-remove" onClick={removePlan}><Trash2 aria-hidden="true"/>{tx("移除活動計劃", "Remove campaign plan")}</button>
+              </div>
+            </div>
+          : <footer className="cs-campaign-plan-footer">
+              <button ref={removeButton} type="button" className="cs-campaign-plan-remove"
+                onClick={() => { setError(""); focusAfter.current = "keep"; setConfirmRemove(true); }}><Trash2 aria-hidden="true"/>{tx("移除計劃", "Remove plan")}</button>
+              <div className="cs-campaign-plan-footer-actions">
+                <button type="button" className="cs-campaign-plan-secondary" onClick={editPlan}>{tx("編輯計劃", "Edit plan")}</button>
+              </div>
+            </footer>}
+      </div>}
+    </section>;
+  }
+
+  if (!visibleProposal || !campaign) return null;
+  const suggestionCount = proposeCampaignPlan(campaign, locale, () => "suggested-step").steps.length;
+  return <section className="cs-campaign-plan is-suggestion" aria-label={tx("活動計劃建議", "Campaign plan suggestion")}>
+    <div className="cs-campaign-plan-copy">
+      <strong>{tx("為這次活動編排步驟？", "Plan the next steps for this campaign?")}</strong>
+      <small>{campaign.title} · {tx(`${suggestionCount} 個建議步驟`, `${suggestionCount} suggested steps`)}</small>
+    </div>
+    <div className="cs-campaign-plan-actions">
+      <button type="button" className="cs-campaign-plan-secondary" onClick={dismissProposal}>{tx("先不用", "Not now")}</button>
+      <button ref={reviewButton} type="button" className="cs-campaign-plan-primary" onClick={() => reviewProposal(campaign, null)}>{tx("檢視計劃", "Review plan")}</button>
+    </div>
+  </section>;
+}
