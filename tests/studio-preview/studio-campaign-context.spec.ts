@@ -132,8 +132,12 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(deadline).toHaveValue("");
       await cancel.click();
       await updateSuggestion.getByRole("button", { name: en ? "Not now" : "先不用", exact: true }).click();
+      await expect(updateSuggestion).toContainText(en ? "Suggestion hidden" : "建議已隱藏");
+      await updateSuggestion.getByRole("button", { name: en ? "Restore suggestion" : "復原建議", exact: true }).click();
+      await expect(updateSuggestion).toContainText(en ? "Remove deadline" : "移除截止日期");
+      await updateSuggestion.getByRole("button", { name: en ? "Not now" : "先不用", exact: true }).click();
+      await expect(updateSuggestion).toContainText(en ? "Suggestion hidden" : "建議已隱藏");
       await expect(active).toContainText("Instagram · Reels");
-      await expect(updateSuggestion).toHaveCount(0);
 
       const answerCount = await page.locator(".cs-answer").count();
       await draft.fill("Unsent chat note");

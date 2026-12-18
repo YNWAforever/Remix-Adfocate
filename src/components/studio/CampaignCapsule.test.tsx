@@ -159,14 +159,20 @@ describe("CampaignCapsule", () => {
     const view = render(<CampaignCapsule client={client} brandId={null} suggestion={first}/>);
     const region = await screen.findByRole("region", { name: "活動背景建議" });
     fireEvent.click(within(region).getByRole("button", { name: "先不用" }));
-    expect(screen.queryByRole("region", { name: "活動背景建議" })).toBeNull();
+    expect(screen.getByRole("region", { name: "活動背景建議" })).toHaveTextContent("建議已隱藏");
     expect((await client.read(null)).campaign).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("region", { name: "活動背景建議" })).toHaveTextContent("Weekend brunch");
+    expect(screen.queryByRole("button", { name: "復原建議" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "檢視及編輯" })).toHaveFocus());
+    fireEvent.click(within(region).getByRole("button", { name: "先不用" }));
 
     const second = suggestCampaignContext(
       "Launch weekday tea set for nearby students on Instagram, deadline 2026-12-24.",
     )!;
     view.rerender(<CampaignCapsule client={client} brandId={null} suggestion={second}/>);
     expect(await screen.findByRole("region", { name: "活動背景建議" })).toHaveTextContent("Weekday tea set");
+    expect(screen.queryByRole("button", { name: "復原建議" })).toBeNull();
     expect((await client.read(null)).campaign).toBeNull();
   });
 
