@@ -38,10 +38,56 @@ function groundedCampaignReply(step: string, campaign: CampaignContext, en: bool
   const facts = campaign.keyFacts.length
     ? campaign.keyFacts.map(fact => `- ${fact}`).join("\n")
     : tx("- 未確認", "- Not confirmed");
-  return tx(
-    `**${label} · ${campaign.title}**\n\n只使用已確認的活動資料。\n受眾：${campaign.audience}\n平台：${channels}\n截止日期：${deadline}\n已確認資料：\n${facts}\n\n1. 圍繞「${label}」整理內容，不加優惠、價格或未列出的效果。\n2. 缺少的畫面或承諾先留空。\n\n還缺一個必要細節。除了以上已確認的資料，這一步還需要顯示甚麼？`,
-    `**${label} · ${campaign.title}**\n\nUse only the confirmed campaign.\nAudience: ${campaign.audience}\nChannels: ${channels}\nDeadline: ${deadline}\nConfirmed details:\n${facts}\n\n1. Prepare “${label}” without adding a promotion, price, or unlisted result.\n2. Leave any missing visual or promise blank.\n\nOne required detail is still missing. What should this step show besides the confirmed facts?`,
+  const question = tx(
+    "還缺一個必要細節。除了以上已確認的資料，這一步還需要顯示甚麼？",
+    "One required detail is still missing. What should this step show besides the confirmed facts?",
   );
+  return tx(
+    `**${label} · ${campaign.title}**\n\n只使用已確認的活動資料。\n受眾：${campaign.audience}\n平台：${channels}\n截止日期：${deadline}\n已確認資料：\n${facts}\n\n1. 圍繞「${label}」整理內容，不加優惠、價格或未列出的效果。\n2. 缺少的畫面或承諾先留空。\n\n${question}`,
+    `**${label} · ${campaign.title}**\n\nUse only the confirmed campaign.\nAudience: ${campaign.audience}\nChannels: ${channels}\nDeadline: ${deadline}\nConfirmed details:\n${facts}\n\n1. Prepare “${label}” without adding a promotion, price, or unlisted result.\n2. Leave any missing visual or promise blank.\n\n${question}`,
+  );
+}
+
+function cleanCreatorDetail(value: string): string {
+  let out = "";
+  for (const char of value.normalize("NFC")) {
+    const code = char.codePointAt(0) ?? 0;
+    out += code <= 0x1f || code === 0x7f ? " " : char;
+  }
+  return out.replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+function unsupportedCreatorDetail(value: string, campaign: CampaignContext): boolean {
+  const confirmed = [campaign.title, campaign.audience, ...campaign.keyFacts, campaign.deadline ?? ""].join(" ");
+  return [/\d+\s*%/, /\$\s*\d/, /\bdiscount\b/i, /\bgift\b/i, /優惠/, /折扣/, /贈品/].some(pattern => {
+    const match = value.match(pattern);
+    return Boolean(match && !confirmed.includes(match[0]));
+  });
+}
+
+function priorCampaignStep(detail: StudioDetail): string | null {
+  const previous = detail.messages.at(-1);
+  if (previous?.role !== "assistant" || !/What should this step show besides the confirmed facts|這一步還需要顯示甚麼/.test(previous.content)) return null;
+  for (const message of [...detail.messages].reverse()) {
+    if (message.role !== "user") continue;
+    const step = campaignStepLabel(message.content);
+    if (step) return step;
+  }
+  return null;
+}
+
+function groundedFollowUp(step: string, message: string, campaign: CampaignContext, en: boolean): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const detailText = cleanCreatorDetail(message);
+  if (!detailText || unsupportedCreatorDetail(detailText, campaign)) {
+    return tx("未確認的優惠或價格未有加入。", "An unconfirmed promotion or price was left out.")
+      + "\n\n" + groundedCampaignReply(step, campaign, en);
+  }
+  const draft = groundedCampaignReply(step, campaign, en).replace(
+    /One required detail is still missing\. What should this step show besides the confirmed facts\?|還缺一個必要細節。除了以上已確認的資料，這一步還需要顯示甚麼？/,
+    tx(`這次草稿補充：${detailText}\n這句只用於這次草稿，尚未寫入活動背景。`, `Draft detail: ${detailText}\nThis line is only for this draft. It is not saved to the campaign.`),
+  );
+  return draft;
 }
 
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
@@ -63,6 +109,9 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     : "";
   const direction = voice + memoryNote + campaignNote;
   const stepLabel = campaignStepLabel(message);
+  const followUpStep = campaign && !stepLabel && creativeTasks(message).length < 2
+    ? priorCampaignStep(detail) : null;
+  if (campaign && followUpStep) return groundedFollowUp(followUpStep, message, campaign, en);
   if (campaign && stepLabel && creativeTasks(message).length < 2
     && !/請調整上一則回覆|Revise the previous reply/i.test(message)) {
     return groundedCampaignReply(stepLabel, campaign, en);

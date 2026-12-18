@@ -214,6 +214,15 @@ it("grounds a rewritten campaign step in confirmed fields and asks for the missi
   expect(answer).toContain("Opens at 10:00");
   expect(answer).toMatch(/still missing/i);
   expect(answer).not.toMatch(/discount|founder|\$|gift/i);
+  const rejected = (await reply({ ...body, message: "Add 50% off." })).answer;
+  expect(rejected).toMatch(/left out/i);
+  expect(rejected).toMatch(/still missing/i);
+  expect(rejected).not.toContain("50%");
+  const detail = (await reply({ ...body, message: "Show the window seat." })).answer;
+  expect(detail).toContain("Draft detail: Show the window seat.");
+  expect(detail).toContain("Opens at 10:00");
+  expect(detail).not.toMatch(/still missing/i);
+  expect(detail).not.toContain("50%");
 });
 
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
