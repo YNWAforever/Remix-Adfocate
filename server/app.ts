@@ -27,6 +27,8 @@ import { brandRoutes } from "./routes/brand.js";
 import { campaignRoutes } from "./routes/campaigns.js";
 import { activeMissionRoutes } from "./routes/activeMissions.js";
 import { studioRoutes } from "./routes/studio.js";
+import { createStudioCampaignPilotRoutes } from "./routes/studioCampaignPilot.js";
+import type { CampaignPilotRuntime } from "./lib/studio/campaignPilot.js";
 import { createCreatorGrowthRoutes } from "./routes/creatorGrowth.js";
 import { createCreatorGrowthPublishRoutes } from "./routes/creatorGrowthPublish.js";
 import { createCreatorPilotRoutes, type CreatorPilotRouteDependencies } from "./routes/creatorPilot.js";
@@ -51,6 +53,8 @@ export function createApp(options: {
   liveIntegrations?: LiveIntegrationRuntime | null;
   /** Explicit host injection only. No entrypoint composes or enables this by default. */
   skillPlannerPreview?: SkillPlannerPreviewRuntime | null;
+  /** Explicit local rehearsal only. Production entrypoints pass nothing and the route stays closed. */
+  campaignPilot?: CampaignPilotRuntime | null;
 } = {}) {
   const app = new Hono<Env>().basePath("/api");
   const releaseIdentity = deploymentHealthMetadata();
@@ -109,6 +113,7 @@ export function createApp(options: {
     ? { skillPlannerPreview: options.skillPlannerPreview }
     : undefined));
   guarded.route("/studio", studioRoutes);
+  guarded.route("/studio", createStudioCampaignPilotRoutes(options.campaignPilot));
   guarded.route("/studio", studioProposalRoutes());
   guarded.route("/mcp", mcpSkillRoutes());
   guarded.route("/mcp", mcpOAuthRoutes());
