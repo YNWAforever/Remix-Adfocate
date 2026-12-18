@@ -71,6 +71,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [expanded, setExpanded] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
+  const [offerUndo, setOfferUndo] = useState<string | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
@@ -115,7 +116,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         field.setSelectionRange(field.value.length, field.value.length);
       }
     }
-  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId]);
+  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId, dismissedVersion]);
+  useEffect(() => {
+    if (offerUndo && offerUndo !== campaign?.contextVersion) setOfferUndo(null);
+  }, [offerUndo, campaign?.contextVersion]);
 
   const dirty = editing ? campaignPlanFingerprint(editing.draft) !== campaignPlanFingerprint(editing.baseline) : false;
   const version = campaign?.contextVersion ?? null;
@@ -188,8 +192,21 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     if (!campaign) return;
     client.dismiss(threadId, campaign.contextVersion);
     setDismissedVersion(campaign.contextVersion);
+    setOfferUndo(campaign.contextVersion);
     setError("");
     onDismiss?.();
+    focusAfter.current = "heading";
+  }
+
+  function restoreOffer() {
+    if (!campaign || offerUndo !== campaign.contextVersion) {
+      setOfferUndo(null);
+      return;
+    }
+    client.restoreDismissal(threadId, campaign.contextVersion);
+    setDismissedVersion(null);
+    setOfferUndo(null);
+    focusAfter.current = "review";
   }
 
   function errorMessage(value: unknown) {
@@ -598,6 +615,21 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     </>;
   }
 
+  if (!campaign) return null;
+  const canRestoreOffer = Boolean(!plan && !editing && !deferProposal && offerUndo === campaign.contextVersion);
+  if (!visibleProposal && canRestoreOffer) {
+    return <section className="cs-campaign-plan is-suggestion" aria-label={tx("活動計劃建議", "Campaign plan suggestion")}>
+      <div className="cs-campaign-plan-copy">
+        <strong>{tx("計劃建議已隱藏", "Plan suggestion hidden")}</strong>
+        <small>{campaign.title}</small>
+      </div>
+      <div className="cs-campaign-plan-actions">
+        <button type="button" className="cs-campaign-plan-secondary" onClick={restoreOffer}>
+          <Undo2 aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
+        </button>
+      </div>
+    </section>;
+  }
   if (!visibleProposal || !campaign) return null;
   const suggestionCount = proposeCampaignPlan(campaign, locale, () => "suggested-step").steps.length;
   return <section className="cs-campaign-plan is-suggestion" aria-label={tx("活動計劃建議", "Campaign plan suggestion")}>

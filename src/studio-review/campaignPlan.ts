@@ -45,6 +45,9 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
     dismiss(threadId, campaignVersion) {
       dismissed.add(dismissalKey(threadId, campaignVersion));
     },
+    restoreDismissal(threadId, campaignVersion) {
+      dismissed.delete(dismissalKey(threadId, campaignVersion));
+    },
     save(input) {
       let draft;
       try {

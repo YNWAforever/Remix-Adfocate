@@ -12,6 +12,7 @@ When a conversation has a confirmed campaign and no plan yet, Studio offers a sh
 
 - **Review plan** opens an editor with suggested steps derived only from confirmed campaign details.
 - **Not now** hides that suggestion for the current campaign version in the current thread. A later campaign change can offer a fresh proposal.
+- **Restore suggestion** brings that same offer back while the campaign version is unchanged. A later campaign change clears it.
 - A pending campaign-context suggestion takes priority, so the plan proposal waits until the creator has handled the update card.
 
 The starter is deterministic. It uses listed deliverables first and turns known Caption, Shot list, Carousel, Invitation, script and video labels into localized actions. Custom deliverable labels stay editable and are not replaced with invented work. When no deliverables are listed, the starter offers a main-message step, channel planning steps and an optional fact or deadline check. It never copies key-fact values into the plan, invents promotions or adds unlisted deliverables. A plan can hold up to eight steps of up to 140 characters each.
