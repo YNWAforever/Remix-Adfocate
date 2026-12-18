@@ -301,7 +301,7 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
   });
 
-  it("undoes only the latest reply completion and clears that offer after another progress change", async () => {
+  it("undoes the latest reply completion, then undoes a later checkbox completion", async () => {
     const client = createReviewCampaignPlanClient();
     const current = context();
     await client.save({
@@ -322,8 +322,10 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("建立拍攝清單");
     fireEvent.click(screen.getByRole("button", { name: "標記為完成" }));
     fireEvent.click(screen.getAllByRole("checkbox")[2]);
-    expect(screen.queryByRole("button", { name: "復原完成" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原完成" }));
     expect(client.current("thread-a")?.steps[1].done).toBe(true);
+    expect(client.current("thread-a")?.steps[2].done).toBe(false);
+    expect(screen.queryByRole("button", { name: "復原完成" })).toBeNull();
   });
 
   it("ignores ordinary replies, edited step wording and outdated campaigns", async () => {
