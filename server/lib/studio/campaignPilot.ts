@@ -2,8 +2,10 @@ import { CREATOR_STUDIO_PLAN_SCOPE } from "../../../src/lib/planning/contracts.j
 import {
   createCampaignContext,
   normalizeCampaignDraft,
+  projectCampaignContextForPlanner,
   type CampaignContext,
   type CampaignContextDraft,
+  type CampaignContextProjection,
 } from "../../../src/lib/planning/campaignContext.js";
 import {
   campaignPlanIssue,
@@ -25,6 +27,13 @@ export type CampaignPilotRecord = Readonly<{
   plan: CampaignPlan | null;
   dismissedCampaignVersion: string | null;
   linkedStep: Readonly<{ planId: string; planRevision: number; stepId: string }> | null;
+}>;
+
+export type CampaignPilotProjection = Readonly<{
+  campaign: CampaignContextProjection;
+  campaignVersion: string;
+  planRevision: number | null;
+  linkedStep: Readonly<{ id: string; text: string }> | null;
 }>;
 
 export type CampaignPilotStore = {
@@ -74,6 +83,7 @@ export type CampaignPilotStore = {
     brandId: string | null;
     requestId: string;
   }): Promise<CampaignPilotRecord>;
+  project(actor: CampaignPilotActor, brandId: string | null): Promise<CampaignPilotProjection | null>;
 };
 
 export class CampaignPilotError extends Error {
@@ -295,6 +305,20 @@ export function createLocalCampaignPilotStore(): CampaignPilotStore {
       claim(input.actor, input.requestId, JSON.stringify(["clear-link"]));
       rows.set(key(input.actor, input.brandId), record);
       return record;
+    },
+    async project(actor, brandId) {
+      const current = rows.get(key(actor, brandId));
+      if (!current) return null;
+      const linked = current.plan && current.linkedStep && current.linkedStep.planId === current.plan.id
+        && current.linkedStep.planRevision === current.plan.revision
+        ? current.plan.steps.find(step => step.id === current.linkedStep?.stepId && !step.done)
+        : null;
+      return {
+        campaign: projectCampaignContextForPlanner(current.campaign),
+        campaignVersion: current.campaign.contextVersion,
+        planRevision: current.plan?.revision ?? null,
+        linkedStep: linked ? { id: linked.id, text: linked.text } : null,
+      };
     },
   };
 }
