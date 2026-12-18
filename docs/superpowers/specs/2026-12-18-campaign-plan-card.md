@@ -64,6 +64,7 @@ When the creator chooses **Add to chat** for a suggested next step, the preview 
 - **Mark step done** marks only that step complete, expands the plan, updates the completion count and refreshes the next-step suggestion.
 - **Undo completion** reverses the latest completion from either the reply prompt or a plan checkbox while the plan revision is unchanged. Unchecking a step, editing the plan, or removing it clears the offer.
 - **Not now** hides the prompt for that reply while leaving the step and its progress unchanged. A later qualifying reply can prompt again.
+- **Undo dismiss** restores that same prompt while the reply and unfinished step are unchanged. A later reply, progress edit, plan edit, or plan removal clears it.
 - A reply never marks a step complete automatically. The creator can also update the same checkbox in the plan.
 - Ordinary chat messages, replies to a request with no tracked step, completed steps, outdated plans, replies still waiting for a choice and incomplete streaming replies show no reply prompt.
 
