@@ -45,6 +45,7 @@ export function createStudioCampaignPilotRoutes(runtime: CampaignPilotRuntime | 
     }
     const actor = { workspaceId: c.get("workspaceId"), creatorId: c.get("userId") };
     const brandId = typeof body.brandId === "string" ? body.brandId : null;
+    const requestId = String(body.requestId);
     try {
       if (body.action === "save_campaign") {
         const record = await runtime.store.saveCampaign({
@@ -52,10 +53,48 @@ export function createStudioCampaignPilotRoutes(runtime: CampaignPilotRuntime | 
           brandId,
           expectedId: typeof body.expectedId === "string" ? body.expectedId : null,
           expectedRevision: Number(body.expectedRevision),
-          requestId: String(body.requestId),
+          requestId,
           draft: body.draft as never,
         });
         return c.json(record);
+      }
+      if (body.action === "save_plan") {
+        const record = await runtime.store.savePlan({
+          actor,
+          brandId,
+          expectedCampaignId: String(body.expectedCampaignId ?? ""),
+          expectedCampaignVersion: String(body.expectedCampaignVersion ?? ""),
+          expectedPlanRevision: Number(body.expectedPlanRevision),
+          requestId,
+          draft: body.draft as never,
+        });
+        return c.json(record);
+      }
+      if (body.action === "toggle_step") {
+        const record = await runtime.store.toggleStep({
+          actor,
+          brandId,
+          expectedPlanId: String(body.expectedPlanId ?? ""),
+          expectedPlanRevision: Number(body.expectedPlanRevision),
+          stepId: String(body.stepId ?? ""),
+          done: body.done === true,
+          requestId,
+        });
+        return c.json(record);
+      }
+      if (body.action === "link_step") {
+        const record = await runtime.store.linkStep({
+          actor,
+          brandId,
+          planId: String(body.planId ?? ""),
+          planRevision: Number(body.planRevision),
+          stepId: String(body.stepId ?? ""),
+          requestId,
+        });
+        return c.json(record);
+      }
+      if (body.action === "clear_link") {
+        return c.json(await runtime.store.clearLink({ actor, brandId, requestId }));
       }
       return c.json({ code: "INVALID_CAMPAIGN_CONTEXT" }, 400);
     } catch (error) {
