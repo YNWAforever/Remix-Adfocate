@@ -93,7 +93,7 @@ it("reads the scoped plan, dismissals and link and maps them into the preview co
       campaignTitle: "Weekend brunch",
       revision: 2,
       steps,
-      updatedAt: "2026-12-18T00:00:00Z",
+      updatedAt: "2026-12-18T00:00:00.000Z",
     },
     dismissedVersions: [version1],
     linkedStep: { planId: "plan-1", planRevision: 2, stepId: "caption" },
