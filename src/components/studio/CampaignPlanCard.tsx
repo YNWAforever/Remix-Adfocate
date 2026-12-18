@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ListChecks, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
@@ -76,6 +76,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [requestError, setRequestError] = useState("");
   const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [completionUndo, setCompletionUndo] = useState<{ planId: string; stepId: string; revision: number } | null>(null);
 
   useEffect(() => {
     onPlanChangeRef.current = onPlanChange;
@@ -124,6 +125,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       ? plan.steps.find(step => !step.done && step.id === pendingReply.stepId) ?? null
       : campaignPlanStepForRequest(pendingReply.message, plan))
     : null;
+  const canUndoCompletion = Boolean(plan && completionUndo && completionUndo.planId === plan.id
+    && completionUndo.revision === plan.revision
+    && plan.steps.some(step => step.id === completionUndo.stepId && step.done));
 
   function resetRequest() {
     setRequestStepId(null);
@@ -277,6 +281,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setSuppressedNextKey(null);
       resetRequest();
       setError("");
+      setCompletionUndo(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -286,6 +291,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   function toggleStep(stepId: string, done: boolean) {
     if (!plan) return;
     if (requestStepId) resetRequest();
+    setCompletionUndo(null);
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done });
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
@@ -302,10 +308,30 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done: true });
       setPlan(updated);
+      setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision });
       setExpanded(true);
       setError("");
       focusAfter.current = "heading";
     } catch (value) {
+      setError(errorMessage(value));
+      setExpanded(true);
+    }
+  }
+
+  function undoCompletion() {
+    if (!plan || !completionUndo || completionUndo.planId !== plan.id || completionUndo.revision !== plan.revision) {
+      setCompletionUndo(null);
+      return;
+    }
+    try {
+      const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId: completionUndo.stepId, done: false });
+      setPlan(updated);
+      setCompletionUndo(null);
+      setExpanded(true);
+      setError("");
+      focusAfter.current = "heading";
+    } catch (value) {
+      setCompletionUndo(null);
       setError(errorMessage(value));
       setExpanded(true);
     }
@@ -366,6 +392,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setSuppressedNextKey(null);
       resetRequest();
       setError("");
+      setCompletionUndo(null);
       onDismiss?.();
     } catch (value) {
       setError(errorMessage(value));
@@ -439,6 +466,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
             <p className="cs-campaign-plan-meta" aria-live="polite">{plan.campaignTitle} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
           </div>
         </div>
+        {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
+          <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+        </button>}
         <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
           onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
       </header>

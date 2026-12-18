@@ -301,6 +301,31 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
   });
 
+  it("undoes only the latest reply completion and clears that offer after another progress change", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [
+        { id: "caption", text: "撰寫文案", done: true },
+        { id: "shot-list", text: "建立拍攝清單", done: false },
+        { id: "review", text: "分享前核對重要資料", done: false },
+      ] },
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "reply-user-1", message: "請整理拍攝清單。", stepId: "shot-list" }}/>);
+    fireEvent.click(screen.getByRole("button", { name: "標記為完成" }));
+    expect(client.current("thread-a")?.steps[1].done).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "復原完成" }));
+    expect(client.current("thread-a")?.steps[1].done).toBe(false);
+    expect(screen.queryByRole("button", { name: "復原完成" })).toBeNull();
+    expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("建立拍攝清單");
+    fireEvent.click(screen.getByRole("button", { name: "標記為完成" }));
+    fireEvent.click(screen.getAllByRole("checkbox")[2]);
+    expect(screen.queryByRole("button", { name: "復原完成" })).toBeNull();
+    expect(client.current("thread-a")?.steps[1].done).toBe(true);
+  });
+
   it("ignores ordinary replies, edited step wording and outdated campaigns", async () => {
     const client = createReviewCampaignPlanClient();
     const current = context();

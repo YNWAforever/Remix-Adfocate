@@ -77,6 +77,10 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(plan).toContainText(en ? "2 of 4 done" : "2 / 4 已完成");
       await expect(plan.getByRole("group", { name: en ? "Next-step suggestion" : "下一步建議" }))
         .toContainText(en ? "Adapt the deliverables for Reels" : "調整交付內容以配合 Reels");
+      await plan.getByRole("button", { name: en ? "Undo completion" : "復原完成", exact: true }).click();
+      await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
+      await expect(replyPrompt).toBeVisible();
+      await expect(plan.getByRole("button", { name: en ? "Undo completion" : "復原完成" })).toHaveCount(0);
       expect(page.url()).toBe(thread);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
