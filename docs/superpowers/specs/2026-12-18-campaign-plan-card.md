@@ -31,6 +31,7 @@ After confirmation, the plan appears as a compact card above the campaign chip i
 - **View plan** reveals checkboxes for each step. Checking a step updates the count and is stored in the tab-local preview client.
 - **Edit plan** reopens the steps, preserves completion for retained step IDs and requires confirmation.
 - **Remove plan** asks before clearing the plan and its checked progress.
+- **Undo removal** restores that plan, including checked progress, while no newer plan has been saved. Confirming another plan clears the offer.
 
 The plan is stored per thread in the preview client, so changing tabs or returning to a thread in the same tab load retains it. Refreshing the page resets the preview, matching the existing campaign context sample. Production persistence remains behind the separate protected database release gates.
 

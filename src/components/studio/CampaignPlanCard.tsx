@@ -72,6 +72,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [offerUndo, setOfferUndo] = useState<string | null>(null);
+  const [removedPlan, setRemovedPlan] = useState<{ plan: CampaignPlan; dismissedVersion: string } | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
@@ -316,6 +317,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setCompletionUndo(null);
       setDismissedReplyUndo(null);
       setSuggestionUndo(null);
+      setRemovedPlan(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -453,10 +455,13 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function removePlan() {
     if (!plan) return;
+    const dismissed = campaign?.contextVersion ?? plan.campaignVersion;
     try {
       client.remove({ threadId, expectedRevision: plan.revision });
-      client.dismiss(threadId, campaign?.contextVersion ?? plan.campaignVersion);
-      if (campaign) setDismissedVersion(campaign.contextVersion);
+      client.dismiss(threadId, dismissed);
+      if (campaign) setDismissedVersion(dismissed);
+      setRemovedPlan({ plan, dismissedVersion: dismissed });
+      setOfferUndo(null);
       setPlan(null);
       setExpanded(false);
       setConfirmRemove(false);
@@ -468,6 +473,36 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setSuggestionUndo(null);
       onDismiss?.();
     } catch (value) {
+      setError(errorMessage(value));
+    }
+  }
+
+  function undoRemoval() {
+    if (!removedPlan || client.current(threadId)) {
+      setRemovedPlan(null);
+      return;
+    }
+    try {
+      const restored = client.save({
+        threadId,
+        brandId: removedPlan.plan.brandId,
+        expectedRevision: 0,
+        reference: {
+          campaignId: removedPlan.plan.campaignId,
+          campaignVersion: removedPlan.plan.campaignVersion,
+          campaignTitle: removedPlan.plan.campaignTitle,
+        },
+        draft: { steps: removedPlan.plan.steps.map(step => ({ id: step.id, text: step.text, done: step.done })) },
+      });
+      client.restoreDismissal(threadId, removedPlan.dismissedVersion);
+      setDismissedVersion(current => current === removedPlan.dismissedVersion ? null : current);
+      setPlan(restored);
+      setRemovedPlan(null);
+      setExpanded(true);
+      setError("");
+      focusAfter.current = "heading";
+    } catch (value) {
+      setRemovedPlan(null);
       setError(errorMessage(value));
     }
   }
@@ -615,6 +650,19 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     </>;
   }
 
+  if (removedPlan && !plan && !editing) {
+    return <section className="cs-campaign-plan is-active" aria-label={tx("活動計劃", "Campaign plan")}>
+      <div className="cs-campaign-plan-copy">
+        <strong>{tx("計劃已移除", "Plan removed")}</strong>
+        <small>{removedPlan.plan.campaignTitle}</small>
+      </div>
+      <div className="cs-campaign-plan-actions">
+        <button type="button" className="cs-campaign-plan-secondary" onClick={undoRemoval}>
+          <Undo2 aria-hidden="true"/>{tx("復原移除", "Undo removal")}
+        </button>
+      </div>
+    </section>;
+  }
   if (!campaign) return null;
   const canRestoreOffer = Boolean(!plan && !editing && !deferProposal && offerUndo === campaign.contextVersion);
   if (!visibleProposal && canRestoreOffer) {
