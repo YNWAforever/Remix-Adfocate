@@ -35,9 +35,9 @@ type CampaignPlanProps = {
   campaign: CampaignContext | null;
   deferProposal?: boolean;
   requestDisabled?: boolean;
-  pendingReply?: { id: string; message: string } | null;
+  pendingReply?: { id: string; message: string; stepId?: string | null } | null;
   onPlanChange?: (plan: CampaignPlan | null) => void;
-  onUseRequest?: (request: string) => boolean;
+  onUseRequest?: (request: string, stepId: string) => boolean;
   onDismiss?: () => void;
 };
 
@@ -120,7 +120,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const nextSuggestionVisible = Boolean(expanded && plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
     && !outdated && doneCount > 0 && doneCount < plan.steps.length && !confirmRemove);
   const replyStep = plan && pendingReply && pendingReply.id !== dismissedReplyId && !editing && !outdated && !requestStepId
-    ? campaignPlanStepForRequest(pendingReply.message, plan) : null;
+    ? (pendingReply.stepId
+      ? plan.steps.find(step => !step.done && step.id === pendingReply.stepId) ?? null
+      : campaignPlanStepForRequest(pendingReply.message, plan))
+    : null;
 
   function resetRequest() {
     setRequestStepId(null);
@@ -340,7 +343,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       requestField.current?.focus();
       return;
     }
-    const added = onUseRequest ? onUseRequest(request) : true;
+    const added = onUseRequest ? onUseRequest(request, nextStep.id) : true;
     if (!added) {
       setRequestError(tx("你的訊息草稿太長。請縮短後再加入這則要求。", "Your message draft is too long. Shorten it before adding this request."));
       requestField.current?.focus();

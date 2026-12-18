@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, ListChecks, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { STUDIO_SKILL_PLANNER_PREVIEW } from "@/lib/features";
 import { createStudioSkillPlanClient } from "@/lib/studio/skillPlanClient";
@@ -395,6 +395,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
   const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
+  const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
@@ -410,6 +411,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
   const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
+  const lastSentPlanStep = useRef<{ planId: string; stepId: string } | null>(null);
+  const linkedDraftStep = linkedPlanStep && activeCampaignPlan && linkedPlanStep.planId === activeCampaignPlan.id
+    ? activeCampaignPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
+    : null;
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -718,6 +723,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
+    if (linkedDraftStep && linkedPlanStep) lastSentPlanStep.current = linkedPlanStep;
+    else if (pendingChat?.message !== message) lastSentPlanStep.current = null;
+    setLinkedPlanStep(null);
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback("");
@@ -1103,8 +1111,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
   const previousMessage = detail.messages.at(-2);
+  const pendingPlan = lastSentPlanStep.current;
   const pendingReply = ready && chatVisible && !choices.length && !partialContinuation && previousMessage?.role === "user"
-    ? { id: previousMessage.id, message: previousMessage.content } : null;
+    ? {
+        id: previousMessage.id,
+        message: previousMessage.content,
+        stepId: pendingPlan && activeCampaignPlan && pendingPlan.planId === activeCampaignPlan.id ? pendingPlan.stepId : null,
+      } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
   const nextSuggestions = nextSkill
@@ -1217,8 +1230,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     return true;
   }
 
-  function insertCampaignRequest(text: string) {
+  function insertCampaignRequest(text: string, stepId: string) {
     if (busy || !appendToDraft(text)) return false;
+    setLinkedPlanStep(activeCampaignPlan ? { planId: activeCampaignPlan.id, stepId } : null);
     if (!split) setTab("chat");
     requestAnimationFrame(() => {
       const field = composer.current;
@@ -1552,6 +1566,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           replaceInput(beforeAddition.input);
           setSelection(beforeAddition.selection);
           setBeforeAddition(null);
+          setLinkedPlanStep(null);
           setTooLong(false);
           composer.current?.focus({ preventScroll: true });
         }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
@@ -1560,6 +1575,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         <span>{tx("已清空草稿", "Draft cleared")}</span>
         <button type="button" className="cs-quiet" onClick={restoreClearedDraft}>
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
+        </button>
+      </div>}
+      {linkedDraftStep && <div className="cs-plan-draft-link" role="status">
+        <ListChecks aria-hidden="true"/>
+        <span>{tx(`下一步：${linkedDraftStep.text}`, `Next step: ${linkedDraftStep.text}`)}</span>
+        <button type="button" aria-label={tx("移除步驟連結", "Remove step link")} onClick={() => setLinkedPlanStep(null)}>
+          <X aria-hidden="true"/>
         </button>
       </div>}
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
@@ -1596,6 +1618,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             };
           }
           setInput(value);
+          if (!value) setLinkedPlanStep(null);
           clearSuggestions();
           setRetryMessage(null);
           if (planState?.phase === "preview" && value !== planState.message) setPlanState(null);

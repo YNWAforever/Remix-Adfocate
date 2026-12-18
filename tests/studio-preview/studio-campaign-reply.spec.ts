@@ -53,12 +53,18 @@ for (const width of [320, 375, 768, 1280]) {
       const requestField = plan.getByRole("textbox", { name: en ? "Message for this step" : "下一步訊息", exact: true });
       await expect(requestField).toBeFocused();
       const editedRequest = en
-        ? "Help me with the next campaign step: “Create the shot list”. The deadline is 2026-12-20. Please ask for my opening hours first."
-        : "請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。請先問我營業時間。";
+        ? "Please ask for my opening hours, then help me create a shot list for the campaign."
+        : "請先問我營業時間，再幫我整理一份拍攝清單。";
       await requestField.fill(editedRequest);
       await plan.getByRole("button", { name: en ? "Add to chat" : "加入對話", exact: true }).click();
       await expect(draft).toHaveValue(editedRequest);
+      const draftLink = page.locator(".cs-plan-draft-link");
+      await expect(draftLink).toContainText(en ? "Next step: Create the shot list" : "下一步：建立拍攝清單");
+      const rewrittenRequest = en ? "Please keep it simple and help me build the shot list." : "請用簡單易明的方式幫我整理拍攝清單。";
+      await draft.fill(rewrittenRequest);
+      await expect(draftLink).toContainText(en ? "Next step: Create the shot list" : "下一步：建立拍攝清單");
       await draft.press("Enter");
+      await expect(draftLink).toHaveCount(0);
 
       const replyPrompt = page.getByRole("region", { name: en ? "Plan step reply" : "計劃步驟回覆" });
       await expect(replyPrompt).toBeVisible({ timeout: 15000 });

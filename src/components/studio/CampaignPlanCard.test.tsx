@@ -209,7 +209,7 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(message).toHaveFocus());
     fireEvent.change(message, { target: { value: "請先問我營業時間，再幫我整理拍攝清單。" } });
     fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
-    expect(onUseRequest).toHaveBeenCalledWith("請先問我營業時間，再幫我整理拍攝清單。");
+    expect(onUseRequest).toHaveBeenCalledWith("請先問我營業時間，再幫我整理拍攝清單。", "shot-list");
     expect(onUseRequest).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("textbox", { name: "下一步訊息" })).toBeNull();
     expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
@@ -263,7 +263,7 @@ describe("CampaignPlanCard", () => {
     expect(onUseRequest).not.toHaveBeenCalled();
     fireEvent.change(message, { target: { value: "幫我核對重要資料" } });
     fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
-    expect(onUseRequest).toHaveBeenCalledWith("幫我核對重要資料");
+    expect(onUseRequest).toHaveBeenCalledWith("幫我核對重要資料", "review");
     expect(screen.getByRole("alert")).toHaveTextContent("你的訊息草稿太長");
     expect(message).toBeVisible();
     expect(message).toHaveFocus();
@@ -272,7 +272,7 @@ describe("CampaignPlanCard", () => {
   it("offers to mark the linked plan step done after a reply and remembers dismissal for that reply", async () => {
     const client = createReviewCampaignPlanClient();
     const current = context();
-    const saved = await client.save({
+    await client.save({
       threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
       draft: { steps: [
         { id: "caption", text: "撰寫文案", done: true },
@@ -280,9 +280,9 @@ describe("CampaignPlanCard", () => {
         { id: "review", text: "分享前核對重要資料", done: false },
       ] },
     });
-    const request = suggestCampaignNextRequest(saved.steps[1], "zh", current.deadline);
+    const rewritten = "請先問我營業時間，再幫我整理拍攝清單。";
     const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
-      pendingReply={{ id: "reply-user-1", message: request }}/>);
+      pendingReply={{ id: "reply-user-1", message: rewritten, stepId: "shot-list" }}/>);
     const prompt = () => screen.queryByRole("region", { name: "計劃步驟回覆" });
     expect(prompt()).toHaveTextContent("回覆已準備好");
     expect(prompt()).toHaveTextContent("完成「建立拍攝清單」？");
@@ -291,7 +291,7 @@ describe("CampaignPlanCard", () => {
     expect(client.current("thread-a")?.steps[1].done).toBe(false);
     await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
-      pendingReply={{ id: "reply-user-2", message: request }}/>);
+      pendingReply={{ id: "reply-user-2", message: rewritten, stepId: "shot-list" }}/>);
     expect(prompt()).toHaveTextContent("建立拍攝清單");
     fireEvent.click(within(prompt()!).getByRole("button", { name: "標記為完成" }));
     expect(prompt()).toBeNull();
@@ -312,6 +312,9 @@ describe("CampaignPlanCard", () => {
     const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
       pendingReply={{ id: "ordinary", message: "幫我建立拍攝清單" }}/>);
     expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "marker", message: request }}/>);
+    expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("建立拍攝清單");
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
       pendingReply={{ id: "edited", message: request.replace("建立拍攝清單", "整理拍攝清單") }}/>);
     expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();

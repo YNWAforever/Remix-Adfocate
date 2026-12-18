@@ -57,15 +57,18 @@ The generated request asks for missing details to be clarified and makes no clai
 
 ## Reply-linked step confirmation
 
-When the creator sends an edited next-step request that still contains the generated step marker, the preview replies in the same thread. After a final reply is ready, the plan card offers a short confirmation above the active plan.
+When the creator chooses **Add to chat** for a suggested next step, the preview records that unfinished plan step with the composer draft and shows a compact removable chip naming it. The creator can rewrite the request in their own words, and the association stays with the visible chip.
 
+- Sending moves the association to that request. After a final reply is ready, the plan card offers a short confirmation above the active plan.
 - The prompt names the linked unfinished step and asks whether it is finished.
 - **Mark step done** marks only that step complete, expands the plan, updates the completion count and refreshes the next-step suggestion.
 - **Not now** hides the prompt for that reply while leaving the step and its progress unchanged. A later qualifying reply can prompt again.
 - A reply never marks a step complete automatically. The creator can also update the same checkbox in the plan.
-- Ordinary chat messages, requests whose generated step wording was replaced, completed steps, outdated plans, replies still waiting for a choice and incomplete streaming replies show no reply prompt.
+- Ordinary chat messages, replies to a request with no tracked step, completed steps, outdated plans, replies still waiting for a choice and incomplete streaming replies show no reply prompt.
 
-The preview links the reply by matching the exact generated request marker and quoted step text against the active confirmed plan. If the creator removes that marker or rewrites the quoted step, the message stays ordinary chat and does not claim a plan association.
+Clearing the composer, using **Undo addition** or removing the step-link chip unlinks the draft. The chip stays hidden with the plan card while the narrow brief sheet is open and returns with the draft when the creator goes back to chat.
+
+For restored or older preview replies without tracked draft state, Studio falls back to matching the exact generated request marker and quoted unfinished step. If that marker or quoted wording is missing, the reply stays ordinary chat and does not claim a plan association.
 
 ## Brief handoff
 
@@ -83,10 +86,10 @@ On narrow layouts the brief opens as a full-height sheet. The plan and reply-rea
 ## Boundaries
 
 - The card is supplied only by the isolated Studio review client. Production sessions do not receive the plan client and keep their existing behavior. The campaign-plan brief section appears only in that preview and only when the plan matches the active campaign context.
-- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically. Reply prompts never mark a step done without an explicit click.
+- All plan steps are creator-reviewable labels. Checking a step records progress only and does not generate content, save a brief, publish, schedule or submit work. Next-step suggestions only prepare editable composer text and never send a message automatically. Reply prompts never mark a step done without an explicit click. The draft step-link chip is local to the preview composer and disappears when the request is sent or unlinked.
 - The preview client makes no network calls and keeps no browser storage for plans. Its reply prompt is part of the deterministic sample conversation. Generated brief content remains a local editable snapshot and never saves automatically.
 - The feature does not depend on the inactive campaign persistence proposal, and it does not activate it.
 
 ## Verification
 
-Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking, brief formatting and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, updating progress only after the creator confirms a reply, and carrying the current plan into an editable unsaved shooting outline without later silent rewrites. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
+Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking, brief formatting and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, keeping the chosen plan step linked through a full natural-language rewrite, clearing that link on undo, updating progress only after the creator confirms a reply, and carrying the current plan into an editable unsaved shooting outline without later silent rewrites. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
