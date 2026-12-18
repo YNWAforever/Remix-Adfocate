@@ -289,10 +289,16 @@ describe("CampaignPlanCard", () => {
     fireEvent.click(within(prompt()!).getByRole("button", { name: "先不用" }));
     expect(prompt()).toBeNull();
     expect(client.current("thread-a")?.steps[1].done).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "復原略過" }));
+    expect(prompt()).toHaveTextContent("建立拍攝清單");
+    expect(screen.queryByRole("button", { name: "復原略過" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "標記為完成" })).toHaveFocus());
+    fireEvent.click(within(prompt()!).getByRole("button", { name: "先不用" }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus());
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
       pendingReply={{ id: "reply-user-2", message: rewritten, stepId: "shot-list" }}/>);
     expect(prompt()).toHaveTextContent("建立拍攝清單");
+    expect(screen.queryByRole("button", { name: "復原略過" })).toBeNull();
     fireEvent.click(within(prompt()!).getByRole("button", { name: "標記為完成" }));
     expect(prompt()).toBeNull();
     expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("2 / 3 已完成");

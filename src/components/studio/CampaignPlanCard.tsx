@@ -61,6 +61,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const keepButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const nextReviewButton = useRef<HTMLButtonElement>(null);
+  const replyDoneButton = useRef<HTMLButtonElement>(null);
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
   const focusAfter = useRef<string | null>(null);
@@ -75,6 +76,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
   const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
+  const [dismissedReplyUndo, setDismissedReplyUndo] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [completionUndo, setCompletionUndo] = useState<{ planId: string; stepId: string; revision: number } | null>(null);
 
@@ -87,6 +89,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   }, [plan]);
 
   useEffect(() => {
+    if (dismissedReplyUndo && pendingReply?.id !== dismissedReplyUndo) setDismissedReplyUndo(null);
+  }, [pendingReply?.id, dismissedReplyUndo]);
+
+  useEffect(() => {
     const target = focusAfter.current;
     if (!target) return;
     focusAfter.current = null;
@@ -96,6 +102,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     else if (target === "keep") keepButton.current?.focus({ preventScroll: true });
     else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
     else if (target === "next-review") nextReviewButton.current?.focus({ preventScroll: true });
+    else if (target === "reply") replyDoneButton.current?.focus({ preventScroll: true });
     else if (target === "request") {
       requestField.current?.focus({ preventScroll: true });
       requestField.current?.setSelectionRange(requestField.current.value.length, requestField.current.value.length);
@@ -128,6 +135,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const canUndoCompletion = Boolean(plan && completionUndo && completionUndo.planId === plan.id
     && completionUndo.revision === plan.revision
     && plan.steps.some(step => step.id === completionUndo.stepId && step.done));
+  const canUndoDismiss = Boolean(plan && pendingReply && dismissedReplyUndo === pendingReply.id && dismissedReplyId === pendingReply.id
+    && !editing && !outdated && !requestStepId && (pendingReply.stepId
+      ? plan.steps.some(step => !step.done && step.id === pendingReply.stepId)
+      : Boolean(campaignPlanStepForRequest(pendingReply.message, plan))));
 
   function resetRequest() {
     setRequestStepId(null);
@@ -282,6 +293,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       resetRequest();
       setError("");
       setCompletionUndo(null);
+      setDismissedReplyUndo(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -296,6 +308,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
       setPlan(updated);
       setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision } : null);
+      setDismissedReplyUndo(null);
       setError("");
     } catch (value) {
       setError(errorMessage(value));
@@ -309,6 +322,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done: true });
       setPlan(updated);
       setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision });
+      setDismissedReplyUndo(null);
       setExpanded(true);
       setError("");
       focusAfter.current = "heading";
@@ -335,6 +349,23 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setError(errorMessage(value));
       setExpanded(true);
     }
+  }
+
+  function dismissReplyPrompt() {
+    if (!pendingReply) return;
+    setDismissedReplyId(pendingReply.id);
+    setDismissedReplyUndo(pendingReply.id);
+    focusAfter.current = "heading";
+  }
+
+  function undoDismissReply() {
+    if (!pendingReply || dismissedReplyUndo !== pendingReply.id) {
+      setDismissedReplyUndo(null);
+      return;
+    }
+    setDismissedReplyId(null);
+    setDismissedReplyUndo(null);
+    focusAfter.current = "reply";
   }
 
   function reviewNextRequest() {
@@ -393,6 +424,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       resetRequest();
       setError("");
       setCompletionUndo(null);
+      setDismissedReplyUndo(null);
       onDismiss?.();
     } catch (value) {
       setError(errorMessage(value));
@@ -451,8 +483,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         </div>
         <div className="cs-campaign-plan-actions">
           <button type="button" className="cs-campaign-plan-secondary"
-            onClick={() => { focusAfter.current = "heading"; setDismissedReplyId(pendingReply.id); }}>{tx("先不用", "Not now")}</button>
-          <button type="button" className="cs-campaign-plan-primary" onClick={() => markReplyStepDone(replyStep.id)}>
+            onClick={dismissReplyPrompt}>{tx("先不用", "Not now")}</button>
+          <button ref={replyDoneButton} type="button" className="cs-campaign-plan-primary" onClick={() => markReplyStepDone(replyStep.id)}>
             <Check aria-hidden="true"/>{tx("標記為完成", "Mark step done")}
           </button>
         </div>
@@ -468,6 +500,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         </div>
         {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
           <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+        </button>}
+        {canUndoDismiss && <button type="button" className="cs-campaign-plan-secondary" onClick={undoDismissReply}>
+          <Undo2 aria-hidden="true"/>{tx("復原略過", "Undo dismiss")}
         </button>}
         <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
           onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
