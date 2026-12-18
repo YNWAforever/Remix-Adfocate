@@ -43,6 +43,7 @@ export type CampaignPlanClient = {
   current(threadId: string): CampaignPlan | null;
   isDismissed(threadId: string, campaignVersion: string): boolean;
   dismiss(threadId: string, campaignVersion: string): void;
+  restoreDismissal(threadId: string, campaignVersion: string): void;
   save(input: {
     threadId: string;
     brandId: string | null;

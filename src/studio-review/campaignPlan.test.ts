@@ -61,6 +61,9 @@ describe("review campaign plan client", () => {
     const client = createReviewCampaignPlanClient();
     client.dismiss("thread-a", reference.campaignVersion);
     expect(client.isDismissed("thread-a", reference.campaignVersion)).toBe(true);
+    client.restoreDismissal("thread-a", reference.campaignVersion);
+    expect(client.isDismissed("thread-a", reference.campaignVersion)).toBe(false);
+    client.dismiss("thread-a", reference.campaignVersion);
     expect(client.isDismissed("thread-b", reference.campaignVersion)).toBe(false);
     expect(client.isDismissed("thread-a", "another-version")).toBe(false);
     const saved = client.save({ threadId: "thread-a", brandId: null, expectedRevision: 0, reference, draft: { steps } });

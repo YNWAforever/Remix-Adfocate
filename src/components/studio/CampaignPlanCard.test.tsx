@@ -35,7 +35,7 @@ describe("CampaignPlanCard", () => {
   beforeEach(() => { language.lang = "zh"; });
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it("offers a plan after campaign confirmation, remembers Not now and reappears after a campaign change", () => {
+  it("offers a plan after campaign confirmation, remembers Not now and reappears after a campaign change", async () => {
     const client = createReviewCampaignPlanClient();
     const onDismiss = vi.fn();
     const first = context();
@@ -47,9 +47,15 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("週末早午餐 · 4 個建議步驟");
     expect(client.current("thread-a")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "先不用" }));
-    expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
+    expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("計劃建議已隱藏");
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(client.isDismissed("thread-a", first.contextVersion)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("為這次活動編排步驟？");
+    expect(client.isDismissed("thread-a", first.contextVersion)).toBe(false);
+    expect(screen.queryByRole("button", { name: "復原建議" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "檢視計劃" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "先不用" }));
     const updated = context({ revision: 2, updatedAt: "2026-12-18T01:00:00Z", title: "週末早午餐及試飲" });
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onDismiss={onDismiss}/>);
     expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("週末早午餐及試飲 · 4 個建議步驟");
