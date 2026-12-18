@@ -19,6 +19,8 @@ The inactive service in `server/lib/studio/campaignPlanService.ts` first checks 
 
 The guarded preview runtime in `server/lib/studio/campaignPlanPreview.ts` admits its host-injected routes only on a Vercel preview deployment with `STUDIO_CAMPAIGN_PLAN_PREVIEW=true` and an exact workspace/creator allowlist in `STUDIO_CAMPAIGN_PLAN_PREVIEW_ACTORS`. The database client must be composed and injected by the host; production entrypoints pass nothing, so both the gate and routes stay closed. The routes in `server/routes/studioCampaignPlanPreview.ts` accept the actor from `workspaceAuth` and never accept a brand override from the request body.
 
+The browser adapter in `src/lib/studio/campaignPlanPreviewClient.ts` maps those route contracts into async read and command calls. The default app does not mount the guarded routes or supply this client to any screen.
+
 All four tables enable row-level security. The proposal revokes inherited default grants from the API roles. The service role can read plans, dismissals and links directly and can call the owner-checked functions. It cannot read receipts or write any plan table directly. Browser roles cannot read or execute any proposed object. Every function uses an empty search path and locks the creator row before checking ownership. Only an approved server transport may call the functions.
 
 ## Revisions and privacy
