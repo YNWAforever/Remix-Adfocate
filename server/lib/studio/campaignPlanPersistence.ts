@@ -133,7 +133,7 @@ function parsePlan(value: unknown, expected: { id?: string; threadId: string; br
     campaignTitle,
     revision: planRevision,
     steps: Object.freeze(normalized.steps.map(step => Object.freeze({ ...step }))),
-    updatedAt,
+    updatedAt: new Date(Date.parse(updatedAt)).toISOString(),
   });
 }
 
