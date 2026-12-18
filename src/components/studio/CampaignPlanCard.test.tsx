@@ -183,7 +183,12 @@ describe("CampaignPlanCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "移除活動計劃" }));
     expect(client.current("thread-a")).toBeNull();
     expect(onDismiss).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("region", { name: "活動計劃" })).toBeNull();
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("計劃已移除");
+    fireEvent.click(screen.getByRole("button", { name: "復原移除" }));
+    expect(client.current("thread-a")?.steps).toHaveLength(4);
+    expect(client.current("thread-a")?.steps[0]).toMatchObject({ text: "撰寫文案", done: false });
+    expect(screen.queryByRole("button", { name: "復原移除" })).toBeNull();
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
     expect(screen.queryByRole("region", { name: "活動計劃建議" })).toBeNull();
   });
 
