@@ -2047,6 +2047,65 @@ it("links a sent campaign plan request to its reply and updates progress only af
   expect(screen.getByRole("group",{name:"下一步建議"})).toHaveTextContent("調整交付內容以配合 Reels");
 });
 
+it("uses a confirmed angle for the first step and a new brief, leaving existing work intact after a campaign change", async () => {
+  const review = createReviewClient();
+  if (!review.campaign || !review.campaignPlan) throw new Error("Missing campaign clients");
+  await review.campaign.save({
+    requestId: "campaign-angle", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch", objective: "Bring weekend visitors in", audience: "附近大學生",
+      channels: ["Instagram"], deliverables: ["Caption"], keyFacts: ["十點開門"], deadline: "2026-12-20",
+    },
+  });
+  h.detail = { ...h.detail!, messages: [], briefs: [] };
+  const restore = mockStudioDialog();
+  try {
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    await screen.findByRole("region", { name: "活動計劃建議" });
+    const draft = screen.getByRole("textbox", { name: "繼續討論" });
+    fireEvent.change(draft, { target: { value: "保留我的草稿" } });
+    click("檢視計劃");
+    click("確認計劃");
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
+    click("選擇活動角度");
+    click(/附近大學生/);
+    const angle = "從大學生週末的第一杯咖啡說起";
+    fireEvent.change(screen.getByRole("textbox", { name: "活動角度" }), { target: { value: angle } });
+    click("使用這個角度");
+    expect(draft).toHaveValue("保留我的草稿");
+    click("檢視要求");
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain("撰寫文案");
+    expect(request.value).toContain("活動角度：" + angle);
+    const combined = "保留我的草稿\n" + request.value;
+    click("加入對話");
+    expect(draft).toHaveValue(combined);
+    expect(review.campaignPlan.current("thread")?.steps[0].done).toBe(false);
+    expect(screen.getByText("下一步：撰寫文案", { exact: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    click("建立拍攝範本");
+    const direction = () => (screen.getByRole("textbox", { name: "段落 1" }) as HTMLTextAreaElement).value;
+    expect(direction()).toContain("活動角度：" + angle);
+    const original = direction();
+    fireEvent.click(screen.getByRole("tab", { name: "討論" }));
+    click("活動背景：Weekend brunch");
+    fireEvent.change(screen.getByRole("textbox", { name: "活動名稱" }), { target: { value: "Weekend tasting" } });
+    click("儲存活動背景");
+    await screen.findByText(/活動背景已更新，這個計劃/);
+    expect(screen.queryByRole("button", { name: "修改活動角度" })).toBeNull();
+    expect(screen.queryByText("下一步：撰寫文案", { exact: true })).toBeNull();
+    expect(draft).toHaveValue(combined);
+    click("檢視新計劃");
+    click("確認計劃");
+    click("檢視要求");
+    expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).not.toContain(angle);
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    expect(direction()).toBe(original);
+    expect(h.mutate).not.toHaveBeenCalled();
+  } finally { restore(); }
+});
+
 it("keeps a confirmed campaign plan in the chat and flags it after the campaign changes",async()=>{
   const review=createReviewClient();
   if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan client");
@@ -2108,6 +2167,7 @@ it("keeps a confirmed campaign plan in the chat and flags it after the campaign 
     expect(draft).toHaveValue("Keep my unsent note");
     expect(screen.queryByText("已加入草稿")).toBeNull();
     expect(screen.queryByText("下一步：建立拍攝清單",{exact:true})).toBeNull();
+    expect(within(planRegion()).getByRole("group",{name:"下一步建議"})).toHaveTextContent("建立拍攝清單");
 
     fireEvent.click(screen.getByRole("button",{name:"活動背景：Weekend brunch"}));
     const dialog=screen.getByRole("dialog",{name:"活動背景"});

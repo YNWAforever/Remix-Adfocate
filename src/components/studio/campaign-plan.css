@@ -9,6 +9,12 @@
   background: #fcfaff;
   color: var(--a-ink);
 }
+.cs-campaign-plan.is-active {
+  max-height: min(44dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+}
 .cs-campaign-plan.is-suggestion {
   border-color: #e7d5df;
   background: #fcf8fb;
@@ -394,7 +400,13 @@
   border-radius: 11px;
   background: #fcf7fa;
 }
+.cs-campaign-plan-next {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
 .cs-campaign-plan-next-copy {
+  flex: 1 1 200px;
   display: grid;
   gap: 2px;
   min-width: 0;
@@ -420,6 +432,7 @@
   overflow-wrap: anywhere;
 }
 .cs-campaign-plan-next-actions {
+  margin-inline-start: auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -435,7 +448,10 @@
   font-weight: 650;
   line-height: 1.4;
 }
-.cs-campaign-plan-request textarea {
+.studio .cs-composer .cs-campaign-plan-request textarea {
+  field-sizing: fixed;
+  height: clamp(80px, 14dvh, 140px);
+  margin: 0;
   width: 100%;
   min-width: 0;
   min-height: 74px;
@@ -449,7 +465,7 @@
   line-height: 1.5;
   resize: vertical;
 }
-.cs-campaign-plan-request textarea:focus-visible {
+.studio .cs-composer .cs-campaign-plan-request textarea:focus-visible {
   outline: 2px solid var(--a-magenta);
   outline-offset: 1px;
 }
@@ -461,6 +477,10 @@
   color: #35531e;
   font-size: 12px;
   line-height: 1.45;
+}
+@media (max-width: 600px) {
+  .studio .cs-composer:has(.cs-campaign-plan) > textarea { max-height: 14dvh; }
+  .cs-campaign-plan-next-actions { flex: 1 1 auto; }
 }
 @media (max-width: 420px) {
   .cs-campaign-plan {

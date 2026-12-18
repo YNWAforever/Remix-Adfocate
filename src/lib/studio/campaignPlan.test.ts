@@ -176,6 +176,18 @@ describe("campaign next-step requests", () => {
       .toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
   });
 
+  it("fits the longest step and confirmed angle into a request with the deadline intact", () => {
+    const step = { id: "caption", text: "文".repeat(140), done: false };
+    const angle = "🍵".repeat(180);
+    for (const locale of ["en", "zh"] as const) {
+      const generated = suggestCampaignNextRequest(step, locale, "2026-12-20", angle);
+      expect(generated).toContain(step.text);
+      expect(generated).toContain(angle);
+      expect(generated).toContain("2026-12-20");
+      expect(Array.from(generated).length).toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
+    }
+  });
+
   it("keeps the creator's step wording and introduces no promotion or claim", () => {
     const custom = { id: "custom", text: "Harbour tea, no discount", done: false };
     const request = suggestCampaignNextRequest(custom, "en", null);

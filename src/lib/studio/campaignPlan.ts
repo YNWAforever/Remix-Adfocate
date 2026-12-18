@@ -207,17 +207,22 @@ export function campaignPlanStepForRequest(message: string, plan: CampaignPlan):
   return plan.steps.find(step => !step.done && step.text.toLocaleLowerCase() === requested) ?? null;
 }
 
-/** Builds an editable request draft from one confirmed plan step and its deadline. */
+/** Builds an editable request draft from one confirmed plan step, optional deadline and chosen campaign angle. */
 export function suggestCampaignNextRequest(
   step: CampaignPlanStep,
   locale: CampaignPlanLocale,
   deadline: string | null,
+  angle?: string | null,
 ): string {
   const text = cleanPlanText(step.text);
+  const angleText = angle ? cleanPlanText(angle) : "";
+  const angleLine = angleText
+    ? (locale === "zh" ? `\n\n活動角度：${angleText}` : `\n\nCampaign angle: ${angleText}`)
+    : "";
   if (locale === "zh") {
     const due = deadline ? `截止日期是 ${deadline}。` : "";
-    return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。`;
+    return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。${angleLine}`;
   }
   const due = deadline ? ` The deadline is ${deadline}.` : "";
-  return `Help me with the next campaign step: “${text}”.${due} Use the confirmed campaign context and ask for any missing details first.`;
+  return `Help me with the next campaign step: “${text}”.${due} Use the confirmed campaign context and ask for any missing details first.${angleLine}`;
 }
