@@ -181,6 +181,41 @@ it("uses the current campaign context in replies and planned creative work witho
     .not.toContain("Weekend brunch and tasting");
 });
 
+it("grounds a rewritten campaign step in confirmed fields and asks for the missing detail", async () => {
+  const { campaign, request, reply } = createReviewClient();
+  if (!campaign) throw new Error("Missing review campaign client");
+  await campaign.save({
+    requestId: "campaign-step",
+    brandId: null,
+    expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch launch",
+      objective: "Bring nearby office workers in this weekend",
+      audience: "Hong Kong office workers",
+      channels: ["Instagram"],
+      deliverables: ["Shot list"],
+      keyFacts: ["Opens at 10:00"],
+      deadline: "2026-12-20",
+    },
+  });
+  const { result } = await request<{ result: StudioThread }>('/studio/commands', {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: result.conversation_id, locale: "en" };
+  await reply({ ...body, message: "Weekend café" });
+  const answer = (await reply({
+    ...body,
+    message: "Please keep it simple and help me build the shot list.",
+  })).answer;
+  expect(answer).toContain("Shot list · Weekend brunch launch");
+  expect(answer).toContain("Hong Kong office workers");
+  expect(answer).toContain("Instagram");
+  expect(answer).toContain("2026-12-20");
+  expect(answer).toContain("Opens at 10:00");
+  expect(answer).toMatch(/still missing/i);
+  expect(answer).not.toMatch(/discount|founder|\$|gift/i);
+});
+
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
   const { request, reply } = createReviewClient();
   const { result } = await request<{result:StudioThread}>("/studio/commands", {
