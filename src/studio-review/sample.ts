@@ -19,6 +19,31 @@ const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
 
+function campaignStepLabel(message: string): string | null {
+  const marked = /Help me with the next campaign step:\s*[\u201c"]([^\u201d"\n]+)[\u201d"]/i.exec(message)
+    ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(message);
+  if (marked?.[1]?.trim()) return marked[1].trim();
+  if (/拍攝清單|shot list|plan the shots/i.test(message)) return "shot list";
+  return null;
+}
+
+/** Deterministic preview reply. It repeats confirmed campaign fields and asks for anything missing. */
+function groundedCampaignReply(step: string, campaign: CampaignContext, en: boolean): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const label = step === "shot list" ? tx("拍攝清單", "Shot list") : step;
+  const channels = campaign.channels.length
+    ? campaign.channels.join(en ? ", " : "、")
+    : tx("未確認", "Not confirmed");
+  const deadline = campaign.deadline ?? tx("未確認", "Not confirmed");
+  const facts = campaign.keyFacts.length
+    ? campaign.keyFacts.map(fact => `- ${fact}`).join("\n")
+    : tx("- 未確認", "- Not confirmed");
+  return tx(
+    `**${label} · ${campaign.title}**\n\n只使用已確認的活動資料。\n受眾：${campaign.audience}\n平台：${channels}\n截止日期：${deadline}\n已確認資料：\n${facts}\n\n1. 圍繞「${label}」整理內容，不加優惠、價格或未列出的效果。\n2. 缺少的畫面或承諾先留空。\n\n還缺一個必要細節。除了以上已確認的資料，這一步還需要顯示甚麼？`,
+    `**${label} · ${campaign.title}**\n\nUse only the confirmed campaign.\nAudience: ${campaign.audience}\nChannels: ${channels}\nDeadline: ${deadline}\nConfirmed details:\n${facts}\n\n1. Prepare “${label}” without adding a promotion, price, or unlisted result.\n2. Leave any missing visual or promise blank.\n\nOne required detail is still missing. What should this step show besides the confirmed facts?`,
+  );
+}
+
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
   activeMemories: readonly string[] | undefined, campaign: CampaignContext | null) {
   const tx = (zh: string, english: string) => en ? english : zh;
@@ -37,6 +62,11 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     ? tx(`\n\n活動背景 · ${campaign.title} · ${campaign.audience}`, `\n\nCampaign context · ${campaign.title} · ${campaign.audience}`)
     : "";
   const direction = voice + memoryNote + campaignNote;
+  const stepLabel = campaignStepLabel(message);
+  if (campaign && stepLabel && creativeTasks(message).length < 2
+    && !/請調整上一則回覆|Revise the previous reply/i.test(message)) {
+    return groundedCampaignReply(stepLabel, campaign, en);
+  }
   // In the sample only, show a deterministic example of revising the latest output.
   // No text is read from another thread and the original message stays in history.
   const previous = detail.messages.at(-1);
