@@ -17,6 +17,7 @@ import {
   type CampaignPlanDraft,
   type CampaignPlanIssue,
   type CampaignPlanReference,
+  type CampaignPlanStep,
 } from "@/lib/studio/campaignPlan";
 import { useStudioText } from "./StudioPrimitives";
 import "./campaign-plan.css";
@@ -73,6 +74,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [offerUndo, setOfferUndo] = useState<string | null>(null);
   const [removedPlan, setRemovedPlan] = useState<{ plan: CampaignPlan; dismissedVersion: string } | null>(null);
+  const [removedStep, setRemovedStep] = useState<{ step: CampaignPlanStep; index: number } | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
@@ -236,6 +238,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     setEditing(null);
     setError("");
     setConfirmRemove(false);
+    setRemovedStep(null);
     if (plan) {
       setExpanded(true);
       focusAfter.current = "heading";
@@ -266,9 +269,21 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function removeStep(index: number) {
     if (!editing) return;
+    const removed = editing.draft.steps[index];
     const steps = editing.draft.steps.filter((_, at) => at !== index);
     focusAfter.current = steps.length ? `step:${steps[Math.min(index, steps.length - 1)].id}` : "add";
     setError("");
+    setRemovedStep(removed ? { step: removed, index } : null);
+    setEditing({ ...editing, draft: { steps } });
+  }
+
+  function restoreRemovedStep() {
+    if (!editing || !removedStep || editing.draft.steps.length >= CAMPAIGN_PLAN_LIMITS.steps) return;
+    const steps = [...editing.draft.steps];
+    steps.splice(Math.min(removedStep.index, steps.length), 0, removedStep.step);
+    focusAfter.current = `step:${removedStep.step.id}`;
+    setError("");
+    setRemovedStep(null);
     setEditing({ ...editing, draft: { steps } });
   }
 
@@ -318,6 +333,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setDismissedReplyUndo(null);
       setSuggestionUndo(null);
       setRemovedPlan(null);
+      setRemovedStep(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -539,6 +555,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       </div>
       {count < CAMPAIGN_PLAN_LIMITS.steps && <button ref={addButton} type="button" className="cs-campaign-plan-add" onClick={addStep}>
         <Plus aria-hidden="true"/>{tx("加入步驟", "Add step")}
+      </button>}
+      {removedStep && count < CAMPAIGN_PLAN_LIMITS.steps && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreRemovedStep}>
+        <Undo2 aria-hidden="true"/>{tx("復原移除", "Undo removal")}
       </button>}
       {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
       <footer className="cs-campaign-plan-footer">

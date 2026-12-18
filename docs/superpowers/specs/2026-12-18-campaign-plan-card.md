@@ -19,7 +19,7 @@ The starter is deterministic. It uses listed deliverables first and turns known 
 
 ## Editing and confirmation
 
-The creator can edit each step, move it up or down, remove it or add another before choosing **Confirm plan**. At least one non-empty step is required. Canceling dirty edits asks for confirmation. Nothing is stored until confirmation.
+The creator can edit each step, move it up or down, remove it or add another before choosing **Confirm plan**. **Undo removal** restores only the latest removed step in its previous position while the editor is open and the plan is below its step limit. Another removal replaces that offer. Canceling or confirming the plan clears it. At least one non-empty step is required. Canceling dirty edits asks for confirmation. Nothing is stored until confirmation.
 
 Focus moves to the first step when review opens, follows a moved or newly added step, returns to the plan heading after confirmation or a canceled edit and moves to the composer when the creator dismisses the proposal or removes the plan.
 
