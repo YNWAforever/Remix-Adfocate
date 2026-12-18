@@ -72,6 +72,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dismissedVersion, setDismissedVersion] = useState<string | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
+  const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -127,6 +128,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const activeDeadline = plan && campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
   const nextSuggestionVisible = Boolean(expanded && plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
     && !outdated && doneCount > 0 && doneCount < plan.steps.length && !confirmRemove);
+  const canRestoreSuggestion = Boolean(expanded && plan && nextStep && nextStepKey && suggestionUndo === nextStepKey
+    && suppressedNextKey === nextStepKey && !outdated && doneCount > 0 && doneCount < plan.steps.length
+    && !confirmRemove && !requestStepId);
   const replyStep = plan && pendingReply && pendingReply.id !== dismissedReplyId && !editing && !outdated && !requestStepId
     ? (pendingReply.stepId
       ? plan.steps.find(step => !step.done && step.id === pendingReply.stepId) ?? null
@@ -294,6 +298,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setError("");
       setCompletionUndo(null);
       setDismissedReplyUndo(null);
+      setSuggestionUndo(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -309,6 +314,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setPlan(updated);
       setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision } : null);
       setDismissedReplyUndo(null);
+      if (suppressedNextKey && suppressedNextKey !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) {
+        setSuppressedNextKey(null);
+        setSuggestionUndo(null);
+      }
       setError("");
     } catch (value) {
       setError(errorMessage(value));
@@ -323,6 +332,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setPlan(updated);
       setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision });
       setDismissedReplyUndo(null);
+      if (suggestionUndo && suggestionUndo !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) setSuggestionUndo(null);
       setExpanded(true);
       setError("");
       focusAfter.current = "heading";
@@ -341,6 +351,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId: completionUndo.stepId, done: false });
       setPlan(updated);
       setCompletionUndo(null);
+      if (suggestionUndo && suggestionUndo !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) setSuggestionUndo(null);
       setExpanded(true);
       setError("");
       focusAfter.current = "heading";
@@ -384,7 +395,18 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     resetRequest();
     setError("");
     setSuppressedNextKey(nextStepKey);
+    setSuggestionUndo(nextStepKey);
     focusAfter.current = "heading";
+  }
+
+  function restoreSuggestion() {
+    if (suggestionUndo !== nextStepKey || suppressedNextKey !== nextStepKey) {
+      setSuggestionUndo(null);
+      return;
+    }
+    setSuppressedNextKey(null);
+    setSuggestionUndo(null);
+    focusAfter.current = "next-review";
   }
 
   function cancelNextRequest() {
@@ -408,6 +430,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     }
     resetRequest();
     setSuppressedNextKey(nextStepKey);
+    setSuggestionUndo(null);
     setError("");
   }
 
@@ -425,6 +448,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setError("");
       setCompletionUndo(null);
       setDismissedReplyUndo(null);
+      setSuggestionUndo(null);
       onDismiss?.();
     } catch (value) {
       setError(errorMessage(value));
@@ -521,6 +545,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         </ol>
         {!confirmRemove && plan.steps.length > 0 && doneCount === plan.steps.length
           && <p className="cs-campaign-plan-done" role="status">{tx("所有步驟已完成。", "All steps are done.")}</p>}
+        {canRestoreSuggestion && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreSuggestion}>
+          <Undo2 aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
+        </button>}
         {nextSuggestionVisible && nextStep && (requestStepId === nextStep.id
           ? <div className="cs-campaign-plan-request">
               <label htmlFor={requestId}>{tx("下一步訊息", "Message for this step")}</label>

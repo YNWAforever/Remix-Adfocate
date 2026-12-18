@@ -237,9 +237,15 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
     fireEvent.click(screen.getByRole("button", { name: "先不用" }));
     expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
+    expect(screen.queryByRole("button", { name: "復原建議" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "檢視要求" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "先不用" }));
     expect(screen.getByRole("heading", { name: "活動計劃" })).toHaveFocus();
     fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("分享前核對重要資料");
+    expect(screen.queryByRole("button", { name: "復原建議" })).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
   });

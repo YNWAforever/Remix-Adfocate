@@ -51,6 +51,7 @@ After the creator completes at least one plan step, the expanded plan shows a ne
 - **Review request** opens an inline editor prefilled with a draft chat request built only from that step and the deadline. The creator can edit the wording before doing anything with it.
 - **Add to chat** appends the edited request to the composer through the existing draft-insertion helper. Existing unsent text is preserved on a new line, the composer receives focus at the end, and **Undo addition** restores the prior draft. If the combined text would exceed the 4,000-character composer limit, the request stays in its editor with an explanation.
 - **Not now** hides the suggestion for that next step. Completing another step reveals the new first unfinished step. Unchecking a step that was previously dismissed or used makes its suggestion eligible again.
+- **Restore suggestion** brings back that same next step while it remains the first unfinished step. Changing the next step, editing the plan, or removing it clears the offer.
 - All steps complete shows a short completion status. A changed or outdated campaign suppresses next-step requests until the creator confirms a refreshed plan.
 
 The generated request asks for missing details to be clarified and makes no claims, promotions or scheduling commitments. In this preview slice, the request is only placed in the composer for review. Sending remains the creator's action.
