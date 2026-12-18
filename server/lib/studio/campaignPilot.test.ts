@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  campaignProjectionForTurn,
   createCampaignPilotRuntime,
   createLocalCampaignPilotStore,
   parseCampaignPilotActors,
@@ -27,7 +28,7 @@ describe("disabled campaign workspace pilot", () => {
     expect(parseCampaignPilotActors(`${WORKSPACE}:${CREATOR},${WORKSPACE}:${CREATOR}`)).toBeNull();
   });
 
-  it("stays closed in production, without local mode, actors or an injected store", () => {
+  it("stays closed in production, without local mode, actors or an injected store", async () => {
     const store = createLocalCampaignPilotStore();
     const base = {
       NODE_ENV: "test",
@@ -38,6 +39,7 @@ describe("disabled campaign workspace pilot", () => {
     expect(createCampaignPilotRuntime({ ...base, STUDIO_CAMPAIGN_PILOT: "true" }, store).enabled).toBe(false);
     expect(createCampaignPilotRuntime(base).enabled).toBe(false);
     expect(createCampaignPilotRuntime({ ...base, STUDIO_CAMPAIGN_PILOT_ACTORS: "*" }, store).enabled).toBe(false);
+    await expect(campaignProjectionForTurn(createCampaignPilotRuntime({ ...base, NODE_ENV: "production" }, store), actor, null)).resolves.toBeNull();
   });
 
   it("admits only the exact local actor and keeps campaign, plan and step progress in memory", async () => {
@@ -94,6 +96,8 @@ describe("disabled campaign workspace pilot", () => {
       linkedStep: null,
     });
     expect(JSON.stringify(projection)).not.toContain(done.campaign.id);
+    await expect(campaignProjectionForTurn(runtime, actor, null)).resolves.toEqual(projection);
+    await expect(campaignProjectionForTurn(runtime, { ...actor, creatorId: "33333333-3333-4333-8333-333333333333" }, null)).resolves.toBeNull();
     const latest = await runtime.store.read(actor, null);
     await expect(runtime.store.saveCampaign({
       actor, brandId: null, expectedId: latest!.campaign.id, expectedRevision: latest!.campaign.revision - 1, requestId: crypto.randomUUID(), draft,

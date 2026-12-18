@@ -14,6 +14,36 @@ describe("studio conversation is read-only and continuous", () => {
     expect(request.tools?.some((tool: { function: { name: string } }) => /award|submit|publish|approve/.test(tool.function.name))).toBe(false);
     expect(JSON.stringify(request.messages)).toContain("一人份量");
     expect(JSON.stringify(request.messages)).toContain("方案 B：從味道開始");
+    expect(JSON.stringify(request.messages)).not.toContain("Confirmed campaign rehearsal context");
+  });
+  it("adds only the bounded campaign rehearsal context when a local projection is supplied", async () => {
+    const chat = vi.fn().mockResolvedValue({ content: "Draft the caption from the confirmed campaign.", toolCalls: [] });
+    await runAssistant({} as Parameters<typeof runAssistant>[0], {
+      query: "Draft the caption",
+      locale: "en",
+      workspace: "owned",
+      history: [],
+      studioContext: { title: "Weekend", topic: "creation", sources: [] },
+      campaignProjection: {
+        campaign: {
+          title: "Weekend brunch",
+          objective: "Bring nearby office workers in",
+          audience: "Hong Kong office workers",
+          channels: ["Instagram"],
+          deliverables: ["Caption"],
+          keyFacts: ["Opens at 10:00"],
+          deadline: "2026-12-20",
+        },
+        campaignVersion: "campaign:creator-studio:test",
+        planRevision: 2,
+        linkedStep: { id: "caption", text: "Draft the caption" },
+      },
+    }, { provider: { chat, embed: vi.fn() } });
+    const system = chat.mock.calls[0][0].messages.find((message: { role: string }) => message.role === "system").content as string;
+    expect(system).toContain("Weekend brunch");
+    expect(system).toContain("Draft the caption");
+    expect(system).toContain("Never invent promotions, prices, discounts, gifts, deadlines, metrics or results");
+    expect(system).not.toContain("campaign-private-id");
   });
   it.each(["zh", "en"])("keeps offer terms separate from voice, memories and earlier drafts (%s)", async locale => {
     const chat = vi.fn().mockResolvedValue({ content: "Draft", toolCalls: [] });

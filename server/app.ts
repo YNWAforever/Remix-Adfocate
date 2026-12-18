@@ -109,9 +109,11 @@ export function createApp(options: {
   guarded.route("/match", matchRoutes);
   guarded.route("/notifications", notificationRoutes);
   guarded.route("/copilot", copilotRoutes);
-  guarded.route("/assistant", assistantRoutes(undefined, undefined, options.skillPlannerPreview
-    ? { skillPlannerPreview: options.skillPlannerPreview }
-    : undefined));
+  const assistantClients = {
+    ...(options.skillPlannerPreview ? { skillPlannerPreview: options.skillPlannerPreview } : {}),
+    ...(options.campaignPilot?.enabled ? { campaignPilot: options.campaignPilot } : {}),
+  };
+  guarded.route("/assistant", assistantRoutes(undefined, undefined, Object.keys(assistantClients).length ? assistantClients : undefined));
   guarded.route("/studio", studioRoutes);
   guarded.route("/studio", createStudioCampaignPilotRoutes(options.campaignPilot));
   guarded.route("/studio", studioProposalRoutes());
