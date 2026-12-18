@@ -344,3 +344,13 @@ export function createCampaignPilotRuntime(
     },
   });
 }
+
+/** Returns the bounded rehearsal projection only for an admitted local actor. */
+export async function campaignProjectionForTurn(
+  runtime: CampaignPilotRuntime | null | undefined,
+  actor: CampaignPilotActor,
+  brandId: string | null | undefined,
+): Promise<CampaignPilotProjection | null> {
+  if (!runtime?.enabled || !runtime.allows(actor.workspaceId, actor.creatorId)) return null;
+  return runtime.store.project(actor, brandId ?? null);
+}
