@@ -86,6 +86,14 @@ describe("disabled campaign workspace pilot", () => {
     });
     expect(done.plan?.steps[0]?.done).toBe(true);
     expect(done.linkedStep).toBeNull();
+    const projection = await runtime.store.project(actor, null);
+    expect(projection).toMatchObject({
+      campaign: { title: "Weekend brunch", keyFacts: ["Opens at 10:00"] },
+      campaignVersion: done.campaign.contextVersion,
+      planRevision: done.plan?.revision,
+      linkedStep: null,
+    });
+    expect(JSON.stringify(projection)).not.toContain(done.campaign.id);
     const latest = await runtime.store.read(actor, null);
     await expect(runtime.store.saveCampaign({
       actor, brandId: null, expectedId: latest!.campaign.id, expectedRevision: latest!.campaign.revision - 1, requestId: crypto.randomUUID(), draft,
