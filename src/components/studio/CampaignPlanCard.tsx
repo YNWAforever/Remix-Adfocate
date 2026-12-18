@@ -75,6 +75,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [offerUndo, setOfferUndo] = useState<string | null>(null);
   const [removedPlan, setRemovedPlan] = useState<{ plan: CampaignPlan; dismissedVersion: string } | null>(null);
   const [removedStep, setRemovedStep] = useState<{ step: CampaignPlanStep; index: number } | null>(null);
+  const [movedStep, setMovedStep] = useState<{ id: string; from: number; to: number } | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
@@ -239,6 +240,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     setError("");
     setConfirmRemove(false);
     setRemovedStep(null);
+    setMovedStep(null);
     if (plan) {
       setExpanded(true);
       focusAfter.current = "heading";
@@ -261,9 +263,25 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     const target = index + delta;
     if (target < 0 || target >= editing.draft.steps.length) return;
     const steps = [...editing.draft.steps];
+    const moving = steps[index];
     [steps[index], steps[target]] = [steps[target], steps[index]];
     focusAfter.current = `step:${steps[target].id}`;
     setError("");
+    setRemovedStep(null);
+    setMovedStep(moving ? { id: moving.id, from: index, to: target } : null);
+    setEditing({ ...editing, draft: { steps } });
+  }
+
+  function undoMove() {
+    if (!editing || !movedStep || editing.draft.steps[movedStep.to]?.id !== movedStep.id) {
+      setMovedStep(null);
+      return;
+    }
+    const steps = [...editing.draft.steps];
+    [steps[movedStep.from], steps[movedStep.to]] = [steps[movedStep.to], steps[movedStep.from]];
+    focusAfter.current = `step:${movedStep.id}`;
+    setError("");
+    setMovedStep(null);
     setEditing({ ...editing, draft: { steps } });
   }
 
@@ -274,6 +292,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     focusAfter.current = steps.length ? `step:${steps[Math.min(index, steps.length - 1)].id}` : "add";
     setError("");
     setRemovedStep(removed ? { step: removed, index } : null);
+    setMovedStep(null);
     setEditing({ ...editing, draft: { steps } });
   }
 
@@ -284,6 +303,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     focusAfter.current = `step:${removedStep.step.id}`;
     setError("");
     setRemovedStep(null);
+    setMovedStep(null);
     setEditing({ ...editing, draft: { steps } });
   }
 
@@ -292,6 +312,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     const step = { id: `plan-step-${crypto.randomUUID()}`, text: "", done: false };
     focusAfter.current = `step:${step.id}`;
     setError("");
+    setMovedStep(null);
     setEditing({ ...editing, draft: { steps: [...editing.draft.steps, step] } });
   }
 
@@ -334,6 +355,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setSuggestionUndo(null);
       setRemovedPlan(null);
       setRemovedStep(null);
+      setMovedStep(null);
       focusAfter.current = "heading";
     } catch (value) {
       setError(errorMessage(value));
@@ -525,6 +547,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   if (editing) {
     const count = editing.draft.steps.length;
+    const canUndoMove = Boolean(movedStep && editing.draft.steps[movedStep.to]?.id === movedStep.id);
     return <section className="cs-campaign-plan is-editing" aria-label={tx("編輯活動計劃", "Edit campaign plan")}>
       <header className="cs-campaign-plan-head">
         <div className="cs-campaign-plan-title">
@@ -558,6 +581,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       </button>}
       {removedStep && count < CAMPAIGN_PLAN_LIMITS.steps && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreRemovedStep}>
         <Undo2 aria-hidden="true"/>{tx("復原移除", "Undo removal")}
+      </button>}
+      {canUndoMove && <button type="button" className="cs-campaign-plan-secondary" onClick={undoMove}>
+        <Undo2 aria-hidden="true"/>{tx("復原移動", "Undo move")}
       </button>}
       {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
       <footer className="cs-campaign-plan-footer">
