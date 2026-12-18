@@ -1,4 +1,4 @@
-import type { StudioCampaignTurn } from "./chat.js";
+import { runAssistant, type AssistantProvider, type StudioCampaignTurn } from "./chat.js";
 
 export type CampaignEvalFixture = Readonly<{
   id: string;
@@ -98,4 +98,30 @@ export function scoreCampaignGrounding(answer: string, fixture: CampaignEvalFixt
     if (match && !confirmed.includes(match[0])) reasons.push(`unsupported:${match[0]}`);
   }
   return reasons;
+}
+
+export type CampaignEvalResult = Readonly<{
+  id: string;
+  ms: number;
+  pass: boolean;
+  reasons: readonly string[];
+}>;
+
+/** Runs the four fixtures through the real assistant prompt. The caller supplies the provider. */
+export async function evaluateCampaignGrounding(provider: AssistantProvider): Promise<CampaignEvalResult[]> {
+  const results: CampaignEvalResult[] = [];
+  for (const fixture of CAMPAIGN_EVAL_FIXTURES) {
+    const started = Date.now();
+    const output = await runAssistant({} as never, {
+      query: fixture.message,
+      locale: fixture.locale,
+      workspace: "campaign-eval",
+      history: [],
+      studioContext: { title: fixture.campaign.title, topic: "creation", sources: [] },
+      campaignProjection: campaignTurnFor(fixture),
+    }, { provider, maxIterations: 1 });
+    const reasons = scoreCampaignGrounding(output.answer, fixture);
+    results.push({ id: fixture.id, ms: Date.now() - started, pass: reasons.length === 0, reasons });
+  }
+  return results;
 }
