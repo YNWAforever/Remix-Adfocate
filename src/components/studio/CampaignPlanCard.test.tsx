@@ -78,6 +78,12 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "移除步驟 1" }));
     expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("寫一段親切文案");
+    fireEvent.click(screen.getByRole("button", { name: "復原移除" }));
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("建立拍攝清單");
+    expect(screen.queryByRole("button", { name: "復原移除" })).toBeNull();
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus());
+    fireEvent.click(screen.getByRole("button", { name: "移除步驟 1" }));
+    expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveValue("寫一段親切文案");
     await waitFor(() => expect(screen.getByRole("textbox", { name: "步驟 1" })).toHaveFocus());
     fireEvent.click(screen.getByRole("button", { name: "加入步驟" }));
     const added = screen.getByRole("textbox", { name: "步驟 4" });
