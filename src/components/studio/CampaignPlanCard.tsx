@@ -291,11 +291,11 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   function toggleStep(stepId: string, done: boolean) {
     if (!plan) return;
     if (requestStepId) resetRequest();
-    setCompletionUndo(null);
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done });
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
       setPlan(updated);
+      setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision } : null);
       setError("");
     } catch (value) {
       setError(errorMessage(value));
