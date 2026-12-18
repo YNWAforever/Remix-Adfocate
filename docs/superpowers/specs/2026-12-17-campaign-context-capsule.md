@@ -44,6 +44,7 @@ When the latest creator message explicitly names a campaign or launch goal toget
 - **Review & edit** opens the existing editor prefilled with those details. Nothing is saved until the creator confirms.
 - Existing campaign fields that the suggestion does not mention remain intact during review.
 - **Not now** dismisses that suggestion without changing the campaign. A later different suggestion can still appear.
+- **Restore suggestion** brings that same suggestion back while it is unchanged. A different suggestion, save, or removal clears the offer.
 - Saving or removing a campaign retires the handled suggestion.
 - Ordinary creative requests and incomplete fragments produce no suggestion.
 

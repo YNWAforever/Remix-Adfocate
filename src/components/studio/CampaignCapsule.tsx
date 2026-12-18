@@ -140,6 +140,9 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [error, setError] = useState("");
   const [handledSuggestion, setHandledSuggestion] = useState<string | null>(null);
+  const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
+  const reviewSuggestion = useRef<HTMLButtonElement>(null);
+  const focusSuggestion = useRef(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const busy = saving || removing;
   const suggestionKey = suggestionMessageId ?? (suggestion ? campaignSuggestionFingerprint(suggestion) : null);
@@ -148,6 +151,8 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   const visibleSuggestion = !loading && !loadError && suggestion && suggestionKey !== handledSuggestion &&
     (isUpdate ? summaryChange : !campaign || campaignSuggestionDiffers(draftFor(formFor(campaign)), suggestion))
     ? suggestion : null;
+  const canRestoreSuggestion = Boolean(!loading && !loadError && suggestion && suggestionKey
+    && suggestionUndo === suggestionKey && !visibleSuggestion);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -157,11 +162,37 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
     suggestionVisibilityRef.current = onSuggestionVisibilityChange;
   }, [onSuggestionVisibilityChange]);
 
-  const suggestionVisible = !loading && Boolean(visibleSuggestion);
+  const suggestionVisible = !loading && Boolean(visibleSuggestion || canRestoreSuggestion);
   useEffect(() => {
     if (loading) return;
     suggestionVisibilityRef.current?.(suggestionVisible);
   }, [loading, suggestionVisible]);
+
+  useEffect(() => {
+    if (suggestionUndo && suggestionUndo !== suggestionKey) setSuggestionUndo(null);
+  }, [suggestionUndo, suggestionKey]);
+
+  useEffect(() => {
+    if (!focusSuggestion.current || !visibleSuggestion) return;
+    focusSuggestion.current = false;
+    reviewSuggestion.current?.focus();
+  }, [visibleSuggestion]);
+
+  function dismissSuggestion() {
+    if (!suggestionKey) return;
+    setHandledSuggestion(suggestionKey);
+    setSuggestionUndo(suggestionKey);
+  }
+
+  function restoreSuggestion() {
+    if (!suggestionKey || suggestionUndo !== suggestionKey) {
+      setSuggestionUndo(null);
+      return;
+    }
+    setHandledSuggestion(null);
+    setSuggestionUndo(null);
+    focusSuggestion.current = true;
+  }
 
   useEffect(() => {
     let live = true;
@@ -279,6 +310,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
       setCampaign(saved);
       onChangeRef.current?.(saved);
       if (handled) setHandledSuggestion(handled);
+      setSuggestionUndo(null);
       request.current = null;
       setOpen(false);
       setConfirmRemove(false);
@@ -310,6 +342,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
       setCampaign(null);
       onChangeRef.current?.(null);
       if (handled) setHandledSuggestion(handled);
+      setSuggestionUndo(null);
       removeRequest.current = null;
       setOpen(false);
       setConfirmRemove(false);
@@ -360,11 +393,23 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
           </div>
         </div>
         <div className="cs-campaign-suggestion-actions">
-          <button type="button" className="cs-quiet" onClick={() => setHandledSuggestion(suggestionKey)}>
+          <button type="button" className="cs-quiet" onClick={dismissSuggestion}>
             {tx("先不用", "Not now")}
           </button>
-          <button type="button" className="cs-campaign-suggestion-review" onClick={() => openEditor(visibleSuggestion)}>
+          <button ref={reviewSuggestion} type="button" className="cs-campaign-suggestion-review" onClick={() => openEditor(visibleSuggestion)}>
             {tx("檢視及編輯", "Review & edit")}
+          </button>
+        </div>
+      </section>}
+      {canRestoreSuggestion && <section className="cs-campaign-suggestion"
+        aria-label={tx("活動背景建議", "Campaign context suggestion")}>
+        <div className="cs-campaign-suggestion-copy">
+          <Megaphone size={15} aria-hidden="true"/>
+          <strong>{tx("建議已隱藏", "Suggestion hidden")}</strong>
+        </div>
+        <div className="cs-campaign-suggestion-actions">
+          <button type="button" className="cs-quiet" onClick={restoreSuggestion}>
+            <Undo2 size={14} aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
           </button>
         </div>
       </section>}
