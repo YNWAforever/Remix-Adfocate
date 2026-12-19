@@ -162,6 +162,16 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(ordinaryReply.getByRole("listitem").first()).toHaveText(hook);
       await expect(ordinaryReply).toContainText(`${en ? "Opening hook · " : "開場句 · "}${hook}`);
 
+      const answers = page.locator(".cs-answer");
+      const beforeCarousel = await answers.count();
+      await draft.fill(en ? "Plan a carousel for Instagram" : "幫我規劃 IG 輪播內容");
+      await draft.press("Enter");
+      await expect(answers).toHaveCount(beforeCarousel + 1, { timeout: 15000 });
+      const carouselReply = answers.last();
+      await expect(carouselReply).toContainText(`${en ? "Confirmed direction · " : "已確認方向 · "}${angle}`);
+      await expect(carouselReply.getByRole("listitem").first()).toContainText(en ? `Slide 1 · Cover: ${hook}` : `投影片 1 · 封面： ${hook}`);
+      await expect(carouselReply).toContainText(en ? "Final slide · Invitation:" : "最後一張 · 邀請：");
+
       await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
       await button(en ? "Create a shooting outline" : "建立拍攝範本").click();
       const direction = field(en ? "Section 1" : "段落 1");

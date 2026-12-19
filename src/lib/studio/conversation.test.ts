@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { brandContext, defaultBrand, MAX_MEMORIES, parseBrandProfile, recordSuggestionReview } from "./brand";
 import { conversationSubject, followUps, inferTopic, memoryCandidate, nextSkillHint, refreshedThreadTitle, splitChoices } from "./conversation";
+import { creativeTasks } from "./creativeTasks";
 
 const replyChoices = (answer: string) => splitChoices(answer).options;
 
@@ -9,6 +10,18 @@ it("labels a mixed goal without limiting which skills can answer it", () => {
   expect(inferTopic("What can I redeem with my points?")).toBe("rewards");
   expect(inferTopic("想找一個新任務")).toBe("missions");
   expect(inferTopic("Draft a caption")).toBe("creation");
+});
+
+it("recognizes bilingual carousel requests and suggests other useful formats without repeating the current one", () => {
+  expect(creativeTasks("Plan a carousel for the launch")).toEqual(["carousel"]);
+  expect(creativeTasks("幫我規劃 IG 輪播內容")).toEqual(["carousel"]);
+  expect(creativeTasks("Write a caption and plan a carousel")).toEqual(["caption", "carousel"]);
+  const en = (_zh: string, text: string) => text;
+  const suggestions = followUps([{ role: "user", content: "Plan a carousel" }], "creation", en);
+  expect(suggestions).toEqual(["Try another angle", "Turn it into an IG caption", "Make a 30-second script"]);
+  expect(suggestions).not.toContain("Plan a carousel");
+  expect(nextSkillHint([{ role: "assistant", content: "**Carousel outline**\n\n- Slide 1" }], en))
+    .toEqual({ label: "Next", text: "Turn this carousel into an IG caption" });
 });
 
 it("extracts distinct, ordered options without turning ordinary lists or long drafts into buttons", () => {
