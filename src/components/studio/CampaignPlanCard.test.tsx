@@ -372,6 +372,27 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
   });
 
+  it("keeps a dismissed next-step suggestion hidden after remount and restores it on request", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }, { id: "shots", text: "建立拍攝清單", done: false }] },
+    });
+    const props = { client, threadId: "thread-a", brandId: null, campaign: current };
+    const first = render(<CampaignPlanCard {...props}/>);
+    fireEvent.click(within(screen.getByRole("group", { name: "下一步建議" })).getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("button", { name: "檢視要求" })).toBeNull();
+    expect(client.currentDismissedNextStep("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBe("caption");
+    first.unmount();
+
+    render(<CampaignPlanCard {...props}/>);
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
+    expect(client.currentDismissedNextStep("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBeNull();
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();

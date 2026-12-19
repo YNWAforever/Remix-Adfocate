@@ -25,6 +25,7 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
   const directions = new Map<string, CampaignPlanDirection>();
   const folded = new Map<string, { planId: string; campaignVersion: string }>();
   const nextSteps = new Map<string, { planId: string; campaignVersion: string; stepId: string }>();
+  const dismissedNext = new Map<string, { planId: string; campaignVersion: string; stepId: string }>();
   const dismissed = new Set<string>();
   let serial = 0;
 
@@ -83,10 +84,16 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
       };
       plans.set(input.threadId, plan);
       folded.delete(input.threadId);
+      dismissedNext.delete(input.threadId);
       const chosen = nextSteps.get(input.threadId);
       if (chosen && (chosen.planId !== plan.id || chosen.campaignVersion !== plan.campaignVersion
         || !plan.steps.some(step => step.id === chosen.stepId && !step.done))) {
         nextSteps.delete(input.threadId);
+      }
+      const dismissedStep = dismissedNext.get(input.threadId);
+      if (dismissedStep && (dismissedStep.planId !== plan.id || dismissedStep.campaignVersion !== plan.campaignVersion
+        || !plan.steps.some(step => step.id === dismissedStep.stepId && !step.done))) {
+        dismissedNext.delete(input.threadId);
       }
       const direction = directions.get(input.threadId);
       if (direction && (direction.planId !== plan.id || direction.campaignVersion !== plan.campaignVersion)) {
@@ -111,6 +118,8 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
       const chosenStep = chosen?.planId === updated.id && chosen.campaignVersion === updated.campaignVersion
         ? updated.steps.find(step => step.id === chosen.stepId) : undefined;
       if (chosen && (!chosenStep || chosenStep.done)) nextSteps.delete(input.threadId);
+      const dismissedStep = dismissedNext.get(input.threadId);
+      if (dismissedStep && dismissedStep.stepId === input.stepId) dismissedNext.delete(input.threadId);
       return structuredClone(updated);
     },
     remove(input) {
@@ -119,6 +128,7 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
       directions.delete(input.threadId);
       folded.delete(input.threadId);
       nextSteps.delete(input.threadId);
+      dismissedNext.delete(input.threadId);
     },
     isPlanMinimized(threadId, planId, campaignVersion) {
       const plan = plans.get(threadId);
@@ -157,6 +167,26 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
       }
       if (!plan.steps.some(step => step.id === input.stepId && !step.done)) return;
       nextSteps.set(input.threadId, { planId: plan.id, campaignVersion: plan.campaignVersion, stepId: input.stepId });
+    },
+    currentDismissedNextStep(threadId, planId, campaignVersion) {
+      const plan = plans.get(threadId);
+      const dismissedStep = dismissedNext.get(threadId);
+      if (!plan || !dismissedStep || plan.id !== planId || plan.campaignVersion !== campaignVersion
+        || dismissedStep.planId !== planId || dismissedStep.campaignVersion !== campaignVersion) return null;
+      return plan.steps.some(step => step.id === dismissedStep.stepId && !step.done) ? dismissedStep.stepId : null;
+    },
+    saveDismissedNextStep(input) {
+      const plan = plans.get(input.threadId);
+      if (!plan || plan.id !== input.planId || plan.campaignVersion !== input.campaignVersion) return;
+      if (!input.stepId) {
+        const dismissedStep = dismissedNext.get(input.threadId);
+        if (!dismissedStep || (dismissedStep.planId === plan.id && dismissedStep.campaignVersion === plan.campaignVersion)) {
+          dismissedNext.delete(input.threadId);
+        }
+        return;
+      }
+      if (!plan.steps.some(step => step.id === input.stepId && !step.done)) return;
+      dismissedNext.set(input.threadId, { planId: plan.id, campaignVersion: plan.campaignVersion, stepId: input.stepId });
     },
     currentDirection(threadId) {
       const direction = directions.get(threadId);

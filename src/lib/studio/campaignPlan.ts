@@ -71,6 +71,8 @@ export type CampaignPlanClient = {
   setPlanMinimized(input: { threadId: string; planId: string; campaignVersion: string; minimized: boolean }): void;
   currentNextStep(threadId: string, planId: string, campaignVersion: string): string | null;
   saveNextStep(input: { threadId: string; planId: string; campaignVersion: string; stepId: string | null }): void;
+  currentDismissedNextStep(threadId: string, planId: string, campaignVersion: string): string | null;
+  saveDismissedNextStep(input: { threadId: string; planId: string; campaignVersion: string; stepId: string | null }): void;
   currentDirection(threadId: string): CampaignPlanDirection | null;
   saveDirection(input: { threadId: string; planId: string; campaignVersion: string; angle: string; hook: string | null }): void;
   clearDirection(threadId: string): void;
