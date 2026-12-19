@@ -425,6 +425,31 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.cs-campaign-plan-next-copy .cs-campaign-plan-next-pick {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--a-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cs-campaign-plan-next-pick:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cs-campaign-plan-next-pick svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #7b3158;
+}
 .cs-campaign-plan-next-copy small {
   color: var(--s-muted);
   font-size: 12px;
@@ -477,6 +502,48 @@
   color: #35531e;
   font-size: 12px;
   line-height: 1.45;
+}
+.cs-dialog.cs-campaign-step-dialog { max-width: min(460px, 94vw); }
+.cs-campaign-step-options {
+  display: grid;
+  gap: 7px;
+  padding: 6px clamp(14px, 4vw, 24px) 16px;
+  overflow-y: auto;
+}
+.cs-campaign-step-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: white;
+  color: var(--a-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.cs-campaign-step-options button:is(:hover, [aria-pressed="true"]) {
+  border-color: #d673ae;
+  background: #fcf0f7;
+}
+.cs-campaign-step-options button:focus-visible {
+  outline: 2px solid var(--a-magenta);
+  outline-offset: 2px;
+}
+.cs-campaign-step-options button svg { flex: none; width: 15px; height: 15px; color: #8f2f62; }
+.cs-dialog.cs-campaign-step-dialog footer {
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 12px clamp(14px, 4vw, 24px);
 }
 @media (max-width: 600px) {
   .studio .cs-composer:has(.cs-campaign-plan) > textarea { max-height: 14dvh; }

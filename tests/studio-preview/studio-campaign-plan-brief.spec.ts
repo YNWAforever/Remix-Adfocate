@@ -87,12 +87,25 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(editHook).toBeFocused();
       await expect(editHook).toContainText(hook);
       await expect(draft).toHaveValue(note);
+      const defaultStep = en ? "Draft the caption" : "撰寫文案";
+      const chosenStep = en ? "Create the shot list" : "建立拍攝清單";
+      await button(en ? `Choose another step, currently ${defaultStep}` : `選擇其他步驟，目前是${defaultStep}`).click();
+      const stepPicker = page.getByRole("dialog", { name: en ? "Which step would you like to work on?" : "想先做哪一步？" });
+      await expect(stepPicker).toBeVisible();
+      await expect(stepPicker.getByRole("button", { name: defaultStep, exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(stepPicker.getByRole("button", { name: chosenStep, exact: true })).toHaveAttribute("aria-pressed", "false");
+      await stepPicker.getByRole("button", { name: chosenStep, exact: true }).click();
+      await expect(stepPicker).toHaveCount(0);
+      await expect(first.getByRole("button", { name: en ? "Review request" : "檢視要求", exact: true })).toBeFocused();
+      await expect(first).toContainText(en ? "Your pick" : "已選步驟");
+      await expect(first).toContainText(chosenStep);
       await first.getByRole("button", { name: en ? "Review request" : "檢視要求" }).click();
       const request = field(en ? "Message for this step" : "下一步訊息");
       await expect(request).toBeFocused();
       await expect(request).toBeInViewport();
       const text = await request.inputValue();
-      expect(text).toContain(en ? "Draft the caption" : "撰寫文案");
+      expect(text).toContain(chosenStep);
+      expect(text).not.toContain(defaultStep);
       expect(text).toContain(angle);
       expect(text).toContain(hook);
       const add = button(en ? "Add to chat" : "加入對話");
@@ -117,11 +130,14 @@ for (const width of [320, 375, 768, 1280]) {
       const replyPrompt = page.getByRole("region", { name: en ? "Plan step reply" : "計劃步驟回覆" });
       await expect(replyPrompt).toBeVisible({ timeout: 15000 });
       const reply = page.locator(".cs-answer").last();
+      await expect(reply).toContainText(chosenStep);
       await expect(reply).toContainText(`${en ? "Campaign angle: " : "活動角度："}${angle}`);
       await expect(reply).toContainText(`${en ? "Opening hook: " : "開場句："}${hook}`);
       await expect(reply).toContainText(en ? "One required detail is still missing" : "還缺一個必要細節");
       await replyPrompt.getByRole("button", { name: en ? "Mark step done" : "標記為完成", exact: true }).click();
       await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
+      await expect(first).toContainText(en ? "Next up" : "下一步");
+      await expect(first).toContainText(defaultStep);
 
       await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
       await button(en ? "Create a shooting outline" : "建立拍攝範本").click();
@@ -130,8 +146,8 @@ for (const width of [320, 375, 768, 1280]) {
       expect(await direction.inputValue()).toContain(hook);
       const progress = field(en ? "Section 4" : "段落 4");
       const snapshot = en
-        ? "Campaign plan\n✓ Done: Draft the caption\n→ Next: Create the shot list\n○ To do: Adapt the deliverables for Reels\n○ To do: Check the key facts and deadline before sharing"
-        : "活動計劃\n✓ 已完成：撰寫文案\n→ 下一步：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
+        ? "Campaign plan\n→ Next: Draft the caption\n✓ Done: Create the shot list\n○ To do: Adapt the deliverables for Reels\n○ To do: Check the key facts and deadline before sharing"
+        : "活動計劃\n→ 下一步：撰寫文案\n✓ 已完成：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
       await expect(progress).toHaveValue(snapshot);
       await expect(field(en ? "Section 5" : "段落 5")).toHaveValue(en ? /^Shot list\n/ : /^拍攝清單\n/);
       const customPlan = en ? "My campaign plan\nKeep this next step" : "我的活動計劃\n保留這個下一步";
