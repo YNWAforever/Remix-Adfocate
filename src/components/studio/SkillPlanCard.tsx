@@ -26,7 +26,12 @@ import "./skill-plan.css";
 
 type Phase = "preview" | "running" | "complete";
 
-export function SavedPlanReceipt({ receipt }: { receipt: StudioPlanReceipt }) {
+export function SavedPlanReceipt({ receipt, onRecover, recovering = false, recoverDisabled = false }: {
+  receipt: StudioPlanReceipt;
+  onRecover?: () => void;
+  recovering?: boolean;
+  recoverDisabled?: boolean;
+}) {
   const tx = useStudioText();
   const checklist = formatPlanChecklist(receipt);
   const attempted = receipt.steps.filter(step => step.status !== "skipped").length;
@@ -70,8 +75,13 @@ export function SavedPlanReceipt({ receipt }: { receipt: StudioPlanReceipt }) {
     <footer className="cs-plan-footer">
       <div className="cs-plan-secondary">
         <CopyReply text={checklist} label={tx("複製計劃清單", "Copy plan checklist")}/>
+        {receipt.recoveryRef && onRecover && <button type="button" className="cs-plan-action" disabled={recovering || recoverDisabled} onClick={onRecover}>
+          {recovering ? <span className="cs-plan-dot" aria-hidden="true"/> : <RotateCcw aria-hidden="true"/>}
+          {recovering ? tx("正在準備新計劃…", "Preparing a fresh plan…") : tx("檢視餘下步驟", "Review remaining work")}
+        </button>}
       </div>
     </footer>
+    {recovering && <p className="cs-plan-live" role="status">{tx("正在重新準備計劃…", "Preparing a fresh plan…")}</p>}
   </section>;
 }
 

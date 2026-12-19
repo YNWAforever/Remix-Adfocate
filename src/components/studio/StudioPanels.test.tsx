@@ -75,6 +75,25 @@ it("writes a saved brief into the new-chat handoff from the library", async () =
   expect(stored).toContain("重用這份簡報");
   expect(stored).toContain("第一個段落");
 });
+it("adds a saved brief to the current chat draft without leaving the conversation", async () => {
+  const review = createReviewClient();
+  const { result: thread } = await review.request<{ result: StudioThread }>("/studio/commands", { method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Reusable", topic: "creation" } }) });
+  await review.reply({ conversation_id: thread.conversation_id, locale: "zh-HK", message: "你好" });
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "save_brief", payload: { threadId: thread.id, revision: 0, sections: [{ id: "a", text: "第一個段落", sourceIds: [] }] } }) });
+  mount(review, thread.id);
+  await screen.findByRole("heading", { name: "Reusable" });
+  const composer = screen.getByRole("textbox", { name: "繼續討論" });
+  fireEvent.change(composer, { target: { value: "保留目前的草稿" } });
+  open("作品庫");
+  fireEvent.click(await panel().findByRole("button", { name: /Reusable/ }));
+  fireEvent.click(await panel().findByRole("button", { name: "加入目前對話草稿" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect((composer as HTMLTextAreaElement).value).toContain("保留目前的草稿");
+  expect((composer as HTMLTextAreaElement).value).toContain("重用這份簡報");
+  expect((composer as HTMLTextAreaElement).value).toContain("第一個段落");
+  expect(sessionStorage.getItem("studio.reuseBrief")).toBeNull();
+  await waitFor(() => expect(composer).toHaveFocus());
+});
 
 it("keeps private-source sections out of the new-chat handoff", async () => {
   const review = createReviewClient();
@@ -101,6 +120,33 @@ it("keeps private-source sections out of the new-chat handoff", async () => {
   expect(stored).toContain("公開段落");
   expect(stored).toContain("Creator idea");
   expect(stored).not.toContain("Private observation");
+});
+it("keeps private-source sections out when adding a saved brief to the current chat", async () => {
+  const review = createReviewClient();
+  const { result: thread } = await review.request<{ result: StudioThread }>("/studio/commands", { method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Private reuse", topic: "creation" } }) });
+  await review.reply({ conversation_id: thread.conversation_id, locale: "zh-HK", message: "你好" });
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "add_source", payload: {
+    threadId: thread.id, revision: 0, title: "Private note", content: "Private observation", question: "Q",
+    platform: "manual", observed_at: "2026-12-14T00:00:00Z", kind: "private", shareable: false,
+    region: "HK", language: "zh-Hant",
+  } }) });
+  const detail = await review.request<StudioDetail>("/studio/threads/" + thread.id);
+  const sourceId = detail.sources[0].id;
+  await review.request("/studio/commands", { method: "POST", body: JSON.stringify({ action: "save_brief", payload: {
+    threadId: thread.id, revision: 1,
+    sections: [{ id: "a", text: "Private observation", sourceIds: [sourceId] }, { id: "b", text: "Creator idea", sourceIds: [] }],
+  } }) });
+  mount(review, thread.id);
+  await screen.findByRole("heading", { name: "Private reuse" });
+  open("作品庫");
+  fireEvent.click(await panel().findByRole("button", { name: /Private reuse/ }));
+  fireEvent.click(await panel().findByRole("button", { name: "加入目前對話草稿" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  const composer = screen.getByRole("textbox", { name: "繼續討論" }) as HTMLTextAreaElement;
+  expect(composer.value).toContain("公開段落");
+  expect(composer.value).toContain("Creator idea");
+  expect(composer.value).not.toContain("Private observation");
+  expect(sessionStorage.getItem("studio.reuseBrief")).toBeNull();
 });
 
 function mount(review: ReturnType<typeof createReviewClient> | null, threadId?:string) {
@@ -187,6 +233,29 @@ describe("Creator Studio feature access",()=>{
     expect(panel().getByText("Script 0")).toBeVisible();
     expect(panel().getByRole("link",{name:"開啟原對話"})).toHaveAttribute("href","/creator?c="+result.id);
     expect(h.navigate).not.toHaveBeenCalled();
+  });
+  it("searches saved briefs through the active brand and keeps the query field available through refetches",async()=>{
+    const client=createReviewClient();
+    const post=(action:string,payload:object)=>({method:"POST",body:JSON.stringify({action,payload})});
+    for(const title of ["Weekend café","Tea notes"]) {
+      const {result}=await client.request<{result:StudioThread}>("/studio/commands",post("create_thread",{title,topic:"creation",initialPrompt:""}));
+      await client.request("/studio/commands",post("save_brief",{threadId:result.id,revision:0,sections:[{id:"a",sourceIds:[],text:title+" draft"}]}));
+    }
+    mount(client);
+    await screen.findByRole("textbox",{name:"想問甚麼？"});
+    open("作品庫");
+    const search=await panel().findByRole("searchbox",{name:"搜尋已存簡報"});
+    expect(panel().getByRole("button",{name:/Weekend café/})).toBeVisible();
+    fireEvent.change(search,{target:{value:"Tea"}});
+    await waitFor(()=>expect(panel().queryByRole("button",{name:/Weekend café/})).toBeNull(),{timeout:1500});
+    expect(panel().getByRole("button",{name:/Tea notes/})).toBeVisible();
+    expect(search).toHaveValue("Tea");
+    fireEvent.change(search,{target:{value:"missing"}});
+    expect(await panel().findByText("沒有符合的已存簡報")).toBeVisible();
+    expect(search).toHaveValue("missing");
+    fireEvent.change(search,{target:{value:""}});
+    await waitFor(()=>expect(panel().getByRole("button",{name:/Weekend café/})).toBeVisible(),{timeout:1500});
+    expect(panel().getByRole("button",{name:/Tea notes/})).toBeVisible();
   });
 
   it("opens tools from the composer and undoes an insertion without losing a selected reply",async()=>{

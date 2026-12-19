@@ -183,29 +183,45 @@ export function StudioInbox({onShow,onLoginRequired}:PanelProps) {
   </PanelRead>;
 }
 
-export function StudioLibrary({brandId,owner,onLoginRequired,onInsert,onClose}:PanelProps & {
-  brandId:string|null;owner:string;onClose:()=>void;
+export function StudioLibrary({brandId,owner,inThread,onLoginRequired,onInsert,onClose}:PanelProps & {
+  brandId:string|null;owner:string;inThread:boolean;onClose:()=>void;
 }) {
   const tx=useStudioText();
   const request=useStudioReview()?.request ?? apiFetch;
   const [page,setPage]=useState(0);
   const [selected,setSelected]=useState("");
+  const [searchInput,setSearchInput]=useState("");
+  const [query,setQuery]=useState("");
+  const [known,setKnown]=useState(false);
+  useEffect(()=>{
+    const next=searchInput.trim();
+    const timer=window.setTimeout(()=>{setQuery(next);setPage(0);setSelected("");},250);
+    return ()=>window.clearTimeout(timer);
+  },[searchInput]);
   const library=useQuery({
-    queryKey:["studio","library",getWorkspaceSlug(),owner,brandId,page],
-    queryFn:()=>request<StudioLibraryPage>(`/studio/library?page=${page}${brandId ? "&brand="+encodeURIComponent(brandId):""}`),
+    queryKey:["studio","library",getWorkspaceSlug(),owner,brandId,page,query],
+    queryFn:()=>request<StudioLibraryPage>(`/studio/library?page=${page}${brandId ? "&brand="+encodeURIComponent(brandId):""}${query ? "&q="+encodeURIComponent(query) : ""}`),
     enabled:!!owner,
+    placeholderData:previous=>previous,
   });
+  useEffect(()=>{if(library.data)setKnown(true);},[library.data]);
   const entries=library.data?.entries ?? [];
   return <PanelRead query={library} onLoginRequired={onLoginRequired}>
+    {(known || Boolean(library.data) || Boolean(searchInput.trim())) && <label className="hub-search">
+      <Search/><input type="search" maxLength={72} aria-label={tx("搜尋已存簡報","Search saved briefs")}
+        placeholder={tx("搜尋已存簡報","Search saved briefs")} value={searchInput} onChange={event=>setSearchInput(event.target.value)}/>
+    </label>}
     {entries.map(entry=><div className="hub-file" key={entry.id}>
       <button className="hub-row" aria-expanded={entry.id===selected} onClick={()=>setSelected(current=>current===entry.id ? "" : entry.id)}>
         <FileText/><span>{entry.title}<small>v{entry.version} · <DateLabel value={entry.savedAt}/></small></span><ChevronDown/>
       </button>
-      {entry.id===selected && <LibraryPreview id={entry.id} owner={owner} brandId={brandId} onLoginRequired={onLoginRequired} onClose={onClose}/>}
+      {entry.id===selected && <LibraryPreview id={entry.id} owner={owner} brandId={brandId} inThread={inThread}
+        onLoginRequired={onLoginRequired} onInsert={onInsert} onClose={onClose}/>}
     </div>)}
-    {!entries.length && <div className="hub-blank"><FolderOpen/><h3>{tx("尚未儲存簡報","No briefs saved yet")}</h3>
+    {!entries.length && (query ? <p role="status" className="hub-empty">{tx("沒有符合的已存簡報","No matching saved briefs")}</p> :
+      <div className="hub-blank"><FolderOpen/><h3>{tx("尚未儲存簡報","No briefs saved yet")}</h3>
       <button className="cs-action" onClick={()=>onInsert({text:tx("幫我整理一份拍攝簡報。","Help me write a shooting brief.")})}>
-        <BookOpen/>{tx("草擬第一份簡報","Start a brief")}</button></div>}
+        <BookOpen/>{tx("草擬第一份簡報","Start a brief")}</button></div>)}
     {(page>0 || library.data?.nextPage!=null) && <div className="cs-pages">
       <button className="cs-icon" aria-label={tx("上一頁","Previous")} disabled={!page} onClick={()=>{setPage(page-1);setSelected("");}}><ChevronLeft/></button>
       {page+1}
@@ -214,8 +230,8 @@ export function StudioLibrary({brandId,owner,onLoginRequired,onInsert,onClose}:P
   </PanelRead>;
 }
 
-function LibraryPreview({ id,owner,brandId,onLoginRequired,onClose }: {
-  id:string;owner:string;brandId:string|null;onLoginRequired:()=>void;onClose:()=>void;
+function LibraryPreview({ id,owner,brandId,inThread,onLoginRequired,onInsert,onClose }: {
+  id:string;owner:string;brandId:string|null;inThread:boolean;onLoginRequired:()=>void;onInsert:(item:StudioInsert)=>boolean;onClose:()=>void;
 }) {
   const tx=useStudioText();
   const detail=useStudioThread(id,owner);
@@ -233,14 +249,17 @@ function LibraryPreview({ id,owner,brandId,onLoginRequired,onClose }: {
   const reusableSections=ownInspection?.sections.filter(section =>
     section.sourceIds.every(sourceId => data?.sources.find(source => source.id === sourceId)?.shareable === true)) ?? [];
   const canReuse=Boolean(ownInspection?.copyable) && reusableSections.length > 0;
-  function reuse() {
-    if(!canReuse) return;
+  function reuseText() {
     const list=reusableSections.map((section,index)=>`${index+1}. ${section.text}`).join("\n");
     const dropped=(ownInspection?.sections.length ?? 0)-reusableSections.length;
     const intro=dropped
       ? tx("重用這份簡報的公開段落，保持相同順序。先問我想先改哪一段。","Reuse the shareable sections of this brief in the same order. Ask which section to update first.")
       : tx("重用這份簡報，保持相同段落順序。先問我想先改哪一段。","Reuse this brief and keep the same section order. Ask which section to update first.");
-    try { sessionStorage.setItem("studio.reuseBrief",`${intro}\n\n${list}`); } catch { /* tab storage may be unavailable */ }
+    return `${intro}\n\n${list}`;
+  }
+  function reuse() {
+    if(!canReuse) return;
+    try { sessionStorage.setItem("studio.reuseBrief",reuseText()); } catch { /* tab storage may be unavailable */ }
     onClose();
   }
   return <PanelRead query={detail} onLoginRequired={onLoginRequired}>
@@ -250,6 +269,9 @@ function LibraryPreview({ id,owner,brandId,onLoginRequired,onClose }: {
       </select>}
       {safe.sections.map((s,i)=><p key={i}>{s.text ?? tx("來源不可用","Source unavailable")}</p>)}
       <div className="hub-actions">
+        {inThread && canReuse && <button type="button" className="cs-action" onClick={()=>onInsert({text:reuseText()})}>
+          <BookOpen/>{tx("加入目前對話草稿","Add to this chat draft")}
+        </button>}
         {canReuse && <Link className="cs-action" to="/creator" search={brandId ? {brand: brandId} : {}} onClick={()=>reuse()}>
           <BookOpen/>{tx("以此簡報開始新對話","Start a new chat from this brief")}
         </Link>}

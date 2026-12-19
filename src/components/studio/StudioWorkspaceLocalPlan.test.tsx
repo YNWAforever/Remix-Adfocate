@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { StudioDetail } from "@/lib/studio/types";
 import type { StudioReviewClient } from "@/lib/studio/review";
+import type { StudioPlan } from "@/lib/studio/skillPlan";
 import { StudioReview } from "@/lib/studio/review";
 import { ApiError } from "@/lib/api";
 import { createLocalStudioPlanApp } from "../../../server/localStudioPlanApp";
@@ -265,6 +266,243 @@ describe("StudioWorkspace local signed Plan Card", () => {
     expect(screen.getByRole("button", { name: "Plan again" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Run 2 steps" })).not.toBeInTheDocument();
     expect(draft).toHaveValue("Check my points and draft a caption for the weekend.");
+  });
+
+  it("recovers saved remaining work in the same thread and requires confirmation again", async () => {
+    const originalMessage = "Check my points and missions, then draft a caption.";
+    const recoveredPlan: StudioPlan = {
+      schemaVersion: 1,
+      token: "recovered-plan-one",
+      executionRequestId: "recovered-execution-one",
+      intent: "Retry the unavailable mission lookup and refresh the caption.",
+      contextVersion: "review:1",
+      locale: "en",
+      expiresAt: "2026-12-17T08:00:00.000Z",
+      steps: [
+        { id: "step-1", title: "Check your missions", detail: "Reads your missions", kind: "lookup", skillId: "get_my_missions", selected: true },
+        { id: "step-2", title: "Refresh the caption", detail: "Creative work", kind: "creative", selected: true },
+      ],
+    };
+    h.detail = {
+      ...h.detail!,
+      messages: [
+        { id: "user-one", role: "user", content: originalMessage, created_at: "2026-12-17T00:00:00.000Z" },
+        { id: "assistant-one", role: "assistant", content: "Initial answer.", created_at: "2026-12-17T00:00:01.000Z", plan: {
+          intent: "Check your points and missions, then draft a caption.",
+          locale: "en",
+          recoveryRef: "opaque-recovery-reference",
+          steps: [
+            { id: "step-1", title: "Check your points", detail: "Reads your points", kind: "lookup", status: "completed" },
+            { id: "step-2", title: "Review saved briefs", detail: "Reads saved briefs", kind: "lookup", status: "skipped" },
+            { id: "step-3", title: "Check your missions", detail: "Reads your missions", kind: "lookup", status: "unavailable" },
+            { id: "step-4", title: "Draft a caption", detail: "Creative work", kind: "creative", status: "completed" },
+          ],
+        } },
+      ],
+    };
+    const recover = vi.fn(async () => ({ plan: recoveredPlan, message: originalMessage, instruction: "Keep it warm." }));
+    const run = vi.fn(async () => ({
+      answer: "Recovered answer.",
+      results: [
+        { stepId: "step-1", status: "completed" as const },
+        { stepId: "step-2", status: "completed" as const },
+      ],
+      requestId: recoveredPlan.executionRequestId,
+      conversationId: CONVERSATION,
+    }));
+    const propose = vi.fn(async () => null);
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan: { propose, run, recover },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const receipt = screen.getByRole("region", { name: "Completed plan" });
+    fireEvent.click(within(receipt).getByRole("button", { name: "Review remaining work" }));
+
+    const recoveredHeading = await screen.findByRole("heading", { name: "Proposed plan" });
+    await waitFor(() => expect(recoveredHeading).toHaveFocus());
+    expect(recover).toHaveBeenCalledWith({ recoveryRef: "opaque-recovery-reference" });
+    expect(propose).not.toHaveBeenCalled();
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    expect(draft).toHaveValue(originalMessage);
+    expect(screen.getByRole("checkbox", { name: "Check your missions" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Refresh the caption" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Review saved briefs" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Additional instruction (optional)" })).toHaveValue("Keep it warm.");
+    expect(run).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
+    await waitFor(() => expect(document.getElementById("skill-plan-recovered-plan-one")).toHaveFocus());
+    expect(document.getElementById("skill-plan-recovered-plan-one")).toHaveTextContent("Plan completed");
+    expect(run).toHaveBeenCalledWith({
+      plan: recoveredPlan,
+      message: originalMessage,
+      requestId: "recovered-execution-one",
+      selectedStepIds: ["step-1", "step-2"],
+      instruction: "Keep it warm.",
+      conversationId: CONVERSATION,
+    });
+    expect(h.invalidate).toHaveBeenCalledWith({ queryKey: [THREAD] });
+    expect(draft).toHaveValue("");
+  });
+
+  it("keeps unsent drafts and does not replay the original request when recovery has no plan", async () => {
+    const originalMessage = "Check my missions and draft a caption.";
+    h.detail = {
+      ...h.detail!,
+      messages: [
+        { id: "user-one", role: "user", content: originalMessage, created_at: "2026-12-17T00:00:00.000Z" },
+        { id: "assistant-one", role: "assistant", content: "Initial answer.", created_at: "2026-12-17T00:00:01.000Z", plan: {
+          intent: "Check missions and draft a caption.",
+          locale: "en",
+          recoveryRef: "opaque-recovery-reference",
+          steps: [
+            { id: "step-1", title: "Check missions", detail: "Reads missions", kind: "lookup", status: "unavailable" },
+            { id: "step-2", title: "Draft caption", detail: "Creative work", kind: "creative", status: "completed" },
+          ],
+        } },
+      ],
+    };
+    const recover = vi.fn(async () => ({ plan: null, message: originalMessage }));
+    const propose = vi.fn(async () => null);
+    const run = vi.fn();
+    const reply = vi.fn();
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: reply as never,
+      plan: { propose, run, recover },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const receipt = screen.getByRole("region", { name: "Completed plan" });
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: "Keep this unsent message" } });
+    fireEvent.click(within(receipt).getByRole("button", { name: "Review remaining work" }));
+    expect(screen.getByText("Send or clear your current draft before reviewing remaining steps from the previous plan.")).toBeVisible();
+    expect(draft).toHaveValue("Keep this unsent message");
+    expect(recover).not.toHaveBeenCalled();
+
+    fireEvent.change(draft, { target: { value: "" } });
+    fireEvent.click(within(receipt).getByRole("button", { name: "Review remaining work" }));
+    expect(await screen.findByText(/No remaining planned steps are available right now/)).toBeVisible();
+    expect(recover).toHaveBeenCalledOnce();
+    expect(propose).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+    expect(draft).toHaveValue("");
+    expect(screen.getByRole("region", { name: "Completed plan" })).toBeVisible();
+  });
+
+  it("replans a stale recovered plan through the same recovery reference", async () => {
+    const originalMessage = "Check my missions and draft a caption.";
+    const recoveredPlan: StudioPlan = {
+      schemaVersion: 1,
+      token: "recovered-plan-one",
+      executionRequestId: "recovered-execution-one",
+      intent: "Retry the unavailable mission lookup.",
+      contextVersion: "review:1",
+      locale: "en",
+      expiresAt: "2026-12-17T08:00:00.000Z",
+      steps: [
+        { id: "step-1", title: "Check your missions", detail: "Reads your missions", kind: "lookup", skillId: "get_my_missions", selected: true },
+      ],
+    };
+    const replacementPlan: StudioPlan = {
+      ...recoveredPlan,
+      token: "recovered-plan-two",
+      executionRequestId: "recovered-execution-two",
+    };
+    h.detail = {
+      ...h.detail!,
+      messages: [
+        { id: "user-one", role: "user", content: originalMessage, created_at: "2026-12-17T00:00:00.000Z" },
+        { id: "assistant-one", role: "assistant", content: "Initial answer.", created_at: "2026-12-17T00:00:01.000Z", plan: {
+          intent: "Check missions and draft a caption.",
+          locale: "en",
+          recoveryRef: "opaque-recovery-reference",
+          steps: [
+            { id: "step-1", title: "Check missions", detail: "Reads missions", kind: "lookup", status: "unavailable" },
+            { id: "step-2", title: "Draft caption", detail: "Creative work", kind: "creative", status: "completed" },
+          ],
+        } },
+      ],
+    };
+    const recover = vi.fn()
+      .mockResolvedValueOnce({ plan: recoveredPlan, message: originalMessage, instruction: "Keep it warm." })
+      .mockResolvedValueOnce({ plan: replacementPlan, message: originalMessage, instruction: "Keep it warm." });
+    const propose = vi.fn(async () => null);
+    const run = vi.fn(async () => { throw new ApiError(409, "PLAN_CONTEXT_CHANGED", "The conversation changed."); });
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan: { propose, run, recover },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const receipt = screen.getByRole("region", { name: "Completed plan" });
+    fireEvent.click(within(receipt).getByRole("button", { name: "Review remaining work" }));
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Run 1 step" }));
+    expect(await screen.findByRole("button", { name: "Plan again" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Plan again" }));
+
+    await waitFor(() => expect(recover).toHaveBeenCalledTimes(2));
+    expect(recover.mock.calls.every(call => call[0].recoveryRef === "opaque-recovery-reference")).toBe(true);
+    expect(propose).not.toHaveBeenCalled();
+    const replacementHeading = await screen.findByRole("heading", { name: "Proposed plan" });
+    await waitFor(() => expect(replacementHeading).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "Additional instruction (optional)" })).toHaveValue("Keep it warm.");
+    expect(screen.getByRole("textbox", { name: "Continue the conversation" })).toHaveValue(originalMessage);
+  });
+
+  it("does not turn a no-plan continuation into a new full run", async () => {
+    const request = "Check my missions and draft a caption.";
+    const plan: StudioPlan = {
+      schemaVersion: 1,
+      token: "live-plan",
+      executionRequestId: "live-execution",
+      intent: "Check missions and draft a caption.",
+      contextVersion: "review:1",
+      locale: "en",
+      expiresAt: "2026-12-17T08:00:00.000Z",
+      steps: [
+        { id: "step-1", title: "Check your missions", detail: "Reads your missions", kind: "lookup", skillId: "get_my_missions", selected: true },
+        { id: "step-2", title: "Draft a caption", detail: "Creative work", kind: "creative", selected: true },
+      ],
+    };
+    const propose = vi.fn()
+      .mockResolvedValueOnce(plan)
+      .mockResolvedValueOnce(null);
+    const run = vi.fn(async () => ({
+      answer: "Caption without mission data.",
+      results: [
+        { stepId: "step-1", status: "unavailable" as const },
+        { stepId: "step-2", status: "completed" as const },
+      ],
+      requestId: "live-execution",
+      conversationId: CONVERSATION,
+    }));
+    const review: StudioReviewClient = {
+      request: (async () => { throw new Error("Unexpected non-plan request"); }) as never,
+      reply: (async () => { throw new Error("Unexpected non-plan reply"); }) as never,
+      plan: { propose, run },
+    };
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId={THREAD} /></StudioReview.Provider>);
+    const draft = screen.getByRole("textbox", { name: "Continue the conversation" });
+    fireEvent.change(draft, { target: { value: request } });
+    fireEvent.keyDown(draft, { key: "Enter" });
+    expect(await screen.findByRole("heading", { name: "Proposed plan" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Run 2 steps" }));
+    expect(await screen.findByRole("heading", { name: "Plan completed" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Review remaining work" }));
+
+    expect(await screen.findByText(/No remaining planned steps are available right now/)).toBeVisible();
+    expect(propose).toHaveBeenCalledTimes(2);
+    expect(propose.mock.calls[1][0].continuation).toMatchObject({
+      remaining: [{ kind: "lookup", skillId: "get_my_missions", status: "unavailable" }],
+    });
+    expect(draft).toHaveValue("");
+    expect(run).toHaveBeenCalledOnce();
+    expect(screen.getByRole("heading", { name: "Plan completed" })).toBeVisible();
   });
 });
 

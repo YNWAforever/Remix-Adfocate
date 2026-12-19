@@ -161,6 +161,8 @@
   .cs-thread .cs-tabs button { padding-inline:5px; }
 }
 @media(max-width:355px) {
+  .cs-thread .cs-tabs { gap:0; }
+  .cs-thread .cs-controls .cs-tabs button { min-width:30px; padding-inline:4px; gap:2px; }
   html[lang^="zh"] .cs-thread .cs-tabs button:not([aria-selected=true]) span { display:none; }
 }
 @media(max-height:560px) and (max-width:899px) {

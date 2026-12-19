@@ -22,10 +22,12 @@ import { PROVIDER_TIMEOUT_MS } from "../lib/assistant/requestPolicy.js";
 import { loadAssistantProgress, recordAssistantProgress } from "../lib/assistant/progress.js";
 import { planContentHash, planMessageHash, planSigningConfigured, signPlanToken, verifyPlanToken, type PlanTokenPayload } from "../lib/assistant/planToken.js";
 import { buildApprovedPlanConstraint, buildPlanMessages, buildPlanSkillRegistry, buildPlanResults, parsePlanContinuation, parsePlannerResponse, parseSelectedStepIds, parseSubmittedPlan } from "../lib/assistant/skillPlanner.js";
-import { planInstruction, type PlanContinuation, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
+import { buildPlanContinuation, planInstruction, type PlanContinuation, type PlanStepResult, type SkillPlanLocale, type StudioPlan } from "../../src/lib/studio/skillPlan.js";
 import { buildStudioPlanningContext } from "../lib/studio/planningContext.js";
 import {
   buildStoredPlanReceipt,
+  buildStoredPlanRecovery,
+  buildPlanStepsFromStoredRecovery,
   parseStoredPlanReceipt,
   parseStoredPlanResultFields,
   summarizePlan,
@@ -35,6 +37,7 @@ import {
   type StoredPlanSummary,
 } from "../lib/studio/planReceipt.js";
 import type { SkillPlannerPreviewRuntime } from "../lib/assistant/skillPlannerPreview.js";
+import { campaignProjectionForTurn, type CampaignPilotRuntime } from "../lib/studio/campaignPilot.js";
 
 /** D20 is offline only. No request flag, env variable or configured gateway key enables this provider. */
 async function missionAssist(body: unknown, principal: AssistPrincipal, getClient: typeof serviceClient, provider?: AssistantProvider) {
@@ -172,6 +175,7 @@ const PLAN_UNAVAILABLE_MESSAGE = "This plan is unavailable or out of date. Plan 
 const PLAN_CONTEXT_CHANGED_MESSAGE = "The conversation context changed. Plan again. Your input is retained.";
 const PLAN_REQUEST_MISMATCH_MESSAGE = "This plan can only run once with the confirmed steps and instruction. Plan again. Your input is retained.";
 const PLAN_DISABLED_MESSAGE = "Skill planning is disabled. Your input is retained.";
+const PLAN_RECOVERY_UNAVAILABLE_MESSAGE = "This saved plan can no longer be reviewed. Start a new request if you still want to continue.";
 const PLAN_CONFIRMATION_ACTION = "skill_plan_confirmation";
 
 type PlanProposalRequest = {
@@ -326,6 +330,34 @@ function parsePlanProposalBody(value: unknown): PlanProposalRequest | null {
   };
 }
 
+function parsePlanRecoveryBody(value: unknown): { reference: string } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  return typeof raw.recovery_ref === "string" && UUID.test(raw.recovery_ref)
+    ? { reference: raw.recovery_ref } : null;
+}
+
+/** Continuation can only retain the lookup work it was given; completed creative work may refresh beside it. */
+function continuationAllowsPlanSteps(
+  continuation: PlanContinuation,
+  steps: ReadonlyArray<{ kind: "lookup" | "creative" }>,
+  requireLookup = false,
+): boolean {
+  const hasLookup = steps.some(step => step.kind === "lookup");
+  if (requireLookup && !hasLookup) return false;
+  if (!steps.some(step => step.kind === "creative")) return true;
+  if (continuation.remaining.some(step => step.kind === "creative")) return true;
+  return continuation.completedCreative && hasLookup;
+}
+
+type PlanProposalOutcome =
+  | { status: "plan"; plan: StudioPlan }
+  | { status: "none" }
+  | { status: "invalid" }
+  | { status: "unavailable" };
+
+type LoadedStudioContext = NonNullable<Awaited<ReturnType<typeof import("../lib/studio/assistantContext.js").loadStudioContext>>>;
+
 /** Mounted behind the existing staff identity, single membership and submission.review gates. */
 export function staffMissionAssistRoutes(testProvider?: AssistantProvider) {
   const r = new Hono<AdminEnv>();
@@ -343,6 +375,7 @@ export type AssistantRouteClients = {
   serviceClient?: typeof serviceClient;
   mcpRuntime?: typeof studioMcpRuntime;
   skillPlannerPreview?: SkillPlannerPreviewRuntime;
+  campaignPilot?: CampaignPilotRuntime | null;
 };
 
 type PlanAccess =
@@ -536,7 +569,17 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           ? buildApprovedPlanConstraint(planConfirmation.plan, planConfirmation.selectedStepIds, planRegistry.skillIds, planConfirmation.instruction)
           : undefined;
         const assistantResult = await runAssistant(client,
-          { query: input.message, locale: input.locale, workspace: workspaceId, history, studioContext:studio?.context, studioBrandId:studio?.brandId, historyChanged: studio?.contextChanged, unconnectedSkills: planConfirmation ? [] : unconnectedSkills },
+          {
+            query: input.message,
+            locale: input.locale,
+            workspace: workspaceId,
+            history,
+            studioContext: studio?.context,
+            studioBrandId: studio?.brandId,
+            historyChanged: studio?.contextChanged,
+            unconnectedSkills: planConfirmation ? [] : unconnectedSkills,
+            ...(studio ? { campaignProjection: await campaignProjectionForTurn(clients?.campaignPilot, { workspaceId, creatorId: c.get("userId") }, studio.brandId) ?? undefined } : {}),
+          },
           {
             ...(assistantProvider ? { provider: assistantProvider } : {}),
             ...(planConfirmation && input.conversationId ? { providerSessionId: input.conversationId } : {}),
@@ -572,8 +615,22 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
       }
       const planReceipt = planConfirmation && planResults
         ? toStudioPlanReceipt({ plan: summarizePlan(planConfirmation.plan), planResults }) : undefined;
+      const recovery = planConfirmation && planResults && studio
+        ? buildStoredPlanRecovery({
+          plan: planConfirmation.plan,
+          planResults,
+          creatorId: c.get("userId"),
+          workspaceId,
+          threadId: studio.threadId,
+          conversationId: input.conversationId!,
+          originalRequestId: input.requestId,
+          contextVersion: studio.contextVersion,
+          instruction: planConfirmation.instruction,
+          reference: randomUUID(),
+        })
+        : undefined;
       const storedPlanReceipt = planConfirmation && planResults
-        ? buildStoredPlanReceipt({ plan: planConfirmation.plan, planResults, toolsUsed: result.toolsUsed, limitations: result.limitations })
+        ? buildStoredPlanReceipt({ plan: planConfirmation.plan, planResults, toolsUsed: result.toolsUsed, limitations: result.limitations, recovery })
         : undefined;
       if (storedPlanReceipt && planFingerprint) await storePlanReceipt(store, identity, storedPlanReceipt);
       const saved = await store.rpc("save_assistant_turn", { ...identity, p_answer: result.answer, p_citations: result.citations });
@@ -598,12 +655,113 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
   }
 
 
+  async function proposeSignedPlan(input: {
+    studio: LoadedStudioContext;
+    planAccess: Exclude<PlanAccess, { mode: "disabled" }>;
+    store: ReturnType<typeof serviceClient>;
+    creatorId: string;
+    workspaceId: string;
+    requestId: string;
+    message: string;
+    conversationId: string;
+    locale: SkillPlanLocale;
+    contextVersion: string;
+    continuation?: PlanContinuation;
+    requireLookup?: boolean;
+  }): Promise<PlanProposalOutcome> {
+    try {
+      return await withProviderDeadline(async signal => {
+        const mcp = await mcpFor({
+          store: input.store,
+          creatorId: input.creatorId,
+          workspaceId: input.workspaceId,
+          requestId: input.requestId,
+          signal,
+        });
+        const extraDefs = mcp?.defs ?? [];
+        const available = buildPlanSkillRegistry(extraDefs);
+        let registry = available;
+        if (input.continuation) {
+          const remainingLookupSkillIds = new Set(input.continuation.remaining
+            .filter(step => step.kind === "lookup" && step.skillId)
+            .map(step => step.skillId!));
+          const includedSkillIds = new Set([...remainingLookupSkillIds].filter(skillId => available.skillIds.has(skillId)));
+          registry = buildPlanSkillRegistry(
+            extraDefs,
+            new Set(input.continuation.completedLookupSkillIds),
+            includedSkillIds,
+          );
+        }
+        if (input.requireLookup && (!input.continuation || registry.skillIds.size === 0)) {
+          return { status: "none" };
+        }
+        const context = buildStudioPlanningContext({
+          contextVersion: input.contextVersion,
+          context: input.studio.context,
+        });
+        const messages = buildPlanMessages({
+          message: input.message,
+          locale: input.locale,
+          context,
+          history: input.studio.history,
+          registry: registry.capabilityRegistry,
+          ...(input.continuation ? { continuation: input.continuation } : {}),
+        });
+        const reply = await input.planAccess.planner.chat({
+          messages,
+          tools: [],
+          signal,
+          sessionId: input.conversationId,
+        });
+        signal.throwIfAborted();
+        if (!reply || !Array.isArray(reply.toolCalls) || reply.toolCalls.length) throw new Error("plan_provider_tool_call");
+        const parsed = parsePlannerResponse(reply.content, registry.skillIds);
+        if (parsed.status === "none") return { status: "none" };
+        if (parsed.status === "invalid") return { status: "invalid" };
+        if (input.continuation && !continuationAllowsPlanSteps(input.continuation, parsed.steps, input.requireLookup)) {
+          return { status: "invalid" };
+        }
+        if (input.requireLookup && !parsed.steps.some(step => step.kind === "lookup")) {
+          return { status: "invalid" };
+        }
+        const executionRequestId = randomUUID();
+        const signed = signPlanToken({
+          creatorId: input.creatorId,
+          workspaceId: input.workspaceId,
+          threadId: input.studio.threadId,
+          conversationId: input.conversationId,
+          requestId: input.requestId,
+          contextVersion: input.contextVersion,
+          executionRequestId,
+          message: input.message,
+          locale: input.locale,
+          plan: { intent: parsed.intent, steps: parsed.steps },
+        });
+        if (!signed) return { status: "unavailable" };
+        return {
+          status: "plan",
+          plan: {
+            schemaVersion: 1,
+            token: signed.token,
+            executionRequestId,
+            intent: parsed.intent,
+            steps: parsed.steps,
+            contextVersion: input.contextVersion,
+            locale: input.locale,
+            expiresAt: signed.expiresAt,
+          },
+        };
+      });
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
   r.post("/plans/propose", async c => {
     c.header("Cache-Control", "private, no-store");
     const planAccess = planAccessFor(c.get("workspaceId"), c.get("userId"));
     if (planAccess.mode === "disabled") return c.json({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
     if (!planSigningConfigured()) return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
-    const planner = planAccess.planner;
     const input = parsePlanProposalBody(await c.req.json().catch(() => null));
     if (!input) return c.json({ code: "bad_request", error: "Use a request UUID, Studio conversation, context_version and a message of at most 4000 Unicode characters" }, 400);
     const client = userFor(c.get("jwt"));
@@ -618,58 +776,104 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
     }
     if (!studio) return c.json({ code: "not_found", error: "Conversation not found. Your input is retained." }, 404);
     if (studio.contextVersion !== input.contextVersion) return c.json({ code: "PLAN_CONTEXT_CHANGED", error: PLAN_CONTEXT_CHANGED_MESSAGE }, 409);
-    const loaded = studio;
+    const outcome = await proposeSignedPlan({
+      studio,
+      planAccess,
+      store,
+      creatorId,
+      workspaceId,
+      requestId: input.requestId,
+      message: input.message,
+      conversationId: input.conversationId,
+      locale: input.locale,
+      contextVersion: input.contextVersion,
+      ...(input.continuation ? { continuation: input.continuation } : {}),
+    });
+    if (outcome.status === "none") return c.json({ plan: null });
+    if (outcome.status !== "plan") return c.json({ code: "PLAN_UNAVAILABLE", error: "Planning did not return a usable plan. Your input is retained." }, 503);
+    console.info("[skill-plan] propose ok request " + input.requestId + " steps=" + outcome.plan.steps.length
+      + (input.continuation ? " continuation=true" : ""));
+    return c.json({ plan: outcome.plan });
+  });
+
+  r.post("/plans/recover", async c => {
+    c.header("Cache-Control", "private, no-store");
+    const planAccess = planAccessFor(c.get("workspaceId"), c.get("userId"));
+    if (planAccess.mode === "disabled") return c.json({ code: "plan_disabled", error: PLAN_DISABLED_MESSAGE }, 404);
+    if (!planSigningConfigured()) return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
+    const input = parsePlanRecoveryBody(await c.req.json().catch(() => null));
+    if (!input) return c.json({ code: "bad_request", error: "Use a saved plan recovery reference." }, 400);
+    const client = userFor(c.get("jwt"));
+    const store = storeFor();
+    const workspaceId = c.get("workspaceId");
+    const creatorId = c.get("userId");
+    const unavailable = () => c.json({ code: "PLAN_RECOVERY_UNAVAILABLE", error: PLAN_RECOVERY_UNAVAILABLE_MESSAGE }, 404);
+
+    const stored = await store.from("studio_commands")
+      .select("request_id,result")
+      .eq("workspace_id", workspaceId)
+      .eq("creator_id", creatorId)
+      .eq("action", PLAN_CONFIRMATION_ACTION)
+      .eq("result->>recovery_ref", input.reference)
+      .maybeSingle();
+    if (stored.error) return c.json({ code: "request_store_unavailable", error: "Assistant request storage unavailable" }, 503);
+    if (!stored.data) return unavailable();
+    const receipt = parseStoredPlanReceipt(stored.data.result);
+    const recovery = receipt?.recovery;
+    if (!receipt || !recovery || recovery.ref !== input.reference
+      || recovery.creatorId !== creatorId || recovery.workspaceId !== workspaceId
+      || stored.data.request_id !== recovery.originalRequestId
+      || Date.parse(recovery.expiresAt) <= Date.now()) return unavailable();
+
+    const original = await store.from("assistant_requests")
+      .select("message,locale,context_version,conversation_id,state")
+      .eq("creator_id", creatorId)
+      .eq("workspace_id", workspaceId)
+      .eq("request_id", recovery.originalRequestId)
+      .eq("conversation_id", recovery.conversationId)
+      .eq("state", "saved")
+      .maybeSingle();
+    if (original.error) return c.json({ code: "request_store_unavailable", error: "Assistant request storage unavailable" }, 503);
+    const savedRequest = objectRecord(original.data);
+    const message = typeof savedRequest?.message === "string" ? savedRequest.message : "";
+    if (!savedRequest || !message || message.length > 4000
+      || savedRequest.locale !== recovery.locale || savedRequest.context_version !== recovery.contextVersion
+      || savedRequest.conversation_id !== recovery.conversationId) return unavailable();
+
+    let studio: LoadedStudioContext | undefined;
     try {
-      const parsed = await withProviderDeadline(async signal => {
-        const mcp = await mcpFor({ store, creatorId, workspaceId, requestId: input.requestId, signal });
-        const available = buildPlanSkillRegistry(mcp?.defs ?? []);
-        const completed = new Set((input.continuation?.completedLookupSkillIds ?? [])
-          .filter(skillId => available.skillIds.has(skillId)));
-        const registry = completed.size
-          ? buildPlanSkillRegistry(mcp?.defs ?? [], completed)
-          : available;
-        const context = buildStudioPlanningContext({
-          contextVersion: loaded.contextVersion,
-          context: loaded.context,
-        });
-        const messages = buildPlanMessages({
-          message: input.message,
-          locale: input.locale,
-          context,
-          history: loaded.history,
-          registry: registry.capabilityRegistry,
-          ...(input.continuation ? { continuation: input.continuation } : {}),
-        });
-        const reply = await planner.chat({ messages, tools: [], signal, sessionId: input.conversationId });
-        signal.throwIfAborted();
-        if (!reply || !Array.isArray(reply.toolCalls) || reply.toolCalls.length) throw new Error("plan_provider_tool_call");
-        return parsePlannerResponse(reply.content, registry.skillIds);
-      });
-      if (parsed.status === "none") return c.json({ plan: null });
-      if (parsed.status === "invalid") return c.json({ code: "PLAN_UNAVAILABLE", error: "Planning did not return a usable plan. Your input is retained." }, 503);
-      const executionRequestId = randomUUID();
-      const signed = signPlanToken({
-        creatorId, workspaceId, threadId: loaded.threadId, conversationId: input.conversationId,
-        requestId: input.requestId, contextVersion: loaded.contextVersion, executionRequestId, message: input.message,
-        locale: input.locale, plan: { intent: parsed.intent, steps: parsed.steps },
-      });
-      if (!signed) return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
-      const plan: StudioPlan = {
-        schemaVersion: 1,
-        token: signed.token,
-        executionRequestId,
-        intent: parsed.intent,
-        steps: parsed.steps,
-        contextVersion: loaded.contextVersion,
-        locale: input.locale,
-        expiresAt: signed.expiresAt,
-      };
-      console.info("[skill-plan] propose ok request " + input.requestId + " steps=" + plan.steps.length
-        + (input.continuation ? " continuation=true" : ""));
-      return c.json({ plan });
+      studio = await (await import("../lib/studio/assistantContext.js")).loadStudioContext(
+        store, client, creatorId, workspaceId, recovery.conversationId,
+      );
     } catch {
-      return c.json({ code: "PLAN_UNAVAILABLE", error: "Skill planning is unavailable. Your input is retained." }, 503);
+      return c.json({ code: "studio_unavailable", error: "Studio context or history unavailable." }, 503);
     }
+    if (!studio || studio.threadId !== recovery.threadId) return unavailable();
+    if (studio.contextVersion !== recovery.contextVersion) {
+      return c.json({ code: "PLAN_CONTEXT_CHANGED", error: PLAN_CONTEXT_CHANGED_MESSAGE }, 409);
+    }
+    const recoverySteps = buildPlanStepsFromStoredRecovery(receipt);
+    const continuation = recoverySteps ? buildPlanContinuation({ steps: recoverySteps }, receipt.planResults) : null;
+    if (!continuation || !continuation.remaining.some(step => step.kind === "lookup")) return unavailable();
+
+    const outcome = await proposeSignedPlan({
+      studio,
+      planAccess,
+      store,
+      creatorId,
+      workspaceId,
+      requestId: recovery.originalRequestId,
+      message,
+      conversationId: recovery.conversationId,
+      locale: recovery.locale,
+      contextVersion: recovery.contextVersion,
+      continuation,
+      requireLookup: true,
+    });
+    if (outcome.status === "none") return c.json({ plan: null, message, instruction: recovery.instruction ?? "" });
+    if (outcome.status !== "plan") return c.json({ code: "PLAN_UNAVAILABLE", error: "Planning did not return a usable plan. Your input is retained." }, 503);
+    console.info("[skill-plan] recover ok request " + recovery.originalRequestId + " steps=" + outcome.plan.steps.length);
+    return c.json({ plan: outcome.plan, message, instruction: recovery.instruction ?? "" });
   });
 
   r.post("/chat", async (c) => {

@@ -51,17 +51,26 @@ studioRoutes.get("/threads", async c => {
   const page = Math.floor(Math.max(0, Math.min(1000, Number(c.req.query("page")) || 0)));
   const brand = c.req.query("brand");
   if (brand && !uuid.test(brand)) return c.json({ code: "INVALID_INPUT" }, 400);
+  const search = (c.req.query("q") ?? "").trim();
+  const searchChars = [...search];
+  if (searchChars.length > 72 || searchChars.some(char => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || code === 127;
+  })) return c.json({ code: "INVALID_INPUT" }, 400);
+  const titlePattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : "";
   const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
   const query = client.from("studio_threads").select("id,title,topic,mission_id,conversation_id,revision,created_at,brand_id")
     .eq("creator_id", creator).eq("workspace_id", workspace);
-  const result = await (brand ? query.eq("brand_id", brand) : query.is("brand_id", null))
+  const scoped = brand ? query.eq("brand_id", brand) : query.is("brand_id", null);
+  const result = await (titlePattern ? scoped.ilike("title", titlePattern) : scoped)
     .order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
   if (result.error && missingBrandColumn(result.error)) {
     if (brand) return c.json({ code: "not_found" }, 404);
     // A migration can finish between the two reads. Reject a mixed result
     // instead of returning any named-brand titles to the personal history.
-    const legacy = await client.from("studio_threads").select("*")
-      .eq("creator_id", creator).eq("workspace_id", workspace)
+    const legacyQuery = client.from("studio_threads").select("*")
+      .eq("creator_id", creator).eq("workspace_id", workspace);
+    const legacy = await (titlePattern ? legacyQuery.ilike("title", titlePattern) : legacyQuery)
       .order("created_at", { ascending: false }).order("id").range(page * 30, page * 30 + 29);
     if (legacy.error) return dbError(c, legacy.error, "studio_unavailable", 503);
     if (legacy.data.some(t => t.brand_id !== undefined)) return c.json({code: "studio_context_changed"}, 409);
@@ -86,6 +95,13 @@ studioRoutes.get("/library", async c => {
   const brand = c.req.query("brand");
   if (brand && !uuid.test(brand)) return c.json({ code: "INVALID_INPUT" }, 400);
   const page = Math.max(0, Math.min(1000, Math.floor(Number(c.req.query("page")) || 0)));
+  const search = (c.req.query("q") ?? "").trim();
+  const searchChars = [...search];
+  if (searchChars.length > 72 || searchChars.some(char => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 32 || code === 127;
+  })) return c.json({ code: "INVALID_INPUT" }, 400);
+  const titlePattern = search ? `%${search.replace(/[\\%_]/g, "\\$&")}%` : "";
   const client = serviceClient(), creator = c.get("userId"), workspace = c.get("workspaceId");
   const read = async (legacy: boolean) => {
     const columns: string = legacy ? "*,studio_briefs!inner(version,created_at)" : "id,title,brand_id,studio_briefs!inner(version,created_at)";
@@ -93,7 +109,8 @@ studioRoutes.get("/library", async c => {
       .eq("creator_id", creator).eq("workspace_id", workspace)
       .eq("studio_briefs.creator_id", creator).eq("studio_briefs.workspace_id", workspace);
     const scoped = legacy ? query : brand ? query.eq("brand_id",brand) : query.is("brand_id",null);
-    return scoped.order("created_at", {ascending:false}).order("id")
+    const filtered = titlePattern ? scoped.ilike("title", titlePattern) : scoped;
+    return filtered.order("created_at", {ascending:false}).order("id")
       .order("version", {referencedTable:"studio_briefs", ascending:false})
       .limit(1, {referencedTable:"studio_briefs"}).range(page*30, page*30+30);
   };

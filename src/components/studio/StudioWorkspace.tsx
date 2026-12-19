@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, ListChecks, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { STUDIO_SKILL_PLANNER_PREVIEW } from "@/lib/features";
 import { createStudioSkillPlanClient } from "@/lib/studio/skillPlanClient";
@@ -31,7 +31,16 @@ import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
+import { CampaignCapsule, type CampaignUndoAction } from "./CampaignCapsule";
+import { CampaignPlanCard } from "./CampaignPlanCard";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
+import {
+  campaignDraftFromContext,
+  suggestCampaignContext,
+  suggestCampaignContextUpdate,
+} from "@/lib/studio/campaignContextSuggestion";
+import type { CampaignContext } from "@/lib/planning/campaignContext";
+import { campaignPlanBriefSection, type CampaignPlan } from "@/lib/studio/campaignPlan";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -80,7 +89,21 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const brandId = (threadId ? detail.data?.thread.brand_id : newBrandId) ?? null;
   const [cursor, setCursor] = useState({ brandId, page: 0 });
   const page = cursor.brandId === brandId ? cursor.page : 0;
-  const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner);
+  const [historySearchInput, setHistorySearchInput] = useState("");
+  const [historyQuery, setHistoryQuery] = useState("");
+  useEffect(() => {
+    const query = historySearchInput.trim();
+    const timer = window.setTimeout(() => {
+      setHistoryQuery(query);
+      setCursor(current => current.page === 0 ? current : { ...current, page: 0 });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [historySearchInput]);
+  useEffect(() => {
+    setHistorySearchInput("");
+    setHistoryQuery("");
+  }, [brandId]);
+  const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
   const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
     queryFn: () => apiFetch<{ available?: boolean; brands: StudioBrand[] }>("/studio/brands") });
@@ -132,6 +155,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
     <Link to="/creator" className="s-btn">{tx("返回我的工作室", "Return to my studio")}</Link>
   </StudioError> : <StudioError onRetry={() => void detail.refetch()}/>;
   function selectBrand(id: string | null) {
+    setHistorySearchInput("");
+    setHistoryQuery("");
     setCursor({ brandId: id, page: 0 });
     void navigate({ to: "/creator", search: id ? { brand: id } : {} });
   }
@@ -173,6 +198,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   }
   return <StudioFrame me={me.data} onLoginRequired={onLoginRequired} brands={brandsAvailable ? brands : []} brandId={brandId} activeBrand={brand} brandError={profiles.isError}
       onBrand={selectBrand} onSettings={openSettings} thread={current?.thread} threads={history.data?.threads}
+      historySearch={historySearchInput} onHistorySearch={setHistorySearchInput}
       page={page} hasNext={history.data?.nextPage != null} onPage={page => setCursor({ brandId, page })}
       onRetry={history.isError ? () => void history.refetch() : undefined}
       onDescribeThread={current && current.messages.length > 0 ? () => void describeThread() : undefined}
@@ -197,6 +223,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
           onCreate={thread => {
+            setHistorySearchInput(""); setHistoryQuery("");
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });
             void navigate({ to: "/creator", search: { c: thread.id } });
           }}/>
@@ -254,8 +281,44 @@ type PlanState = {
   requiresReplan?: boolean;
   replanning?: boolean;
   continued?: boolean;
+  continuation?: PlanContinuation;
+  recoveryRef?: string;
   previousCompleted?: PlanState;
 };
+
+type DiscardedBriefDraft = {
+  threadId: string;
+  revision: number;
+  sections: StudioSection[];
+  baselineFingerprint: string;
+  copiedFromVersion: number | null;
+  focusId: string | null;
+};
+
+function cloneBriefSections(sections: StudioSection[]): StudioSection[] {
+  return sections.map(section => ({ id: section.id, text: section.text, sourceIds: [...section.sourceIds] }));
+}
+
+function firstBriefChangeId(next: StudioSection[], baseline: StudioSection[]): string | null {
+  for (let index = 0; index < Math.max(next.length, baseline.length); index += 1) {
+    const current = next[index];
+    const saved = baseline[index];
+    if (!current) return saved?.id ?? null;
+    if (!saved || saved.id !== current.id || saved.text !== current.text ||
+      saved.sourceIds.length !== current.sourceIds.length ||
+      saved.sourceIds.some((id, sourceIndex) => id !== current.sourceIds[sourceIndex])) {
+      return current.id;
+    }
+  }
+  return next[0]?.id ?? null;
+}
+
+function briefSourcesAvailable(sections: StudioSection[], sources: StudioDetail["sources"], threadId: string) {
+  return sections.every(section => section.sourceIds.every(id => {
+    const matches = sources.filter(source => source.id === id);
+    return matches.length === 1 && matches[0].thread_id === threadId && !matches[0].revoked_at;
+  }));
+}
 
 function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
@@ -283,7 +346,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const restoreFindFocus = useRef(false);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
-  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
+  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection; onUndo?: () => void } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const [memorySuggestion, setMemorySuggestion] = useState<MemorySuggestionState | null>(null);
   const memoryEditingId = memorySuggestion?.phase === "edit" ? memorySuggestion.messageId : null;
@@ -294,6 +357,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }, [memoryEditingId]);
   const [planState, setPlanState] = useState<PlanState | null>(null);
   const [planChecking, setPlanChecking] = useState(false);
+  const [recoveringPlan, setRecoveringPlan] = useState<string | null>(null);
   function clearSuggestions() {
     setSelection(null);
     setBeforeAddition(null);
@@ -328,6 +392,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const localRevision = useRef(detail.thread.revision);
+  const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
+  const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
+  const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
+  const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
+  const [campaignHook, setCampaignHook] = useState<{ planId: string; campaignVersion: string; angle: string; text: string } | null>(null);
+  const [directionReady, setDirectionReady] = useState(false);
+  const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
+  const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
+  const [campaignOpenSignal, setCampaignOpenSignal] = useState(0);
+  const campaignReturnFocus = useRef<HTMLButtonElement | null>(null);
+  const [campaignUndo, setCampaignUndo] = useState<CampaignUndoAction | null>(null);
+  const campaignUndoFocus = useRef<HTMLButtonElement | null>(null);
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -342,6 +418,36 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
   const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
+  const lastSentPlanStep = useRef<{ planId: string; stepId: string; campaignVersion: string } | null | undefined>(undefined);
+  const matchingPlan = campaignContext && activeCampaignPlan?.campaignId === campaignContext.id
+    && activeCampaignPlan.campaignVersion === campaignContext.contextVersion ? activeCampaignPlan : null;
+  const linkedDraftStep = linkedPlanStep && matchingPlan && linkedPlanStep.planId === matchingPlan.id
+    ? matchingPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
+    : null;
+  const activeCampaignAngle = campaignAngle && matchingPlan && campaignAngle.planId === matchingPlan.id
+    && campaignAngle.campaignVersion === matchingPlan.campaignVersion ? campaignAngle.text : null;
+  const activeCampaignHook = campaignHook && matchingPlan && activeCampaignAngle
+    && campaignHook.planId === matchingPlan.id && campaignHook.campaignVersion === matchingPlan.campaignVersion
+    && campaignHook.angle === activeCampaignAngle ? campaignHook.text : null;
+  useEffect(() => {
+    if (directionReady || !campaignContext) return;
+    const stored = review?.campaignPlan?.currentDirection?.(detail.thread.id) ?? null;
+    if (stored && activeCampaignPlan && stored.planId === activeCampaignPlan.id
+      && stored.campaignVersion === campaignContext.contextVersion) {
+      setCampaignAngle({ planId: stored.planId, campaignVersion: stored.campaignVersion, text: stored.angle });
+      setCampaignHook(stored.hook ? {
+        planId: stored.planId, campaignVersion: stored.campaignVersion, angle: stored.angle, text: stored.hook,
+      } : null);
+    }
+    setDirectionReady(true);
+  }, [campaignContext, directionReady, review?.campaignPlan, activeCampaignPlan, detail.thread.id]);
+  useEffect(() => {
+    if (!directionReady) return;
+    if (!activeCampaignAngle) setCampaignAngle(null);
+    if (!activeCampaignHook) setCampaignHook(null);
+    if (!linkedDraftStep) setLinkedPlanStep(null);
+    if (!activeCampaignAngle) review?.campaignPlan?.clearDirection?.(detail.thread.id);
+  }, [directionReady, activeCampaignAngle, activeCampaignHook, linkedDraftStep, review?.campaignPlan, detail.thread.id]);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -429,6 +535,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   useEffect(() => { writeComposerDraft(composerDraftCacheKey, input); }, [input, composerDraftCacheKey]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
+  const undoDiscard = discardedDraft && discardedDraft.threadId === detail.thread.id &&
+    discardedDraft.revision === localRevision.current && discardedDraft.baselineFingerprint === sectionFingerprint &&
+    !dirty && !command.isPending && !commandOutstanding && !pendingCommand.current && proposalSaving === null &&
+    briefSourcesAvailable(discardedDraft.sections, detail.sources, detail.thread.id) ? discardedDraft : null;
+  useEffect(() => {
+    if (discardedDraft && !undoDiscard) setDiscardedDraft(null);
+  }, [discardedDraft, undoDiscard]);
   const editedIds = new Set(sections.flatMap((section, index) => {
     const base = baselineSections.find(item => item.id === section.id);
     return !base || base.text !== section.text || baselineSections[index]?.id !== section.id ? [section.id] : [];
@@ -477,15 +590,41 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     onLoginRequired();
     return true;
   }
-  function planProposeError(error: unknown) {
+  function remainingUnavailableMessage() {
+    return tx(
+      "目前沒有可用的餘下步驟。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+      "No remaining planned steps are available right now. Your original request was not resent; enter a new request if you want a different direction.",
+    );
+  }
+  function planProposeError(error: unknown, scoped = false) {
     const code = error instanceof ApiError ? error.code : "";
     if (code === "PLAN_CONTEXT_CHANGED") {
+      if (scoped) return tx(
+        "對話或來源已更新，不能再繼續這項計劃的餘下步驟。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+        "The conversation or sources changed, so the remaining steps cannot continue. Your original request was not resent; enter a new request if you want a different direction.",
+      );
       return tx("對話內容已更新，請再按一次送出，系統會重新準備最新計劃。", "The conversation changed. Press Send again to prepare the latest plan.");
     }
     if (code === "PLAN_UNAVAILABLE") {
       return tx("暫時未能準備計劃。文字已保留，請稍後再試。", "Could not prepare a plan right now. Your text is retained. Please try again.");
     }
     return tx("未能準備計劃，請再試一次。", "Could not prepare a plan. Please try again.");
+  }
+  function recoveryPlanError(error: unknown) {
+    const code = error instanceof ApiError ? error.code : "";
+    if (code === "PLAN_CONTEXT_CHANGED") return planProposeError(error, true);
+    if (code === "PLAN_RECOVERY_UNAVAILABLE") return tx(
+      "這份已保存的計劃已過期或不可用。原要求不會自動重送；如需新方向，請直接輸入新的要求。",
+      "This saved plan is expired or unavailable. Your original request was not resent; enter a new request if you want a different direction.",
+    );
+    if (code === "plan_disabled") return tx(
+      "此工作區目前未啟用計劃。原要求不會自動重送。",
+      "Planning is not enabled here. Your original request was not resent.",
+    );
+    return tx(
+      "暫時未能準備餘下步驟。原要求不會自動重送；請稍後再試或直接輸入新的要求。",
+      "Could not prepare the remaining steps right now. Your original request was not resent; try again later or enter a new request.",
+    );
   }
   function planRunFailure(error: unknown) {
     const code = error instanceof ApiError ? error.code : "";
@@ -590,7 +729,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   async function send(text = input) {
     const message = text.trim();
-    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || planState?.phase === "running" || planState?.replanning) return;
+    if (!message || chat.isPending || streaming || requestCheck || proposalSaving !== null || planChecking || recoveringPlan || planState?.phase === "running" || planState?.replanning) return;
     if (planState?.phase === "preview" && planState.message === message) return;
     if (pendingChat && pendingChat.message !== message) { setFeedback(tx("請先查看上一個要求的結果。", "Check the previous request first.")); return; }
     if (planState) setPlanState(null);
@@ -617,6 +756,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
+    if (linkedDraftStep && linkedPlanStep && matchingPlan) {
+      lastSentPlanStep.current = { ...linkedPlanStep, campaignVersion: matchingPlan.campaignVersion };
+    }
+    else if (pendingChat?.message !== message) lastSentPlanStep.current = null;
+    setLinkedPlanStep(null);
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback("");
@@ -643,6 +787,46 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         ? tx(`暫時未能回覆（${code}）。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。`, `No reply yet (${code}). Your input is safe; press Send again to retry the same request, or work on evidence and a brief.`)
         : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
     finally { setStreaming(false); setStreamPreview(""); }
+  }
+  async function recoverSavedPlan(recoveryRef: string) {
+    if (!planClient?.recover || recoveringPlan || planChecking || chat.isPending || streaming
+      || planState?.phase === "running" || planState?.replanning) return;
+    if (input.trim()) {
+      setFeedback(tx("請先送出或清空目前草稿，再檢視上一個計劃的餘下步驟。", "Send or clear your current draft before reviewing remaining steps from the previous plan."));
+      composer.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (pendingChat || requestCheck || proposalSaving !== null) {
+      setFeedback(tx("請先完成目前的要求或保存，再檢視餘下步驟。", "Finish the current request or save before reviewing remaining steps."));
+      return;
+    }
+    setRecoveringPlan(recoveryRef);
+    setFollowing(true);
+    try {
+      const recovered = await planClient.recover({ recoveryRef });
+      if (!recovered.plan) {
+        setFeedback(remainingUnavailableMessage());
+        composer.current?.focus({ preventScroll: true });
+        return;
+      }
+      replaceInput(recovered.message);
+      if (!split) setTab("chat");
+      setRetryMessage(null);
+      setFeedback("");
+      setPlanState({
+        plan: recovered.plan,
+        message: recovered.message,
+        requestId: recovered.plan.executionRequestId,
+        instruction: recovered.instruction ?? "",
+        phase: "preview",
+        recoveryRef,
+      });
+    } catch (error) {
+      if (rejectUnauthorized(error)) return;
+      setFeedback(recoveryPlanError(error));
+    } finally {
+      setRecoveringPlan(null);
+    }
   }
   async function runSkillPlan(selectedStepIds: string[], instruction: string) {
     if (!planClient || !planState || planState.phase !== "preview") return;
@@ -680,6 +864,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     if (!planClient || !planState || planState.replanning) return;
     const current = planState;
     if (kind === "replan" && (current.phase !== "preview" || !current.requiresReplan)) return;
+    let continuation: PlanContinuation | undefined;
     if (kind === "continue") {
       if (current.phase !== "complete") return;
       if (input.trim()) {
@@ -687,31 +872,53 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         composer.current?.focus({ preventScroll: true });
         return;
       }
-      if (!buildPlanContinuation(current.plan, current.results ?? [])) return;
+      continuation = buildPlanContinuation(current.plan, current.results ?? []) ?? undefined;
+      if (!continuation) {
+        setFeedback(remainingUnavailableMessage());
+        return;
+      }
+    } else {
+      continuation = current.continuation;
     }
-    const continuation = kind === "continue"
-      ? buildPlanContinuation(current.plan, current.results ?? []) ?? undefined
-      : undefined;
+    const recoveryRef = kind === "replan" ? current.recoveryRef : undefined;
+    if (recoveryRef && !planClient.recover) {
+      setPlanState({ ...current, replanning: false, error: recoveryPlanError(new ApiError(404, "PLAN_RECOVERY_UNAVAILABLE", "Recovery unavailable.")) });
+      return;
+    }
+    const scoped = Boolean(recoveryRef || continuation);
     const continued = kind === "continue" || Boolean(current.continued);
     const previousCompleted = kind === "continue"
       ? { ...current, replanning: false, error: "", previousCompleted: undefined }
       : current.previousCompleted;
     setPlanState({ ...current, replanning: true, error: "" });
     try {
-      const proposed = await proposePlanFor(current.message, continuation);
+      let proposed: StudioPlan | null;
+      let proposedMessage = current.message;
+      if (kind === "replan" && recoveryRef) {
+        const recovered = await planClient.recover!({ recoveryRef });
+        proposed = recovered.plan;
+        proposedMessage = recovered.message;
+      } else {
+        proposed = await proposePlanFor(current.message, continuation);
+      }
       if (proposed) {
-        if (kind === "continue") replaceInput(current.message);
+        if (kind === "continue" || (kind === "replan" && (recoveryRef || current.continuation))) replaceInput(proposedMessage);
+        const basis = kind === "replan" ? current.continuation : continuation;
         setPlanState({
-          plan: proposed, message: current.message, requestId: proposed.executionRequestId,
+          plan: proposed, message: proposedMessage, requestId: proposed.executionRequestId,
           instruction: current.instruction ?? "", phase: "preview",
+          ...(recoveryRef ? { recoveryRef } : {}),
+          ...(basis ? { continuation: basis } : {}),
           ...(continued && previousCompleted ? { continued: true, previousCompleted } : {}),
         });
         setFeedback("");
       } else {
-        if (kind === "continue") {
-          replaceInput(current.message);
-          setPlanState({ ...current, replanning: false, error: "" });
-          setFeedback(tx("餘下工作目前沒有可用的計劃步驟。已把原本的要求放回輸入框；請按送出。", "No further planned steps are available right now. Your original request is back in the box; press Send."));
+        if (recoveryRef || current.continuation || continuation) {
+          if (input === current.message) replaceInput("");
+          if (previousCompleted) setPlanState(previousCompleted);
+          else if (kind === "replan") setPlanState(null);
+          else setPlanState({ ...current, replanning: false, error: "" });
+          setFeedback(remainingUnavailableMessage());
         } else if (continued && previousCompleted) {
           if (input === current.message) replaceInput("");
           setPlanState(previousCompleted);
@@ -728,17 +935,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         rejectUnauthorized(error);
         return;
       }
-      setPlanState({ ...current, replanning: false, error: planProposeError(error) });
+      setPlanState({ ...current, replanning: false, error: planProposeError(error, scoped) });
     }
   }
   function cancelPlan() {
     if (planState?.phase !== "preview") return;
+    const stashedMessage = planState.continued || Boolean(planState.recoveryRef || planState.continuation);
     if (planState.continued && planState.previousCompleted) {
       if (input === planState.message) replaceInput("");
       setPlanState(planState.previousCompleted);
       return;
     }
-    if (planState.continued && input === planState.message) replaceInput("");
+    if (stashedMessage && input === planState.message) replaceInput("");
     setPlanState(null);
     composer.current?.focus({ preventScroll: true });
   }
@@ -764,9 +972,32 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setAcceptedEdit(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
+    const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
+    const hookNote = activeCampaignHook ? tx(`\n開場句：${activeCampaignHook}`, `\nOpening hook: ${activeCampaignHook}`) : "";
+    const direction = (campaignContext
+      ? tx(
+          `活動方向：${campaignContext.title}\n目標：${campaignContext.objective}\n受眾：${campaignContext.audience}${campaignContext.deadline ? `\n截止日期：${campaignContext.deadline}` : ""}\n先用真實體驗交代觀眾想知道的問題。`,
+          `Campaign direction: ${campaignContext.title}\nGoal: ${campaignContext.objective}\nAudience: ${campaignContext.audience}${campaignContext.deadline ? `\nDeadline: ${campaignContext.deadline}` : ""}\nStart with a real experience and the audience's question.`,
+        )
+      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`)) + angleNote + hookNote;
+    const campaignPlan = campaignContext && (campaignContext.deliverables.length || campaignContext.keyFacts.length)
+      ? [
+          campaignContext.deliverables.length
+            ? tx(`交付內容\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`, `Deliverables\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`)
+            : "",
+          campaignContext.keyFacts.length
+            ? tx(`重要資料\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`, `Key facts\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`)
+            : "",
+        ].filter(Boolean).join("\n\n")
+      : "";
+    const campaignProgress = matchingPlan
+      ? campaignPlanBriefSection(matchingPlan, lang === "en" ? "en" : "zh")
+      : "";
     setSections([
-      { id:crypto.randomUUID(),text:tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`),sourceIds:[] },
+      { id:crypto.randomUUID(),text:direction,sourceIds:[] },
       { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
+      ...(campaignPlan ? [{ id:crypto.randomUUID(),text:campaignPlan,sourceIds:[] }] : []),
+      ...(campaignProgress ? [{ id:crypto.randomUUID(),text:campaignProgress,sourceIds:[] }] : []),
       { id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[] },
     ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
@@ -831,16 +1062,38 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
   function discardDraft() {
-    if (command.isPending || proposalSaving !== null) return;
-    const baseline: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
-      ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
-    setSections(baseline);
+    if (command.isPending || commandOutstanding || pendingCommand.current || proposalSaving !== null) return;
+    const discarded = cloneBriefSections(sections);
+    setDiscardedDraft({
+      threadId: detail.thread.id,
+      revision: localRevision.current,
+      sections: discarded,
+      baselineFingerprint: JSON.stringify(baselineSections),
+      copiedFromVersion,
+      focusId: firstBriefChangeId(discarded, baselineSections),
+    });
+    setSections(baselineSections);
     setRemovedSection(null);
     setAcceptedEdit(null);
     setRestoreNotice(false);
     setSelected([]); setConfirmed(false); confirmedKey.current = ""; setReceipt(null);
     setFeedback(tx("已放棄未保存的修改，回到上次保存的版本。", "Discarded unsaved changes and returned to the last saved version."));
     clearBriefDraft(draftCacheKey);
+  }
+  function restoreDiscardedDraft() {
+    const discarded = undoDiscard;
+    if (!discarded || command.isPending || commandOutstanding || pendingCommand.current || proposalSaving !== null) return;
+    setDiscardedDraft(null);
+    setSections(cloneBriefSections(discarded.sections));
+    setCopiedFromVersion(discarded.copiedFromVersion);
+    setRemovedSection(null);
+    setAcceptedEdit(null);
+    setRestoreNotice(false);
+    setSelected([]);
+    setConfirmed(false);
+    confirmedKey.current = "";
+    setReceipt(null);
+    setFeedback(tx("已復原未保存的修改，尚未保存。", "Restored your unsaved edits. Nothing has been saved yet."));
   }
   async function copyBrief() {
     const text = sections.map(section => section.text.trim()).filter(Boolean).join("\n\n");
@@ -856,7 +1109,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
-  const busy = chat.isPending || streaming || planChecking || planState?.phase === "running" || Boolean(planState?.replanning);
+  const busy = chat.isPending || streaming || planChecking || Boolean(recoveringPlan) || planState?.phase === "running" || Boolean(planState?.replanning);
   const actions = useStudioActions();
   // A completed receipt stays visible until dismissed, but the finished turn should not lock
   // follow-up suggestions, reply actions or tool inserts behind that dismissal.
@@ -886,9 +1139,24 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles],["notes","筆記","Notes",StickyNote]] as const;
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
+  const launchCampaignSuggestion = review?.campaign && lastUser ? suggestCampaignContext(lastUser.content) : null;
+  const updateCampaignSuggestion = !launchCampaignSuggestion && review?.campaign && lastUser && campaignContext
+    ? suggestCampaignContextUpdate(lastUser.content, campaignDraftFromContext(campaignContext))
+    : null;
+  const campaignSuggestion = launchCampaignSuggestion ?? updateCampaignSuggestion;
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
+  const previousMessage = detail.messages.at(-2);
+  const pendingPlan = lastSentPlanStep.current;
+  const pendingReply = ready && chatVisible && !choices.length && !partialContinuation && previousMessage?.role === "user"
+    ? {
+        id: previousMessage.id,
+        message: previousMessage.content,
+        stepId: pendingPlan === undefined ? undefined
+          : pendingPlan && matchingPlan && pendingPlan.planId === matchingPlan.id
+            && pendingPlan.campaignVersion === matchingPlan.campaignVersion ? pendingPlan.stepId : null,
+      } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
   const nextSuggestions = nextSkill
@@ -990,15 +1258,54 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setMemorySuggestion({ ...draft, saving: false, error: message });
     }
   }
-  function appendToDraft(text: string) {
+  function appendToDraft(text: string, onUndo?: () => void) {
     const next = extendDraft(input, text);
     if (next === null) return false;
-    setBeforeAddition({ input, selection: active });
+    setBeforeAddition({ input, selection: active, onUndo });
     replaceInput(next);
     setSelection(null);
     setTooLong(false);
     setRetryMessage(null);
     return true;
+  }
+
+  function insertCampaignRequest(text: string, stepId: string, onUndo: () => void) {
+    if (busy || !matchingPlan || !appendToDraft(text, onUndo)) return false;
+    setLinkedPlanStep({ planId: matchingPlan.id, stepId });
+    if (!split) setTab("chat");
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+      composerSelection.current = { start: end, end };
+    });
+    return true;
+  }
+
+  function changeCampaignAngle(text: string | null) {
+    if (!matchingPlan) return;
+    if (!text) {
+      setCampaignAngle(null);
+      setCampaignHook(null);
+      review?.campaignPlan?.clearDirection?.(detail.thread.id);
+      return;
+    }
+    const keepHook = activeCampaignAngle === text ? activeCampaignHook : null;
+    setCampaignAngle({ planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text });
+    if (!keepHook) setCampaignHook(null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: text, hook: keepHook,
+    });
+  }
+
+  function changeCampaignHook(text: string | null) {
+    if (!matchingPlan || !activeCampaignAngle) return;
+    setCampaignHook(text ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, text } : null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, hook: text,
+    });
   }
 
   function reuse(text: string) {
@@ -1112,6 +1419,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           </div>
         </StudioDialog>}
         <StudioTranscript appliedReply={appliedReply} messages={detail.messages} unsaved={ephemeral} busy={busy} hideLatestPlan={planState?.phase === "complete"} decision={choices.length ? decision?.text : undefined}
+          onRecoverPlan={planClient?.recover ? reference => void recoverSavedPlan(reference) : undefined}
+          recoveringPlan={recoveringPlan}
           onRewrite={canUseReply ? request => void send(request) : undefined}
           onReuse={ready && chatVisible && canInsert ? reuse : undefined}
           onRefine={ready && chatVisible && canInsert && !choices.length && !partialContinuation ? request => {
@@ -1250,7 +1559,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       status={copiedFromVersion !== null ? tx(`由 v${copiedFromVersion} 複製 · ${dirty ? "未保存" : "已保存"} · 私人`, `Copied from v${copiedFromVersion} · ${dirty ? "Unsaved" : "Saved"} · Private`) : `${latest && !dirty ? `v${latest.version}` : tx("未保存", "Unsaved")} · ${tx("私人", "Private")}`}
       feedback={feedback} confirmCopy={copyPrompt} count={sections.length}
       copyState={briefCopy} onCopy={() => void copyBrief()}
-      onDiscard={dirty && !command.isPending && proposalSaving === null ? discardDraft : undefined}
+      onDiscard={dirty && !command.isPending && !commandOutstanding && !pendingCommand.current && proposalSaving === null ? discardDraft : undefined}
+      onUndoDiscard={undoDiscard ? restoreDiscardedDraft : undefined}
+      undoDiscardFocusId={undoDiscard?.focusId ?? null}
       canSave={dirty && !command.isPending && proposalSaving === null && sections.length > 0 && sections.every(s => s.text.trim())}
       onSave={() => void save()} onCollapse={() => {
         setTab("chat");
@@ -1317,7 +1628,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         <button type="button" className="cs-quiet" onClick={() => {
           replaceInput(beforeAddition.input);
           setSelection(beforeAddition.selection);
+          beforeAddition.onUndo?.();
           setBeforeAddition(null);
+          setLinkedPlanStep(null);
           setTooLong(false);
           composer.current?.focus({ preventScroll: true });
         }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
@@ -1328,6 +1641,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
+      {linkedDraftStep && <div className="cs-plan-draft-link" role="status">
+        <ListChecks aria-hidden="true"/>
+        <span>{tx(`下一步：${linkedDraftStep.text}`, `Next step: ${linkedDraftStep.text}`)}</span>
+        <button type="button" aria-label={tx("移除步驟連結", "Remove step link")} onClick={() => setLinkedPlanStep(null)}>
+          <X aria-hidden="true"/>
+        </button>
+      </div>}
+      {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
+        brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
+        pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
+        campaignAngle={activeCampaignAngle} onCampaignAngleChange={changeCampaignAngle}
+        campaignHook={activeCampaignHook} onCampaignHookChange={changeCampaignHook}
+        onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}
+        onOpenCampaign={matchingPlan ? () => setCampaignOpenSignal(value => value + 1) : undefined}
+        onCampaignButton={button => { campaignReturnFocus.current = button; }}
+        campaignUndo={matchingPlan ? campaignUndo : null} undoButtonRef={campaignUndoFocus}/>}
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
+        threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
+        suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}
+        onSuggestionVisibilityChange={review.campaignPlan ? visible => setCampaignSuggestionOpen(visible) : undefined}
+        chipHidden={Boolean(matchingPlan)} openSignal={campaignOpenSignal} returnFocusRef={campaignReturnFocus}
+        hideUndo={Boolean(matchingPlan)} undoFocusRef={campaignUndoFocus} onUndoChange={setCampaignUndo}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {
@@ -1354,6 +1689,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             };
           }
           setInput(value);
+          if (!value) setLinkedPlanStep(null);
           clearSuggestions();
           setRetryMessage(null);
           if (planState?.phase === "preview" && value !== planState.message) setPlanState(null);

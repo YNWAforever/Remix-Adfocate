@@ -27,7 +27,7 @@ for (const width of [320, 375, 768, 1280]) {
       await draft.fill(request);
       await draft.press("Enter");
 
-      const plan = page.locator(".cs-skill-plan");
+      const plan = page.locator(".cs-skill-plan:not(.cs-plan-saved)");
       await expect(plan).toBeVisible();
       const previewHeading = plan.getByRole("heading", { name: en ? "Proposed plan" : "建議計劃" });
       await expect(previewHeading).toBeVisible();
@@ -70,6 +70,7 @@ for (const width of [320, 375, 768, 1280]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await plan.getByRole("button", { name: en ? "Dismiss" : "知道了" }).click();
       await expect(plan).not.toBeVisible();
+      await expect(page.getByRole("region", { name: en ? "Completed plan" : "已完成計劃" })).toBeVisible();
       await expect(draft).toBeFocused();
     });
   }

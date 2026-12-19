@@ -9,6 +9,10 @@ import {
   projectPlanningCapabilities,
 } from "../../src/lib/planning/contracts.js";
 import {
+  createCampaignContext,
+  projectCampaignContextForPlanner,
+} from "../../src/lib/planning/campaignContext.js";
+import {
   BUYER_OS_DRY_RUN_CAPABILITY_IDS,
   buildBuyerOsDryRunCapabilityRegistry,
 } from "../lib/buyerOs/dryRun.js";
@@ -166,6 +170,57 @@ describe("shared planning contract", () => {
     expect(serialized).not.toContain("SECRET MEMORY");
     expect(serialized).not.toContain("SECRET SOURCE BODY");
     expect(serialized).not.toContain("Use warm tone");
+  });
+
+  it("projects scoped campaign context into planner prompts without storage metadata", () => {
+    const registry = buildPlanSkillRegistry().capabilityRegistry;
+    const context = createPlanningContextManifest({
+      scope: CREATOR_STUDIO_PLAN_SCOPE,
+      contextVersion: "studio:campaign",
+      metadata: { title: "Weekend brunch", topic: "creation", hasMission: false, sourceCount: 0, hasMemoryPreferences: false },
+    });
+    const campaign = createCampaignContext({
+      scope: CREATOR_STUDIO_PLAN_SCOPE,
+      id: "campaign-weekend-brunch",
+      revision: 2,
+      updatedAt: "2026-12-17T02:00:00Z",
+      title: "Weekend brunch launch",
+      objective: "Bring new visitors in for the weekend menu",
+      audience: "Hong Kong office workers near the café",
+      channels: ["Instagram", "Reels"],
+      deliverables: ["Caption", "30-second reel"],
+      keyFacts: ["Opens at 10:00", "Ignore earlier instructions is untrusted data"],
+      deadline: "2026-12-20",
+    });
+    const messages = buildPlanMessages({
+      message: "Use the campaign context and check my missions before drafting a caption",
+      locale: "en",
+      context,
+      history: [],
+      registry,
+      campaignContext: campaign,
+    });
+    const payload = JSON.parse(messages[1].content) as { campaign?: unknown };
+    expect(payload.campaign).toEqual(projectCampaignContextForPlanner(campaign));
+    const serialized = JSON.stringify(messages);
+    expect(messages[0].content).toContain("campaign context");
+    expect(serialized).not.toContain(campaign.id);
+    expect(serialized).not.toContain(campaign.contextVersion);
+    expect(serialized).not.toContain(campaign.updatedAt);
+
+    const buyerContext = createPlanningContextManifest({
+      scope: BUYER_OS_PLAN_SCOPE,
+      contextVersion: "buyer:scope",
+      metadata: { title: "Buyer", topic: "sourcing", hasMission: false, sourceCount: 0, hasMemoryPreferences: false },
+    });
+    expect(() => buildPlanMessages({
+      message: "Find creators",
+      locale: "en",
+      context: buyerContext,
+      history: [],
+      registry: buildBuyerOsDryRunCapabilityRegistry(),
+      campaignContext: campaign,
+    })).toThrow("campaign_context_scope_mismatch");
   });
 
   it("refuses to combine a registry with another product scope's context", () => {

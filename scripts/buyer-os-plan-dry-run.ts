@@ -14,6 +14,7 @@ async function main() {
     scope: result.scope,
     provider: result.provider,
     context: result.context,
+    campaignContext: result.campaignContext,
     capabilities: result.registry.capabilities.map(capability => ({
       id: capability.id,
       source: capability.source,

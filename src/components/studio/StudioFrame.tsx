@@ -25,6 +25,7 @@ type Props = {
   brands: StudioBrand[]; activeBrand?: StudioBrand; brandId: string | null;
   brandError: boolean; onSettings: (create: boolean) => void; onBrand: (id: string | null) => void;
   thread?: StudioThread; threads?: StudioThread[]; page: number; hasNext: boolean;
+  historySearch: string; onHistorySearch: (value: string) => void;
   onPage: (page: number) => void; onRetry?: () => void;
   onDescribeThread?: () => void; describePending?: boolean; describeError?: string;
   onRenameThread?: (title: string) => Promise<boolean>;
@@ -41,13 +42,13 @@ const destinations = [
   ["menu","更多功能","More",LayoutGrid],
 ] as const;
 
-export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, onPage, onRetry, onDescribeThread, describePending, describeError, onRenameThread }: Props) {
+export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand, brandId, brandError, onSettings, onBrand, thread, threads, page, hasNext, historySearch, onHistorySearch, onPage, onRetry, onDescribeThread, describePending, describeError, onRenameThread }: Props) {
   const tx = useStudioText(), {t} = useI18n();
   const review = useStudioReview();
   const [collapsed, setCollapsed] = useState(false);
   const [screens, setScreens] = useState<Screen[]>([]);
-  const [filter, setFilter] = useState("");
   const [note, setNote] = useState("");
+  const [historyKnown, setHistoryKnown] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const titleTrigger = useRef<HTMLButtonElement>(null);
   const composer = useRef<StudioComposer>(null);
@@ -59,6 +60,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
   const denied = [mine,balance,unread].some(q=>q.isError && q.error instanceof ApiError && q.error.status===401);
   useEffect(()=>{ if(denied) onLoginRequired(); },[denied,onLoginRequired]);
   useEffect(()=>{ setEditingTitle(false); },[thread?.id]);
+  useEffect(()=>{ if(threads) setHistoryKnown(true); },[threads]);
   if (denied) return null;
   const work = activeWork(mine.isError ? [] : mine.data ?? []);
   const points = balance.isError ? undefined : balance.data?.balance;
@@ -102,24 +104,25 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
   }
   function settings() { close(); onSettings(false); }
   const panelProps = { onInsert:insert, onShow:show, onLoginRequired };
-  const visible = threads?.filter(item=>item.title.toLowerCase().includes(filter.trim().toLowerCase()));
+  const query = historySearch.trim();
   const history = <>
     <div className="cs-recents"><History/>{tx("最近對話","Recent chats")}</div>
-    {!!threads && (threads.length>5 || filter) && <label className="hub-search hub-history-search">
-      <Search/><input type="search" aria-label={tx("搜尋此頁對話","Search this page")} placeholder={tx("搜尋此頁對話","Search this page")} value={filter} onChange={e=>setFilter(e.target.value)}/>
+    {(historyKnown || Boolean(threads) || Boolean(query)) && <label className="hub-search hub-history-search">
+      <Search/><input type="search" maxLength={72} aria-label={tx("搜尋對話","Search chats")} placeholder={tx("搜尋對話","Search chats")}
+        value={historySearch} onChange={event=>onHistorySearch(event.target.value)}/>
     </label>}
     <nav className="cs-history" aria-label={tx("歷史討論串","Chat history")}>
       {onRetry ? <button className="cs-quiet" onClick={onRetry}>{tx("重新載入對話","Reload chats")}</button>
-        : !visible ? <small role="status">{tx("載入中…","Loading…")}</small>
-        : !visible.length ? <small>{filter ? tx("沒有符合的對話","No matches") : tx("暫時沒有對話","No chats yet")}</small>
-        : visible.map(item=><Link key={item.id} to="/creator" search={{c:item.id}} onClick={close}
+        : !threads ? <small role="status">{tx("載入中…","Loading…")}</small>
+        : !threads.length ? <small>{query ? tx("沒有符合的對話","No matches") : tx("暫時沒有對話","No chats yet")}</small>
+        : threads.map(item=><Link key={item.id} to="/creator" search={{c:item.id}} onClick={close}
             title={item.title} data-current={thread?.id===item.id} activeOptions={{exact:true}}>
             <MessageCircle/><span>{item.title}</span>
           </Link>)}
       {(page>0 || hasNext) && <div className="cs-pages">
-        <button className="cs-icon" disabled={page===0} aria-label={tx("上一頁","Previous")} onClick={()=>{setFilter("");onPage(page-1);}}><ChevronLeft/></button>
+        <button className="cs-icon" disabled={page===0} aria-label={tx("上一頁","Previous")} onClick={()=>onPage(page-1)}><ChevronLeft/></button>
         <span>{page+1}</span>
-        <button className="cs-icon" disabled={!hasNext} aria-label={tx("更早的討論","Older chats")} onClick={()=>{setFilter("");onPage(page+1);}}><ChevronRight/></button>
+        <button className="cs-icon" disabled={!hasNext} aria-label={tx("更早的討論","Older chats")} onClick={()=>onPage(page+1)}><ChevronRight/></button>
       </div>}
     </nav>
   </>;
@@ -192,7 +195,6 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
             <select aria-label={tx("目前品牌","Current brand")} value={brandId ?? ""} disabled={!activeBrand}
               onChange={event=>{
                 const id=event.target.value;
-                setFilter("");
                 if(id==="create") onSettings(true);
                 else onBrand(id||null);
               }}>
@@ -251,7 +253,7 @@ export function StudioFrame({ children, me, onLoginRequired, brands, activeBrand
           </div>}
           {screen==="missions" && <StudioMissions {...panelProps}/>}
           {screen==="work" && <StudioWork mine={mine} {...panelProps}/>}
-          {screen==="library" && <StudioLibrary brandId={brandId} owner={me?.id ?? ""} onClose={close} {...panelProps}/>}
+          {screen==="library" && <StudioLibrary brandId={brandId} owner={me?.id ?? ""} inThread={Boolean(thread)} onClose={close} {...panelProps}/>}
           {screen==="progress" && <StudioRewards me={me} balance={points} {...panelProps}/>}
           {screen==="notifications" && <StudioInbox {...panelProps}/>}
           {screen==="images" && <GrowthImageWorkspaceEntry threadId="unsent" identityKey={me?.id ?? "pending"} skillId="image_diagnosis"

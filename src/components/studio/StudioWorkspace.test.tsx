@@ -9,12 +9,12 @@ import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
-const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
+const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:()=>({data:{threads:h.history,nextPage:null},error:h.historyError,isError:!!h.historyError}),useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -100,7 +100,7 @@ beforeEach(()=>{
   brandSupport.brands=[];
   h.blocker=null;
   h.error=null;h.refetch.mockReset();
-  h.historyError=null;h.history=[];
+  h.historyError=null;h.history=[];h.nextPage=null;h.threadArgs=[];
   h.chat.mockReset();
   h.pending=false;h.mutate.mockReset();h.title.mockReset();h.titlePending=false;h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
 });
@@ -1158,6 +1158,7 @@ it("keeps an outstanding save retry bound to the same order and prevents a secon
   fireEvent.click(button("上移段落 2"));
   fireEvent.click(button("保存私人簡報"));
   await screen.findByText(/未能保存，草稿仍在/);
+  expect(screen.queryByRole("button",{name:"放棄未保存的修改"})).toBeNull();
   expect(button("下移段落 1")).toBeDisabled();
   expect(button("移除段落 1")).toBeDisabled();
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveAttribute("readonly");
@@ -1335,6 +1336,19 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
 });
+it("searches all chats through the active brand and retains the query while paging",async()=>{
+  h.history=Array.from({length:6},(_,index)=>({id:`thread-${index}`,title:`Chat ${index}`}));
+  h.nextPage=1;
+  render(<StudioWorkspace/>);
+  const search=screen.getByRole("searchbox",{name:"搜尋對話"});
+  fireEvent.change(search,{target:{value:"  咖啡  "}});
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[4]).toBe("咖啡"),{timeout:1500});
+  expect(h.threadArgs.at(-1)?.[0]).toBe(0);
+  fireEvent.click(screen.getByRole("button",{name:"更早的討論"}));
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[0]).toBe(1));
+  expect(h.threadArgs.at(-1)?.[4]).toBe("咖啡");
+  expect(search).toHaveValue("  咖啡  ");
+});
 
 it("restores an unsaved brief for the current revision and clears it after save",async()=>{
   const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
@@ -1357,7 +1371,7 @@ it("ignores a stored brief that was drafted against a stale revision",()=>{
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
 });
 
-it("discards unsaved brief edits after confirmation and clears the cached draft",async()=>{
+it("discards unsaved brief edits, clears the cache, and restores them on undo without saving",async()=>{
   const key=briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread");
   render(<StudioWorkspace threadId="thread"/>);
   fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
@@ -1373,6 +1387,112 @@ it("discards unsaved brief edits after confirmation and clears the cached draft"
   expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Private observation");
   expect(screen.getByText("已放棄未保存的修改，回到上次保存的版本。")).toBeVisible();
   await waitFor(()=>expect(sessionStorage.getItem(key)).toBeNull());
+  const undo=screen.getByRole("button",{name:"復原放棄"});
+  expect(undo).toHaveFocus();
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"復原放棄"}));
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Changed text");
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveFocus();
+  expect(screen.getByText("已復原未保存的修改，尚未保存。")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  await waitFor(()=>expect(sessionStorage.getItem(key)).toContain("Changed text"));
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("restores discarded order, identities, source links, and copied provenance without restoring consent",async()=>{
+  render(<StudioWorkspace threadId="thread"/>);
+  const button=(name:string)=>screen.getByRole("button",{name});
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(button("複製簡報 v1 成新草稿"));
+  const firstId=field(1).id, secondId=field(2).id;
+  fireEvent.change(field(1),{target:{value:"Edited copy"}});
+  fireEvent.click(button("上移段落 2"));
+  expect(field(2).id).toBe(firstId);
+  fireEvent.click(button("加入自己的構思"));
+  fireEvent.change(field(3),{target:{value:"New conclusion"}});
+  const thirdId=field(3).id;
+  expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
+  await waitFor(()=>expect(sessionStorage.getItem(briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread"))).toContain("New conclusion"));
+  fireEvent.click(button("放棄未保存的修改"));
+  fireEvent.click(button("放棄修改"));
+  expect(field(1).id).toBe("brief-private-section");
+  expect(field(1)).toHaveValue("Private observation");
+  expect(button("復原放棄")).toHaveFocus();
+  fireEvent.click(button("復原放棄"));
+  expect(field(1).id).toBe(secondId);
+  expect(field(2).id).toBe(firstId);
+  expect(field(3).id).toBe(thirdId);
+  expect(field(1)).toHaveValue("My own idea");
+  expect(field(2)).toHaveValue("Edited copy");
+  expect(field(2).closest(".s-brief-section")).toHaveTextContent("Private note");
+  expect(field(3)).toHaveValue("New conclusion");
+  expect(field(1)).toHaveFocus();
+  expect(screen.getByText("由 v1 複製 · 未保存 · 私人")).toBeVisible();
+  expect(screen.getByRole("checkbox",{name:/段落 2/})).not.toBeChecked();
+  expect(screen.getByRole("checkbox",{name:/我已檢查所選內容/})).not.toBeChecked();
+  expect(button("存入原任務草稿")).toBeDisabled();
+  await waitFor(()=>expect(sessionStorage.getItem(briefDraftKey(api.getWorkspaceSlug(),"creator-a","thread"))).toContain("Edited copy"));
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it.each(["revoked","missing"] as const)("clears undo discard permanently when a referenced source becomes %s",async kind=>{
+  const view=render(<StudioWorkspace threadId="thread"/>);
+  const sources=h.detail!.sources.map(source=>({...source}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  if(kind==="revoked") h.detail!.sources[0].revoked_at="2026-12-17";
+  else h.detail!.sources=[];
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  h.detail!.sources=sources;
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+});
+
+it("clears undo discard after a newer edit or once a revised thread is acknowledged",()=>{
+  const view=render(<StudioWorkspace threadId="thread"/>);
+  const field=()=>screen.getByRole("textbox",{name:"段落 1"});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(field(),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  fireEvent.change(field(),{target:{value:"Newer edit"}});
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+  fireEvent.change(field(),{target:{value:"Private observation"}});
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+
+  fireEvent.change(field(),{target:{value:"Another edit"}});
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  expect(screen.getByRole("button",{name:"復原放棄"})).toBeVisible();
+  h.detail!.thread.revision=3;
+  view.rerender(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("button",{name:"已核對最新版本"}));
+  expect(screen.queryByRole("button",{name:"復原放棄"})).toBeNull();
+});
+
+it("focuses undo after discarding from preview, then returns to editing and focuses the restored section",()=>{
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"段落 1"}),{target:{value:"Changed text"}});
+  fireEvent.click(screen.getByRole("button",{name:"預覽簡報"}));
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"放棄未保存的修改"}));
+  fireEvent.click(screen.getByRole("button",{name:"放棄修改"}));
+  const undo=screen.getByRole("button",{name:"復原放棄"});
+  expect(undo).toHaveFocus();
+  expect(screen.queryByRole("textbox",{name:"段落 1"})).toBeNull();
+  fireEvent.click(undo);
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveValue("Changed text");
+  expect(screen.getByRole("textbox",{name:"段落 1"})).toHaveFocus();
+  expect(screen.getByRole("button",{name:"預覽簡報"})).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
 });
 
 it("shows a live character count for each brief section",()=>{
@@ -1795,6 +1915,48 @@ it("guides a fresh signed plan for unavailable work while keeping the completed 
   expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
 });
 
+it("reopens a saved receipt and recovers its remaining lookup work in the same thread",async()=>{
+  h.invalidate.mockClear();
+  const {review,threadId}=await mountReviewThread();
+  const request="請檢查我的公開任務、查看目前內容趨勢，再幫我草擬文案方向。";
+  const first=render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const firstDraft=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(firstDraft,{target:{value:request}});
+  fireEvent.keyDown(firstDraft,{key:"Enter"});
+  expect(await screen.findByRole("heading",{name:"建議計劃"})).toBeVisible();
+  fireEvent.click(screen.getByRole("button",{name:"加入指示"}));
+  fireEvent.change(screen.getByRole("textbox",{name:"補充指示（可省略）"}),{target:{value:"保持親切簡短。"}});
+  fireEvent.click(screen.getByRole("button",{name:"執行 3 個步驟"}));
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
+  const saved=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(saved.messages).toHaveLength(2);
+  expect(saved.messages.at(-1)?.plan?.recoveryRef).toMatch(/^[0-9a-f-]{20,}$/i);
+  first.unmount();
+  sessionStorage.clear();
+  h.detail=saved;
+
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const receipt=screen.getByRole("region",{name:"已完成計劃"});
+  const reviewWork=within(receipt).getByRole("button",{name:"檢視餘下步驟"});
+  fireEvent.click(reviewWork);
+  const recovered=await screen.findByRole("heading",{name:"建議計劃"});
+  await waitFor(()=>expect(recovered).toHaveFocus());
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(draft).toHaveValue(request);
+  expect(screen.queryByRole("checkbox",{name:"查看你的公開任務"})).not.toBeInTheDocument();
+  expect(screen.getByRole("checkbox",{name:"查看目前內容趨勢"})).toBeChecked();
+  expect(screen.getByRole("checkbox",{name:"更新創作方向"})).toBeChecked();
+  expect(screen.getByRole("textbox",{name:"補充指示（可省略）"})).toHaveValue("保持親切簡短。");
+  fireEvent.click(screen.getByRole("button",{name:"執行 2 個步驟"}));
+
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalledTimes(2));
+  const finalStored=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  expect(finalStored.messages).toHaveLength(4);
+  expect(finalStored.messages.at(-1)?.content).toContain("這次跟進已成功查看連接的內容趨勢");
+  expect(finalStored.messages.at(-1)?.content).toContain("已套用你的指示：保持親切簡短。");
+  expect(draft).toHaveValue("");
+});
+
 it("cancels or replans when the creator edits a pending plan message",async()=>{
   h.invalidate.mockClear();
   const {review,threadId}=await mountReviewThread();
@@ -1819,4 +1981,356 @@ it("cancels or replans when the creator edits a pending plan message",async()=>{
   fireEvent.keyDown(draft,{key:"Enter"});
   await waitFor(()=>expect(h.invalidate).toHaveBeenCalledWith({queryKey:[threadId]}));
   expect(screen.queryByRole("heading",{name:"建議計劃"})).not.toBeInTheDocument();
+});
+
+it("builds an editable shooting brief from the active campaign context without saving",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign) throw new Error("Missing review campaign client");
+  await review.campaign.save({
+    requestId:"campaign-brief",
+    brandId:null,
+    expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",
+      objective:"Bring weekend visitors in",
+      audience:"Hong Kong office workers",
+      channels:["Instagram"],
+      deliverables:["Caption","Shot list"],
+      keyFacts:["Opens at 10:00"],
+      deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,briefs:[]};
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  await screen.findByRole("button",{name:"活動背景：Weekend brunch"});
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"建立拍攝範本"}));
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  expect(field(1)).toHaveValue(
+    "活動方向：Weekend brunch\n目標：Bring weekend visitors in\n受眾：Hong Kong office workers\n"
+    + "截止日期：2026-12-20\n先用真實體驗交代觀眾想知道的問題。",
+  );
+  expect(field(2)).toHaveValue("Private note：Private observation");
+  expect(field(3)).toHaveValue("交付內容\n• Caption\n• Shot list\n\n重要資料\n• Opens at 10:00");
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^拍攝清單\n/);
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
+it("links a sent campaign plan request to its reply and updates progress only after confirmation",async()=>{
+  const {review,threadId}=await mountReviewThread();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan clients");
+  const seed=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  await review.reply({conversation_id:seed.thread.conversation_id,message:"Coffee launch",locale:"zh-HK"});
+  h.detail=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  await review.campaign.save({
+    requestId:"campaign-plan-reply-loop",brandId:null,expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",objective:"Bring weekend visitors in",audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],deliverables:["Caption","Shot list"],keyFacts:["Opens at 10:00"],deadline:"2026-12-20",
+    },
+  });
+  const view=render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+  fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"查看步驟"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"撰寫文案"}));
+  fireEvent.click(screen.getByRole("button",{name:"檢視要求"}));
+  const editedRequest="請先問我營業時間，再幫我整理拍攝清單。";
+  fireEvent.change(screen.getByRole("textbox",{name:"下一步訊息"}),{target:{value:editedRequest}});
+  fireEvent.click(screen.getByRole("button",{name:"加入對話"}));
+  const draft=screen.getByRole("textbox",{name:"繼續討論"});
+  expect(draft).toHaveValue(editedRequest);
+  expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
+  const rewrittenRequest="請先問我營業時間，再用簡單易明的方式整理拍攝清單。";
+  fireEvent.change(draft,{target:{value:rewrittenRequest}});
+  expect(draft).toHaveValue(rewrittenRequest);
+  expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
+  h.invalidate.mockClear();
+  fireEvent.keyDown(draft,{key:"Enter"});
+  await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
+  h.detail=await review.request<StudioDetail>("/studio/threads/"+threadId);
+  view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const prompt=await screen.findByRole("region",{name:"計劃步驟回覆"});
+  expect(prompt).toHaveTextContent("完成「建立拍攝清單」？");
+  expect(screen.queryByText("下一步：建立拍攝清單",{exact:true})).toBeNull();
+  expect(h.detail.messages.at(-2)?.content).toBe(rewrittenRequest);
+  expect(h.detail.messages.at(-1)?.content).toContain("拍攝清單");
+  expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("1 / 4 已完成");
+  expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(false);
+  fireEvent.click(within(prompt).getByRole("button",{name:"標記為完成"}));
+  expect(screen.queryByRole("region",{name:"計劃步驟回覆"})).toBeNull();
+  expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("2 / 4 已完成");
+  expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(true);
+  expect(screen.getByRole("group",{name:"下一步建議"})).toHaveTextContent("調整交付內容以配合 Reels");
+});
+
+it("uses a confirmed angle for the first step and a new brief, leaving existing work intact after a campaign change", async () => {
+  const review = createReviewClient();
+  if (!review.campaign || !review.campaignPlan) throw new Error("Missing campaign clients");
+  await review.campaign.save({
+    requestId: "campaign-angle", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch", objective: "Bring weekend visitors in", audience: "附近大學生",
+      channels: ["Instagram"], deliverables: ["Caption"], keyFacts: ["十點開門"], deadline: "2026-12-20",
+    },
+  });
+  h.detail = { ...h.detail!, messages: [], briefs: [] };
+  const restore = mockStudioDialog();
+  try {
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    await screen.findByRole("region", { name: "活動計劃建議" });
+    const draft = screen.getByRole("textbox", { name: "繼續討論" });
+    fireEvent.change(draft, { target: { value: "保留我的草稿" } });
+    click("檢視計劃");
+    click("確認計劃");
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
+    click("選擇活動角度");
+    click(/附近大學生/);
+    const angle = "從大學生週末的第一杯咖啡說起";
+    fireEvent.change(screen.getByRole("textbox", { name: "活動角度" }), { target: { value: angle } });
+    click("使用這個角度");
+    expect(draft).toHaveValue("保留我的草稿");
+    click("選擇開場句");
+    const hooks = screen.getByRole("dialog", { name: "開場句" });
+    fireEvent.click(within(hooks).getByRole("button", { name: /十點開門/ }));
+    const hook = "先寫十點開門，再談大學生的週末";
+    fireEvent.change(screen.getByRole("textbox", { name: "開場句" }), { target: { value: hook } });
+    click("使用這句開場");
+    expect(draft).toHaveValue("保留我的草稿");
+    expect(screen.queryByRole("dialog", { name: "開場句" })).toBeNull();
+    click("檢視要求");
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain("撰寫文案");
+    expect(request.value).toContain("活動角度：" + angle);
+    expect(request.value).toContain("開場：" + hook);
+    const combined = "保留我的草稿\n" + request.value;
+    click("加入對話");
+    expect(draft).toHaveValue(combined);
+    expect(review.campaignPlan.current("thread")?.steps[0].done).toBe(false);
+    expect(screen.getByText("下一步：撰寫文案", { exact: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    click("建立拍攝範本");
+    const direction = () => (screen.getByRole("textbox", { name: "段落 1" }) as HTMLTextAreaElement).value;
+    expect(direction()).toContain("活動角度：" + angle);
+    expect(direction()).toContain("開場句：" + hook);
+    const original = direction();
+    fireEvent.click(screen.getByRole("tab", { name: "討論" }));
+    click("編輯創作方向");
+    click("修改活動角度");
+    click("以附近大學生可能會問的問題開場，再用活動資料解答。");
+    click("使用這個角度");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull());
+    expect(screen.getByRole("button", { name: "選擇開場句" })).toBeVisible();
+    click("活動背景：Weekend brunch");
+    fireEvent.change(screen.getByRole("textbox", { name: "活動名稱" }), { target: { value: "Weekend tasting" } });
+    click("儲存活動背景");
+    await screen.findByText(/活動背景已更新，這個計劃/);
+    expect(screen.queryByRole("button", { name: "修改活動角度" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    expect(screen.queryByText("下一步：撰寫文案", { exact: true })).toBeNull();
+    expect(draft).toHaveValue(combined);
+    click("檢視新計劃");
+    click("確認計劃");
+    click("檢視要求");
+    expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).not.toContain(angle);
+    expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).not.toContain(hook);
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    expect(direction()).toBe(original);
+    expect(h.mutate).not.toHaveBeenCalled();
+  } finally { restore(); }
+});
+
+it("remembers confirmed angle and hook when returning to the same preview thread", async () => {
+  const review = createReviewClient();
+  if (!review.campaign || !review.campaignPlan) throw new Error("Missing campaign clients");
+  await review.campaign.save({
+    requestId: "campaign-direction-memory", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch", objective: "Bring weekend visitors in", audience: "附近大學生",
+      channels: ["Instagram"], deliverables: ["Caption"], keyFacts: ["十點開門"], deadline: "2026-12-20",
+    },
+  });
+  const base = { ...h.detail!, messages: [], briefs: [] };
+  h.detail = base;
+  const restore = mockStudioDialog();
+  try {
+    let view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("region", { name: "活動計劃建議" });
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    click("檢視計劃");
+    click("確認計劃");
+    click("選擇活動角度");
+    click(/附近大學生/);
+    const angle = "先問問附近大學生週末最期待甚麼";
+    fireEvent.change(screen.getByRole("textbox", { name: "活動角度" }), { target: { value: angle } });
+    click("使用這個角度");
+    click("選擇開場句");
+    click(/十點開門/);
+    const hook = "十點開門，先想想週末的第一杯";
+    fireEvent.change(screen.getByRole("textbox", { name: "開場句" }), { target: { value: hook } });
+    click("使用這句開場");
+    expect(review.campaignPlan.currentDirection("thread")).toMatchObject({ angle, hook });
+    view.unmount();
+
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const summary = await screen.findByRole("button", { name: "編輯創作方向" });
+    expect(summary).toHaveTextContent(hook);
+    expect(summary).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    fireEvent.click(summary);
+    expect(screen.getByRole("button", { name: "修改活動角度" })).toHaveTextContent(angle);
+    expect(screen.getByRole("button", { name: "修改開場句" })).toHaveTextContent(hook);
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain(`活動角度：${angle}`);
+    expect(request.value).toContain(`開場：${hook}`);
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    fireEvent.click(await screen.findByRole("button", { name: "編輯創作方向" }));
+    click("修改開場句");
+    click("清除開場句");
+    expect(review.campaignPlan.currentDirection("thread")).toMatchObject({ angle, hook: null });
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button", { name: "修改活動角度" });
+    expect(screen.getByRole("button", { name: "選擇開場句" })).toBeVisible();
+    click("修改活動角度");
+    click("清除角度");
+    expect(review.campaignPlan.currentDirection("thread")).toBeNull();
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button", { name: "活動背景：Weekend brunch" });
+    expect(screen.queryByRole("button", { name: "修改活動角度" })).toBeNull();
+    expect(screen.getByRole("button", { name: "選擇活動角度" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "選擇開場句" })).toBeNull();
+  } finally { restore(); }
+});
+
+it("keeps a confirmed campaign plan in the chat and flags it after the campaign changes",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan client");
+  await review.campaign.save({
+    requestId:"campaign-plan-brief",
+    brandId:null,
+    expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",
+      objective:"Bring weekend visitors in",
+      audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],
+      deliverables:["Caption","Shot list"],
+      keyFacts:["Opens at 10:00"],
+      deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,messages:[],briefs:[]};
+  const restore=mockStudioDialog();
+  try{
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+    expect(proposal).toHaveTextContent("Weekend brunch · 4 個建議步驟");
+    const draft=screen.getByRole("textbox",{name:"繼續討論"});
+    fireEvent.change(draft,{target:{value:"Keep my unsent note"}});
+    fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+    const first=screen.getByRole("textbox",{name:"步驟 1"});
+    expect(first).toHaveValue("撰寫文案");
+    await waitFor(()=>expect(first).toHaveFocus());
+    fireEvent.change(first,{target:{value:"寫一段親切文案"}});
+    fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+    const planRegion=()=>screen.getByRole("region",{name:"活動計劃"});
+    await waitFor(()=>expect(within(planRegion()).getByRole("heading",{name:"活動計劃"})).toHaveFocus());
+    expect(planRegion()).toHaveTextContent("0 / 4 已完成");
+    expect(draft).toHaveValue("Keep my unsent note");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"查看步驟"}));
+    fireEvent.click(within(planRegion()).getByRole("checkbox",{name:"寫一段親切文案"}));
+    expect(planRegion()).toHaveTextContent("1 / 4 已完成");
+    expect(review.campaignPlan.current("thread")?.steps[0]).toMatchObject({text:"寫一段親切文案",done:true});
+    const nextSuggestion=within(planRegion()).getByRole("group",{name:"下一步建議"});
+    expect(nextSuggestion).toHaveTextContent("建立拍攝清單");
+    expect(nextSuggestion).toHaveTextContent("截止日期 2026-12-20");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"檢視要求"}));
+    const request=within(planRegion()).getByRole("textbox",{name:"下一步訊息"});
+    expect(request).toHaveValue(
+      "請協助我完成下一個活動步驟：「建立拍攝清單」。截止日期是 2026-12-20。"
+      + "請使用已確認的活動背景，缺少的資料先問我。",
+    );
+    const editedRequest="請先問我營業時間，再幫我整理拍攝清單。";
+    fireEvent.change(request,{target:{value:editedRequest}});
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"加入對話"}));
+    expect(draft).toHaveValue("Keep my unsent note\n"+editedRequest);
+    expect(screen.getByText("下一步：建立拍攝清單",{exact:true})).toBeVisible();
+    await waitFor(()=>expect(draft).toHaveFocus());
+    expect(screen.getByText("已加入草稿")).toBeVisible();
+    expect(screen.queryByRole("group",{name:"下一步建議"})).toBeNull();
+    expect(screen.queryByRole("textbox",{name:"下一步訊息"})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"復原加入"}));
+    expect(draft).toHaveValue("Keep my unsent note");
+    expect(screen.queryByText("已加入草稿")).toBeNull();
+    expect(screen.queryByText("下一步：建立拍攝清單",{exact:true})).toBeNull();
+    expect(within(planRegion()).getByRole("group",{name:"下一步建議"})).toHaveTextContent("建立拍攝清單");
+
+    fireEvent.click(screen.getByRole("button",{name:"活動背景：Weekend brunch"}));
+    const dialog=screen.getByRole("dialog",{name:"活動背景"});
+    fireEvent.change(within(dialog).getByRole("textbox",{name:"活動名稱"}),{target:{value:"Weekend brunch and tasting"}});
+    fireEvent.click(within(dialog).getByRole("button",{name:"儲存活動背景"}));
+    await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(()=>expect(planRegion()).toHaveTextContent("活動背景已更新"));
+    expect(planRegion()).toHaveTextContent("1 / 4 已完成");
+    expect(draft).toHaveValue("Keep my unsent note");
+    fireEvent.click(within(planRegion()).getByRole("button",{name:"檢視新計劃"}));
+    expect(screen.getByRole("textbox",{name:"步驟 1"})).toHaveValue("撰寫文案");
+    fireEvent.click(screen.getByRole("button",{name:"取消"}));
+    expect(planRegion()).toHaveTextContent("活動背景已更新");
+    const savedPlan=review.campaignPlan.current("thread");
+    expect(savedPlan?.revision).toBe(2);
+    expect(savedPlan?.steps).toHaveLength(4);
+    expect(savedPlan?.steps[0]).toMatchObject({text:"寫一段親切文案",done:true});
+  }finally{
+    restore();
+  }
+});
+
+it("carries the current campaign plan into a new shooting outline and leaves later progress edits to the creator",async()=>{
+  const review=createReviewClient();
+  if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan clients");
+  await review.campaign.save({
+    requestId:"campaign-brief-progress",brandId:null,expectedRevision:0,
+    draft:{
+      title:"Weekend brunch",objective:"Bring weekend visitors in",audience:"Hong Kong office workers",
+      channels:["Instagram","Reels"],deliverables:["Caption","Shot list"],keyFacts:["Opens at 10:00"],deadline:"2026-12-20",
+    },
+  });
+  h.detail={...h.detail!,messages:[],briefs:[]};
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  const proposal=await screen.findByRole("region",{name:"活動計劃建議"});
+  fireEvent.click(within(proposal).getByRole("button",{name:"檢視計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"確認計劃"}));
+  fireEvent.click(screen.getByRole("button",{name:"查看步驟"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"撰寫文案"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  fireEvent.click(screen.getByRole("button",{name:"建立拍攝範本"}));
+  const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
+  const snapshot="活動計劃\n✓ 已完成：撰寫文案\n→ 下一步：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
+  expect(field(4)).toHaveValue(snapshot);
+  expect((field(5) as HTMLTextAreaElement).value.startsWith("拍攝清單\n")).toBe(true);
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("tab",{name:"討論"}));
+  fireEvent.click(screen.getByRole("checkbox",{name:"建立拍攝清單"}));
+  fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
+  expect(field(4)).toHaveValue(snapshot);
+  fireEvent.change(field(4),{target:{value:"自訂活動計劃\n保留我的下一步"}});
+  expect(field(4)).toHaveValue("自訂活動計劃\n保留我的下一步");
+  expect(screen.getByText("未保存 · 私人")).toBeVisible();
+  expect(h.mutate).not.toHaveBeenCalled();
 });

@@ -41,6 +41,7 @@ export type StudioPlanReceipt = {
   intent: string;
   locale: SkillPlanLocale;
   steps: StudioPlanReceiptStep[];
+  recoveryRef?: string;
 };
 
 export type PlanProposalInput = {
@@ -84,6 +85,16 @@ export type PlanRunOutput = {
   conversationId: string;
 };
 
+export type PlanRecoveryInput = {
+  recoveryRef: string;
+};
+
+export type PlanRecoveryOutput = {
+  plan: StudioPlan | null;
+  message: string;
+  instruction?: string;
+};
+
 export type ApprovedPlanConstraint = {
   intent: string;
   locale: SkillPlanLocale;
@@ -95,6 +106,7 @@ export type ApprovedPlanConstraint = {
 export type SkillPlanClient = {
   propose(input: PlanProposalInput): Promise<StudioPlan | null>;
   run(input: PlanRunInput): Promise<PlanRunOutput>;
+  recover?(input: PlanRecoveryInput): Promise<PlanRecoveryOutput>;
 };
 
 export const PLAN_STEP_LIMIT = 4;

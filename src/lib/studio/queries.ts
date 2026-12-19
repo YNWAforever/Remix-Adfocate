@@ -3,11 +3,12 @@ import { apiFetch, getWorkspaceSlug } from "@/lib/api";
 import type { StudioDetail, StudioThread } from "./types";
 import { useStudioReview } from "./review";
 export const studioKeys = { threads: ["studio", "threads"] as const, badges: ["studio", "badges"] as const, detail: (id: string) => ["studio", "thread", id] as const };
-export function useStudioThreads(page = 0, enabled = true, brandId?: string | null, owner?: string) {
+export function useStudioThreads(page = 0, enabled = true, brandId?: string | null, owner?: string, search = "") {
   const request = useStudioReview()?.request ?? apiFetch;
+  const query = search.trim();
   return useQuery({
-    queryKey: [...studioKeys.threads, getWorkspaceSlug(), owner, page, brandId ?? null],
-    queryFn: () => request<{ threads: StudioThread[]; nextPage: number | null }>(`/studio/threads?page=${page}${brandId ? "&brand=" + encodeURIComponent(brandId) : ""}`),
+    queryKey: [...studioKeys.threads, getWorkspaceSlug(), owner, page, brandId ?? null, query],
+    queryFn: () => request<{ threads: StudioThread[]; nextPage: number | null }>(`/studio/threads?page=${page}${brandId ? "&brand=" + encodeURIComponent(brandId) : ""}${query ? "&q=" + encodeURIComponent(query) : ""}`),
     enabled,
   });
 }
