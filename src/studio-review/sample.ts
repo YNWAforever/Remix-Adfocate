@@ -73,12 +73,48 @@ function cleanCreatorDetail(value: string): string {
   return out.replace(/\s+/g, " ").trim().slice(0, 160);
 }
 
+function negatedPromotionAt(value: string, index: number, length: number): boolean {
+  const before = value.slice(0, index);
+  let sentenceStart = 0;
+  for (const boundary of before.matchAll(/[.!?;。！？；\n]/g)) {
+    sentenceStart = (boundary.index ?? 0) + boundary[0].length;
+  }
+  const prefix = value.slice(sentenceStart, index);
+  let englishNegationEnd = 0;
+  const negatedEnglish = /\b(?:do\s+not|don['’]t|does\s+not|doesn['’]t|will\s+not|won['’]t|cannot|can['’]t|could\s+not|couldn['’]t|should\s+not|shouldn['’]t|never|no|not|without|avoid|exclude|omit|skip|remove|leave\s+out)\b(?:\s+(?:add|adding|include|including|offer|offering|mention|mentioning|promise|promising|show|showing|use|using|provide|providing|give|giving|send|sending|write|writing|say|saying|put|feature|featuring|create|make|run|post|want|need|plan|suggest|propose|highlight|emphasize|display|present))?/gi;
+  for (const match of prefix.matchAll(negatedEnglish)) {
+    englishNegationEnd = (match.index ?? 0) + match[0].length;
+  }
+  if (englishNegationEnd) {
+    const afterNegation = prefix.slice(englishNegationEnd);
+    if (!/\b(?:add|adding|include|including|offer|offering|mention|mentioning|promise|promising|show|showing|use|using|provide|providing|give|giving|send|sending|write|writing|say|saying|put|feature|create|make|run|post|want|need|plan|suggest|propose|highlight|emphasize|display|present|miss|enjoy|claim|receive|get|grab|take|win|save|forget|is|are|it['’]s|that['’]s|but|however|instead|yet|except|also|plus)\b/i.test(afterNegation)) {
+      return true;
+    }
+  }
+  const negatedChinese = /(?:不要|不是|不可|不能|不得|不用|不必|不需要|不|並非|別|勿|無需|沒有|沒|無|避免|排除|移除|刪除|省略|略過)(?:(?:再)?加入|展示|顯示|提及|提到|包含|包括|提供|贈送|送出|發送|發放|使用|強調|主打|安排|接受|設置|推出|寫|說|送|發|加|用|設)?/g;
+  let chineseNegationEnd = 0;
+  for (const match of prefix.matchAll(negatedChinese)) {
+    chineseNegationEnd = Math.max(chineseNegationEnd, (match.index ?? 0) + match[0].length);
+  }
+  if (chineseNegationEnd) {
+    const afterNegation = prefix.slice(chineseNegationEnd);
+    if (!/(?:加入|展示|顯示|提及|提到|包含|包括|提供|贈送|送出|發送|發放|使用|強調|主打|安排|接受|推出|錯過|享受|領取|獲得|忘了|是|但|不過|而是|同時|也|再|另外|以及)/.test(afterNegation)) {
+      return true;
+    }
+  }
+  const suffix = value.slice(index + length);
+  return /^\s*(?:[-–—]\s*)?(?:free\b|is\s+not\b|isn['’]t\b|are\s+not\b|aren['’]t\b|not\s+(?:included|offered|allowed|available|applicable|needed)\b)|^\s*(?:全免|不適用|不提供|不包括|不包含|不是|並非)/i.test(suffix);
+}
+
 function unsupportedCreatorDetail(value: string, campaign: CampaignContext): boolean {
-  const confirmed = [campaign.title, campaign.audience, ...campaign.keyFacts, campaign.deadline ?? ""].join(" ");
-  return [/\d+\s*%/, /\$\s*\d/, /\bdiscount\b/i, /\bgift\b/i, /優惠/, /折扣/, /贈品/].some(pattern => {
-    const match = value.match(pattern);
-    return Boolean(match && !confirmed.includes(match[0]));
-  });
+  const confirmed = [campaign.title, campaign.audience, ...campaign.keyFacts, campaign.deadline ?? ""].join(" ").toLocaleLowerCase();
+  for (const pattern of [/\d+\s*%/g, /\$\s*\d/g, /\bdiscount\b/gi, /\bgift\b/gi, /優惠/g, /折扣/g, /贈品/g]) {
+    for (const match of value.matchAll(pattern)) {
+      if (confirmed.includes(match[0].toLocaleLowerCase())) continue;
+      if (!negatedPromotionAt(value, match.index ?? 0, match[0].length)) return true;
+    }
+  }
+  return false;
 }
 
 function priorCampaignStep(detail: StudioDetail, campaign: CampaignContext): string | null {
