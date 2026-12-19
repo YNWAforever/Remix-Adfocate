@@ -15,7 +15,7 @@ export function StudioDialog({ title, onClose, onBack, children, className = "",
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    return () => dialog.close();
+    return () => { if (typeof dialog.close === "function") dialog.close(); };
   }, []);
   return <dialog ref={ref} className={`cs-dialog ${className}`} aria-label={title}
     onCancel={event => { event.preventDefault(); if (!closeDisabled) onClose(); }}>
