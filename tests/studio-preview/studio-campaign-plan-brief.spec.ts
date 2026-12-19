@@ -56,6 +56,11 @@ for (const width of [320, 375, 768, 1280]) {
       const undo = button(en ? "Undo last save" : "復原上次儲存");
       await expect(undo).toHaveCount(1);
       await expect(plan.getByRole("button", { name: en ? "Undo last save" : "復原上次儲存", exact: true })).toBeVisible();
+      if (width <= 580) {
+        expect((await undo.boundingBox())!.height).toBeGreaterThanOrEqual(42);
+        expect((await button(en ? "Minimize campaign plan" : "收起活動計劃").boundingBox())!.height).toBeGreaterThanOrEqual(42);
+        expect((await button(en ? "View plan" : "查看步驟").boundingBox())!.height).toBeGreaterThanOrEqual(42);
+      }
       await undo.click();
       await expect(campaignDialog).toBeVisible();
       await campaignDialog.getByRole("button", { name: en ? "Keep" : "保留", exact: true }).click();
@@ -64,6 +69,7 @@ for (const width of [320, 375, 768, 1280]) {
       await button(en ? "Minimize campaign plan" : "收起活動計劃").click();
       await expect(button(en ? "Expand campaign plan" : "展開活動計劃")).toBeFocused();
       await expect(button(en ? "Expand campaign plan" : "展開活動計劃")).toContainText(en ? "Expand" : "展開");
+      if (width <= 580) expect((await button(en ? "Expand campaign plan" : "展開活動計劃").boundingBox())!.height).toBeGreaterThanOrEqual(42);
       await expect(plan.getByRole("button", { name: en ? "Undo last save" : "復原上次儲存", exact: true })).toBeVisible();
       await expect(undo.locator("span")).toBeVisible();
       await button(en ? "Expand campaign plan" : "展開活動計劃").click();

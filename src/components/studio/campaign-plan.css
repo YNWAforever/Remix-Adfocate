@@ -637,3 +637,6 @@
     flex: 1 1 100px;
   }
 }
+@media (max-width: 580px) {
+  .cs-campaign-plan .cs-campaign-plan-controls > button { min-height: 42px; }
+}
