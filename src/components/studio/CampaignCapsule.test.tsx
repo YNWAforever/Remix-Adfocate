@@ -336,4 +336,20 @@ describe("CampaignCapsule", () => {
       view.unmount();
     }
   });
+
+  it("hides the repeated campaign chip while a matching plan owns the title, and still opens from the plan", async () => {
+    const client = createReviewCampaignClient();
+    await client.save({
+      requestId: "quiet-chip", brandId: null, expectedRevision: 0,
+      draft: {
+        title: "週末早午餐", objective: "吸引附近學生", audience: "附近大學生",
+        channels: ["Instagram"], deliverables: ["文案"], keyFacts: [], deadline: null,
+      },
+    });
+    const view = render(<CampaignCapsule client={client} brandId={null} chipHidden openSignal={0}/>);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "活動背景：週末早午餐" })).toBeNull());
+    view.rerender(<CampaignCapsule client={client} brandId={null} chipHidden openSignal={1}/>);
+    const dialog = await screen.findByRole("dialog", { name: "活動背景" });
+    expect(within(dialog).getByRole("textbox", { name: "活動名稱" })).toHaveValue("週末早午餐");
+  });
 });

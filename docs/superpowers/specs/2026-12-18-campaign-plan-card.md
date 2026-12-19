@@ -89,6 +89,15 @@ The active plan header includes a small upward-chevron control labelled **收起
 - Changing to an outdated campaign automatically expands the body so the update notice cannot remain hidden. Removing the plan resets the folded state.
 - Sending from the composer is unaffected by folding or expanding the plan. The request-completion focus fix keeps composer focus on **Add to chat** even when the direction summary remounts after the request editor closes.
 
+## One campaign control
+
+While a confirmed plan matches the current campaign, the separate campaign chip repeats the same title and crowds the composer, especially on a narrow phone. The chip stays hidden in that state. The campaign title in the plan header, and in the plan editor, becomes the control that opens campaign context. Its accessible name stays **活動背景：…** / **Campaign context: …**.
+
+- Undo, campaign suggestions and load errors remain available beside the composer.
+- Closing the campaign dialog returns focus to the plan title.
+- If the campaign changes and the plan no longer matches, the chip returns with the updated campaign and the old plan title stays plain text.
+- Removing the plan brings the chip back.
+
 ## First and next steps
 
 Confirming the plan immediately shows the first unfinished step and any active deadline, even at zero progress and with the checklist collapsed. A pending reply confirmation takes priority. Removing the campaign or changing its version leaves manual checklist controls available and hides guidance tied to the previous details.

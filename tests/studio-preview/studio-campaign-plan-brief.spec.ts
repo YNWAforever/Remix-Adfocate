@@ -43,6 +43,16 @@ for (const width of [320, 375, 768, 1280]) {
       await proposal.getByRole("button", { name: en ? "Review plan" : "檢視計劃", exact: true }).click();
       await button(en ? "Confirm plan" : "確認計劃").click();
       const plan = page.getByRole("region", { name: en ? "Campaign plan" : "活動計劃" });
+      const campaignControl = button(en ? "Campaign context: Weekend brunch launch" : "活動背景：週末早午餐推廣");
+      await expect(campaignControl).toHaveCount(1);
+      await expect(plan.getByRole("button", { name: en ? "Campaign context: Weekend brunch launch" : "活動背景：週末早午餐推廣", exact: true })).toBeVisible();
+      await campaignControl.click();
+      const campaignDialog = page.getByRole("dialog", { name: en ? "Campaign context" : "活動背景" });
+      await expect(campaignDialog).toBeVisible();
+      await campaignDialog.getByRole("button", { name: en ? "Cancel" : "取消", exact: true }).click();
+      await expect(campaignDialog).toHaveCount(0);
+      await expect(campaignControl).toBeFocused();
+      await expect(campaignControl).toHaveCount(1);
       const draft = field(en ? "Continue the conversation" : "繼續討論");
       const note = en ? "Keep my note" : "保留我的草稿";
       await draft.fill(note);
