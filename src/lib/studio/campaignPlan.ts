@@ -67,6 +67,8 @@ export type CampaignPlanClient = {
     done: boolean;
   }): CampaignPlan;
   remove(input: { threadId: string; expectedRevision: number }): void;
+  isPlanMinimized(threadId: string, planId: string, campaignVersion: string): boolean;
+  setPlanMinimized(input: { threadId: string; planId: string; campaignVersion: string; minimized: boolean }): void;
   currentDirection(threadId: string): CampaignPlanDirection | null;
   saveDirection(input: { threadId: string; planId: string; campaignVersion: string; angle: string; hook: string | null }): void;
   clearDirection(threadId: string): void;

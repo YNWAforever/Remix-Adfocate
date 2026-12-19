@@ -129,4 +129,28 @@ describe("review campaign plan client", () => {
     client.remove({ threadId: "thread-a", expectedRevision: next.revision });
     expect(client.currentDirection("thread-a")).toBeNull();
   });
+
+  it("remembers a minimized plan per thread and identity across progress toggles, then opens after editing or removal", () => {
+    const client = createReviewCampaignPlanClient();
+    const saved = client.save({ threadId: "thread-a", brandId: null, expectedRevision: 0, reference, draft: { steps } });
+    expect(client.isPlanMinimized("thread-a", saved.id, saved.campaignVersion)).toBe(false);
+    client.setPlanMinimized({ threadId: "thread-a", planId: saved.id, campaignVersion: saved.campaignVersion, minimized: true });
+    expect(client.isPlanMinimized("thread-a", saved.id, saved.campaignVersion)).toBe(true);
+    expect(client.isPlanMinimized("thread-b", saved.id, saved.campaignVersion)).toBe(false);
+    expect(client.isPlanMinimized("thread-a", "other-plan", saved.campaignVersion)).toBe(false);
+    client.setPlanMinimized({ threadId: "thread-a", planId: "other-plan", campaignVersion: saved.campaignVersion, minimized: true });
+    expect(client.isPlanMinimized("thread-a", saved.id, saved.campaignVersion)).toBe(true);
+
+    const toggled = client.toggle({ threadId: "thread-a", expectedRevision: saved.revision, stepId: "one", done: true });
+    expect(client.isPlanMinimized("thread-a", toggled.id, toggled.campaignVersion)).toBe(true);
+    client.setPlanMinimized({ threadId: "thread-a", planId: toggled.id, campaignVersion: toggled.campaignVersion, minimized: false });
+    expect(client.isPlanMinimized("thread-a", toggled.id, toggled.campaignVersion)).toBe(false);
+    client.setPlanMinimized({ threadId: "thread-a", planId: toggled.id, campaignVersion: toggled.campaignVersion, minimized: true });
+
+    const edited = client.save({ threadId: "thread-a", brandId: null, expectedRevision: toggled.revision, reference, draft: { steps } });
+    expect(client.isPlanMinimized("thread-a", edited.id, edited.campaignVersion)).toBe(false);
+    client.setPlanMinimized({ threadId: "thread-a", planId: edited.id, campaignVersion: edited.campaignVersion, minimized: true });
+    client.remove({ threadId: "thread-a", expectedRevision: edited.revision });
+    expect(client.isPlanMinimized("thread-a", edited.id, edited.campaignVersion)).toBe(false);
+  });
 });
