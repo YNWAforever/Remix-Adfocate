@@ -26,6 +26,16 @@ import { useStudioText } from "./StudioPrimitives";
 import type { CampaignUndoAction } from "./CampaignCapsule";
 import "./campaign-plan.css";
 
+function rememberedDismissal(client: CampaignPlanClient, threadId: string) {
+  const current = client.current(threadId);
+  if (!current) return null;
+  const dismissed = client.currentDismissedNextStep(threadId, current.id, current.campaignVersion);
+  if (!dismissed) return null;
+  const chosen = client.currentNextStep(threadId, current.id, current.campaignVersion);
+  const next = chosen ?? nextCampaignPlanStep(current)?.id ?? null;
+  return next === dismissed ? `${current.id}:${dismissed}` : null;
+}
+
 type EditingState = {
   draft: CampaignPlanDraft;
   baseline: CampaignPlanDraft;
@@ -95,12 +105,12 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [removedPlan, setRemovedPlan] = useState<{ plan: CampaignPlan; dismissedVersion: string } | null>(null);
   const [removedStep, setRemovedStep] = useState<{ step: CampaignPlanStep; index: number } | null>(null);
   const [movedStep, setMovedStep] = useState<{ id: string; from: number; to: number } | null>(null);
-  const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
-  const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [chosenNextStepId, setChosenNextStepId] = useState<string | null>(() => {
     const current = client.current(threadId);
     return current ? client.currentNextStep(threadId, current.id, current.campaignVersion) : null;
   });
+  const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(() => rememberedDismissal(client, threadId));
+  const [suggestionUndo, setSuggestionUndo] = useState<string | null>(() => rememberedDismissal(client, threadId));
   const [pickingNextStep, setPickingNextStep] = useState(false);
   const [directionExpanded, setDirectionExpanded] = useState(false);
   const [minimized, setMinimized] = useState(false);
@@ -434,6 +444,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       setExpanded(false);
       setConfirmRemove(false);
       setSuppressedNextKey(null);
+      client.saveDismissedNextStep({ threadId, planId: saved.id, campaignVersion: saved.campaignVersion, stepId: null });
       resetRequest();
       setError("");
       setCompletionUndo(null);
@@ -454,6 +465,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done });
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
+      if (suppressedNextKey === `${plan.id}:${stepId}`) {
+        client.saveDismissedNextStep({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, stepId: null });
+      }
       if (done && chosenNextStepId === stepId) setChosenNextStepId(null);
       setPlan(updated);
       setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision, chosenStepId: chosenNextStepId } : null);
@@ -538,6 +552,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     const explicitChoice = stepId === firstUnfinishedStep?.id ? null : stepId;
     setChosenNextStepId(explicitChoice);
     client.saveNextStep({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, stepId: explicitChoice });
+    client.saveDismissedNextStep({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, stepId: null });
     setPickingNextStep(false);
     setSuppressedNextKey(null);
     setSuggestionUndo(null);
@@ -578,6 +593,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     setError("");
     setSuppressedNextKey(nextStepKey);
     setSuggestionUndo(nextStepKey);
+    if (plan && nextStep) {
+      client.saveDismissedNextStep({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, stepId: nextStep.id });
+    }
     focusAfter.current = "heading";
   }
 
@@ -588,6 +606,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     }
     setSuppressedNextKey(null);
     setSuggestionUndo(null);
+    if (plan) client.saveDismissedNextStep({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, stepId: null });
     focusAfter.current = "next-review";
   }
 

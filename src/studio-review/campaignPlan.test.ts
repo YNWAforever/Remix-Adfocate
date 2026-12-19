@@ -186,4 +186,21 @@ describe("review campaign plan client", () => {
     client.remove({ threadId: "thread-a", expectedRevision: replaced.revision });
     expect(client.currentNextStep("thread-a", replaced.id, replaced.campaignVersion)).toBeNull();
   });
+
+  it("remembers a dismissed next step per thread and clears it when that step changes", () => {
+    const client = createReviewCampaignPlanClient();
+    const twoOpen = [{ id: "one", text: "Draft the caption", done: false }, { id: "two", text: "Create the shot list", done: false }];
+    const saved = client.save({ threadId: "thread-a", brandId: null, expectedRevision: 0, reference, draft: { steps: twoOpen } });
+    client.saveDismissedNextStep({ threadId: "thread-a", planId: saved.id, campaignVersion: saved.campaignVersion, stepId: "one" });
+    expect(client.currentDismissedNextStep("thread-a", saved.id, saved.campaignVersion)).toBe("one");
+    expect(client.currentDismissedNextStep("thread-b", saved.id, saved.campaignVersion)).toBeNull();
+    const toggled = client.toggle({ threadId: "thread-a", expectedRevision: saved.revision, stepId: "two", done: true });
+    expect(client.currentDismissedNextStep("thread-a", toggled.id, toggled.campaignVersion)).toBe("one");
+    const completed = client.toggle({ threadId: "thread-a", expectedRevision: toggled.revision, stepId: "one", done: true });
+    expect(client.currentDismissedNextStep("thread-a", completed.id, completed.campaignVersion)).toBeNull();
+    client.saveDismissedNextStep({ threadId: "thread-a", planId: completed.id, campaignVersion: completed.campaignVersion, stepId: "two" });
+    expect(client.currentDismissedNextStep("thread-a", completed.id, completed.campaignVersion)).toBeNull();
+    client.remove({ threadId: "thread-a", expectedRevision: completed.revision });
+    expect(client.currentDismissedNextStep("thread-a", completed.id, completed.campaignVersion)).toBeNull();
+  });
 });
