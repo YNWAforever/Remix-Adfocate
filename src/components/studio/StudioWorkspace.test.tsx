@@ -1518,7 +1518,7 @@ it("renames the thread from the latest substantive turn",async()=>{
 describe("manual chat title editing",()=>{
   let restoreDialog:()=>void;
   beforeEach(()=>{restoreDialog=mockStudioDialog();});
-  afterEach(()=>restoreDialog());
+  afterEach(()=>{cleanup();restoreDialog();});
   it("saves a trimmed title while keeping the same thread, draft and focus",async()=>{
     h.title.mockResolvedValue({id:"thread",title:"Weekend café"});
     render(<StudioWorkspace threadId="thread"/>);
@@ -2011,8 +2011,13 @@ it("builds an editable shooting brief from the active campaign context without s
     + "截止日期：2026-12-20\n先用真實體驗交代觀眾想知道的問題。",
   );
   expect(field(2)).toHaveValue("Private note：Private observation");
-  expect(field(3)).toHaveValue("交付內容\n• Caption\n• Shot list\n\n重要資料\n• Opens at 10:00");
-  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^拍攝清單\n/);
+  expect((field(3) as HTMLTextAreaElement).value).toMatch(/^Caption\n.*Hong Kong office workers/m);
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^Shot list\n.*Weekend brunch/m);
+  expect(field(5)).toHaveValue("重要資料\n• Opens at 10:00");
+  expect(screen.queryByRole("textbox",{name:"段落 6"})).toBeNull();
+  fireEvent.change(field(3),{target:{value:"My caption draft"}});
+  expect(field(3)).toHaveValue("My caption draft");
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^Shot list\n/);
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
 });
@@ -2321,16 +2326,19 @@ it("carries the current campaign plan into a new shooting outline and leaves lat
   fireEvent.click(screen.getByRole("button",{name:"建立拍攝範本"}));
   const field=(position:number)=>screen.getByRole("textbox",{name:"段落 "+position});
   const snapshot="活動計劃\n✓ 已完成：撰寫文案\n→ 下一步：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
-  expect(field(4)).toHaveValue(snapshot);
-  expect((field(5) as HTMLTextAreaElement).value.startsWith("拍攝清單\n")).toBe(true);
+  expect((field(3) as HTMLTextAreaElement).value).toMatch(/^Caption\n/);
+  expect((field(4) as HTMLTextAreaElement).value).toMatch(/^Shot list\n/);
+  expect(field(5)).toHaveValue("重要資料\n• Opens at 10:00");
+  expect(field(6)).toHaveValue(snapshot);
+  expect(screen.queryByRole("textbox",{name:"段落 7"})).toBeNull();
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("tab",{name:"討論"}));
   fireEvent.click(screen.getByRole("checkbox",{name:"建立拍攝清單"}));
   fireEvent.click(screen.getByRole("tab",{name:"簡報與成果"}));
-  expect(field(4)).toHaveValue(snapshot);
-  fireEvent.change(field(4),{target:{value:"自訂活動計劃\n保留我的下一步"}});
-  expect(field(4)).toHaveValue("自訂活動計劃\n保留我的下一步");
+  expect(field(6)).toHaveValue(snapshot);
+  fireEvent.change(field(6),{target:{value:"自訂活動計劃\n保留我的下一步"}});
+  expect(field(6)).toHaveValue("自訂活動計劃\n保留我的下一步");
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
 });

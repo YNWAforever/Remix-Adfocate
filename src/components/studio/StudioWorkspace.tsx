@@ -40,6 +40,7 @@ import {
   suggestCampaignContextUpdate,
 } from "@/lib/studio/campaignContextSuggestion";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
+import { buildCampaignBriefTemplates } from "@/lib/studio/campaignBrief";
 import { campaignPlanBriefSection, type CampaignPlan } from "@/lib/studio/campaignPlan";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
@@ -974,31 +975,22 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const sources = activeSources.slice(0,8);
     const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
     const hookNote = activeCampaignHook ? tx(`\n開場句：${activeCampaignHook}`, `\nOpening hook: ${activeCampaignHook}`) : "";
-    const direction = (campaignContext
-      ? tx(
-          `活動方向：${campaignContext.title}\n目標：${campaignContext.objective}\n受眾：${campaignContext.audience}${campaignContext.deadline ? `\n截止日期：${campaignContext.deadline}` : ""}\n先用真實體驗交代觀眾想知道的問題。`,
-          `Campaign direction: ${campaignContext.title}\nGoal: ${campaignContext.objective}\nAudience: ${campaignContext.audience}${campaignContext.deadline ? `\nDeadline: ${campaignContext.deadline}` : ""}\nStart with a real experience and the audience's question.`,
-        )
-      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`)) + angleNote + hookNote;
-    const campaignPlan = campaignContext && (campaignContext.deliverables.length || campaignContext.keyFacts.length)
-      ? [
-          campaignContext.deliverables.length
-            ? tx(`交付內容\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`, `Deliverables\n${campaignContext.deliverables.map(item => `• ${item}`).join("\n")}`)
-            : "",
-          campaignContext.keyFacts.length
-            ? tx(`重要資料\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`, `Key facts\n${campaignContext.keyFacts.map(item => `• ${item}`).join("\n")}`)
-            : "",
-        ].filter(Boolean).join("\n\n")
-      : "";
+    const templates = campaignContext ? buildCampaignBriefTemplates(campaignContext, tx) : null;
+    const direction = (templates?.direction
+      ?? tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`, `Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`))
+      + angleNote + hookNote;
     const campaignProgress = matchingPlan
       ? campaignPlanBriefSection(matchingPlan, lang === "en" ? "en" : "zh")
       : "";
     setSections([
       { id:crypto.randomUUID(),text:direction,sourceIds:[] },
       { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
-      ...(campaignPlan ? [{ id:crypto.randomUUID(),text:campaignPlan,sourceIds:[] }] : []),
+      ...(templates?.deliverables.map(text => ({ id:crypto.randomUUID(),text,sourceIds:[] })) ?? []),
+      ...(templates?.keyFacts ? [{ id:crypto.randomUUID(),text:templates.keyFacts,sourceIds:[] }] : []),
       ...(campaignProgress ? [{ id:crypto.randomUUID(),text:campaignProgress,sourceIds:[] }] : []),
-      { id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[] },
+      ...(!templates?.includesShotList ? [{
+        id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[],
+      }] : []),
     ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
   async function executeProposal(proposal: { kind: "brief"; sections: string[]; token?: string }, index: number) {

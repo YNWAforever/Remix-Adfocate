@@ -269,12 +269,15 @@ for (const width of [320, 375, 768, 1280]) {
       const direction = field(en ? "Section 1" : "段落 1");
       await expect(direction).toHaveValue(new RegExp(angle));
       expect(await direction.inputValue()).toContain(hook);
-      const progress = field(en ? "Section 4" : "段落 4");
+      await expect(field(en ? "Section 3" : "段落 3")).toHaveValue(en ? /^Caption\n/ : /^文案\n/);
+      await expect(field(en ? "Section 4" : "段落 4")).toHaveValue(en ? /^Shot list\n/ : /^拍攝清單\n/);
+      await expect(field(en ? "Section 5" : "段落 5")).toHaveValue(en ? /Opens at 10:00/ : /十點開門/);
+      const progress = field(en ? "Section 6" : "段落 6");
       const snapshot = en
         ? "Campaign plan\n→ Next: Draft the caption\n✓ Done: Create the shot list\n○ To do: Adapt the deliverables for Reels\n○ To do: Check the key facts and deadline before sharing"
         : "活動計劃\n→ 下一步：撰寫文案\n✓ 已完成：建立拍攝清單\n○ 未完成：調整交付內容以配合 Reels\n○ 未完成：分享前核對重要資料與截止日期";
       await expect(progress).toHaveValue(snapshot);
-      await expect(field(en ? "Section 5" : "段落 5")).toHaveValue(en ? /^Shot list\n/ : /^拍攝清單\n/);
+      await expect(field(en ? "Section 7" : "段落 7")).toHaveCount(0);
       const customPlan = en ? "My campaign plan\nKeep this next step" : "我的活動計劃\n保留這個下一步";
       await progress.fill(customPlan);
       await expect(progress).toHaveValue(customPlan);
