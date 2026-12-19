@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ChevronUp, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
@@ -47,6 +47,8 @@ type CampaignPlanProps = {
   onPlanChange?: (plan: CampaignPlan | null) => void;
   onUseRequest?: (request: string, stepId: string, onUndo: () => void) => boolean;
   onDismiss?: () => void;
+  onOpenCampaign?: () => void;
+  onCampaignButton?: (button: HTMLButtonElement | null) => void;
 };
 
 function cloneSteps(steps: CampaignPlanDraft["steps"]): CampaignPlanDraft["steps"] {
@@ -57,7 +59,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, campaignHook, onCampaignAngleChange, onCampaignHookChange, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, campaignHook, onCampaignAngleChange, onCampaignHookChange, onPlanChange, onUseRequest, onDismiss, onOpenCampaign, onCampaignButton }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -75,6 +77,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const directionSummary = useRef<HTMLButtonElement>(null);
   const minimizePlanButton = useRef<HTMLButtonElement>(null);
   const expandPlanButton = useRef<HTMLButtonElement>(null);
+  const campaignButton = useRef<HTMLButtonElement>(null);
   const replyDoneButton = useRef<HTMLButtonElement>(null);
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
@@ -205,6 +208,18 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   useEffect(() => {
     if (!plan || !matchesCampaign || outdated) setMinimized(false);
   }, [plan, matchesCampaign, outdated]);
+
+  useEffect(() => {
+    onCampaignButton?.(matchesCampaign && onOpenCampaign ? campaignButton.current : null);
+    return () => onCampaignButton?.(null);
+  }, [matchesCampaign, onOpenCampaign, onCampaignButton, plan, editing, minimized]);
+
+  function campaignTitle(title: string) {
+    if (!onOpenCampaign || !matchesCampaign) return title;
+    return <button ref={campaignButton} type="button" className="cs-campaign-plan-context"
+      aria-label={tx(`活動背景：${title}`, `Campaign context: ${title}`)} aria-haspopup="dialog"
+      onClick={onOpenCampaign}><span>{title}</span><ChevronRight aria-hidden="true"/></button>;
+  }
 
   function resetRequest() {
     setRequestStepId(null);
@@ -650,7 +665,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
           <span className="cs-campaign-plan-icon"><ListChecks aria-hidden="true"/></span>
           <div className="cs-campaign-plan-copy">
             <h3 ref={heading} tabIndex={-1}>{tx("你的活動計劃", "Your campaign plan")}</h3>
-            <p className="cs-campaign-plan-meta">{editing.reference.campaignTitle} · {tx(`${count} 步`, `${count} ${count === 1 ? "step" : "steps"}`)}</p>
+            <p className="cs-campaign-plan-meta">{campaignTitle(editing.reference.campaignTitle)} · {tx(`${count} 步`, `${count} ${count === 1 ? "step" : "steps"}`)}</p>
           </div>
         </div>
       </header>
@@ -712,7 +727,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
           <span className="cs-campaign-plan-icon"><ListChecks aria-hidden="true"/></span>
           <div className="cs-campaign-plan-copy">
             <h3 ref={heading} tabIndex={-1}>{tx("活動計劃", "Campaign plan")}</h3>
-            <p className="cs-campaign-plan-meta" aria-live="polite">{plan.campaignTitle} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
+            <p className="cs-campaign-plan-meta" aria-live="polite">{campaignTitle(plan.campaignTitle)} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
           </div>
         </div>
         {!minimized && <>

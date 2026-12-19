@@ -262,6 +262,26 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("button", { name: "收起活動計劃" })).toBeVisible();
   });
 
+  it("opens campaign context from the plan title and leaves the title plain when the campaign no longer matches", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }] },
+    });
+    const openCampaign = vi.fn();
+    const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current} onOpenCampaign={openCampaign}/>);
+    const title = screen.getByRole("button", { name: "活動背景：週末早午餐" });
+    fireEvent.click(title);
+    expect(openCampaign).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(screen.getByRole("button", { name: "活動背景：週末早午餐" })).toBeVisible();
+    const updated = context({ title: "週末早午餐及試飲", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onOpenCampaign={openCampaign}/>);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "活動背景：週末早午餐" })).toBeNull());
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("週末早午餐");
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();

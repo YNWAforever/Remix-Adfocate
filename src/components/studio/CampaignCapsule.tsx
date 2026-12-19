@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Megaphone, Save, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
@@ -110,15 +110,23 @@ type CampaignProps = {
   suggestionKind?: "launch" | "update";
   onChange?: (campaign: CampaignContext | null) => void;
   onSuggestionVisibilityChange?: (visible: boolean) => void;
+  chipHidden?: boolean;
+  openSignal?: number;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 export function CampaignCapsule(props: CampaignProps) {
   return <CampaignEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange, onSuggestionVisibilityChange }: CampaignProps) {
+function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange, onSuggestionVisibilityChange, chipHidden = false, openSignal = 0, returnFocusRef }: CampaignProps) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  const chipHiddenRef = useRef(chipHidden);
+  const returnFocus = useRef(returnFocusRef);
+  const seenOpenSignal = useRef(0);
+  const openEditorRef = useRef<(prefill?: CampaignContextDraft, recovery?: boolean) => void>(() => {});
   const nameField = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
   const suggestionVisibilityRef = useRef(onSuggestionVisibilityChange);
@@ -161,6 +169,11 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   useEffect(() => {
     suggestionVisibilityRef.current = onSuggestionVisibilityChange;
   }, [onSuggestionVisibilityChange]);
+
+  useEffect(() => {
+    chipHiddenRef.current = chipHidden;
+    returnFocus.current = returnFocusRef;
+  }, [chipHidden, returnFocusRef]);
 
   const suggestionVisible = !loading && Boolean(visibleSuggestion || canRestoreSuggestion);
   useEffect(() => {
@@ -219,7 +232,10 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   }, [open, confirmRemove]);
 
   function focusTrigger() {
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const target = chipHiddenRef.current ? returnFocus.current?.current : trigger.current;
+      target?.focus({ preventScroll: true });
+    });
   }
 
   function openEditor(prefill?: CampaignContextDraft, recovery = false) {
@@ -256,6 +272,13 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
     setError("");
     focusTrigger();
   }
+
+  useEffect(() => {
+    if (!openSignal || openSignal === seenOpenSignal.current || loading || busy) return;
+    seenOpenSignal.current = openSignal;
+    openEditorRef.current();
+  }, [openSignal, loading, busy]);
+  openEditorRef.current = openEditor;
 
   function change(patch: Partial<CampaignForm>) {
     setError("");
@@ -360,19 +383,19 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   const summary = campaign
     ? campaign.channels.slice(0, 2).join(" · ") || campaign.deadline || tx("使用中", "Active")
     : "";
-  const portalTarget = open ? trigger.current?.closest<HTMLElement>(".studio") ?? document.body : document.body;
+  const portalTarget = open ? slot.current?.closest<HTMLElement>(".studio") ?? document.body : document.body;
 
   return <>
-    <div className="cs-campaign-slot">
+    <div ref={slot} className="cs-campaign-slot">
       <div className="cs-campaign-slot-row" aria-live="polite">
-        <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
+        {!chipHidden && <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
           aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
           onClick={() => openEditor()}>
           <Megaphone size={15} aria-hidden="true"/>
           <span className="cs-campaign-chip-title">{campaign?.title ?? tx("活動背景", "Campaign")}</span>
           {summary && <small>{summary}</small>}
           <ChevronRight size={14} aria-hidden="true"/>
-        </button>
+        </button>}
         {undo && <button type="button" className="cs-campaign-undo" disabled={busy} aria-haspopup="dialog"
           onClick={() => { if (canRecover()) openEditor(undefined, true); }}>
           <Undo2 size={14} aria-hidden="true"/>
