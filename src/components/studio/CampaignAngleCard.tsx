@@ -52,13 +52,13 @@ export function CampaignAngleCard({ campaign, angle, onChange }: CampaignAngleCa
   }
 
   return <>
-    <button type="button" ref={trigger} className="cs-campaign-angle-trigger" aria-haspopup="dialog"
+    <button type="button" ref={trigger} className="cs-campaign-direction-trigger cs-campaign-angle-trigger" aria-haspopup="dialog"
       aria-label={angle ? tx("修改活動角度", "Edit campaign angle") : choose} title={angle ?? undefined}
       onClick={() => setDraft(angle ?? "")}>
       <Lightbulb aria-hidden="true"/><span>{angle ?? choose}</span>{angle && <Pencil aria-hidden="true"/>}
     </button>
-    {open && createPortal(<StudioDialog title={label} onClose={close} className="cs-campaign-angle-dialog">
-      <div className="cs-form-scroll cs-angle-options">
+    {open && createPortal(<StudioDialog title={label} onClose={close} className="cs-campaign-choice-dialog">
+      <div className="cs-form-scroll cs-campaign-choice-options">
         {proposeCampaignAngles(campaign, lang === "en" ? "en" : "zh").map((option, index) =>
           <button key={option.id} type="button" ref={index === 0 ? firstChoice : undefined}
             aria-pressed={draft === option.text} onClick={() => {

@@ -1,4 +1,11 @@
-.cs-campaign-plan .cs-campaign-angle-trigger {
+.cs-campaign-plan-direction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cs-campaign-plan .cs-campaign-direction-trigger {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -13,17 +20,17 @@
   color: #7b3158;
   font-weight: 600;
 }
-.cs-campaign-angle-trigger svg { flex: none; width: 14px; height: 14px; }
-.cs-campaign-angle-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-campaign-angle-trigger:hover { background: #f8eaf3; }
-.cs-dialog.cs-campaign-angle-dialog { max-width: min(480px, 94vw); }
-.cs-campaign-angle-dialog .cs-angle-options {
+.cs-campaign-direction-trigger svg { flex: none; width: 14px; height: 14px; }
+.cs-campaign-direction-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-campaign-direction-trigger:hover { background: #f8eaf3; }
+.cs-dialog.cs-campaign-choice-dialog { max-width: min(480px, 94vw); }
+.cs-campaign-choice-dialog .cs-campaign-choice-options {
   display: grid;
   gap: 8px;
   padding: 4px clamp(14px, 4vw, 24px) 16px;
 }
-.cs-angle-options > button,
-.cs-angle-options textarea {
+.cs-campaign-choice-options > button,
+.cs-campaign-choice-options textarea {
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
@@ -36,10 +43,10 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.cs-angle-options > button { font-size: 14px; cursor: pointer; }
-.cs-angle-options > button:is(:hover, [aria-pressed="true"]) { border-color: #d673ae; background: #fcf0f7; }
-.cs-angle-options > button:focus-visible,
-.cs-angle-options textarea:focus { outline: 2px solid var(--a-magenta); outline-offset: 1px; }
-.cs-angle-options textarea { font-size: 16px; resize: vertical; margin-top: 4px; }
-.cs-dialog.cs-campaign-angle-dialog footer { flex-shrink: 0; flex-wrap: wrap; padding: 12px clamp(12px, 4vw, 24px); }
-.cs-campaign-angle-dialog footer .cs-quiet { margin-right: auto; }
+.cs-campaign-choice-options > button { font-size: 14px; cursor: pointer; }
+.cs-campaign-choice-options > button:is(:hover, [aria-pressed="true"]) { border-color: #d673ae; background: #fcf0f7; }
+.cs-campaign-choice-options > button:focus-visible,
+.cs-campaign-choice-options textarea:focus { outline: 2px solid var(--a-magenta); outline-offset: 1px; }
+.cs-campaign-choice-options textarea { font-size: 16px; resize: vertical; margin-top: 4px; }
+.cs-dialog.cs-campaign-choice-dialog footer { flex-shrink: 0; flex-wrap: wrap; padding: 12px clamp(12px, 4vw, 24px); }
+.cs-campaign-choice-dialog footer .cs-quiet { margin-right: auto; }
