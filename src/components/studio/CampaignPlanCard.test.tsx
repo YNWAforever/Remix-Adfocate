@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createCampaignContext } from "@/lib/planning/campaignContext";
@@ -32,8 +33,22 @@ const reference = (campaign: ReturnType<typeof context>) => ({
 });
 
 describe("CampaignPlanCard", () => {
-  beforeEach(() => { language.lang = "zh"; });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  let restoreDialog: (() => void) | null = null;
+  beforeEach(() => {
+    language.lang = "zh";
+    const proto = HTMLDialogElement.prototype;
+    const show = Object.getOwnPropertyDescriptor(proto, "showModal");
+    const close = Object.getOwnPropertyDescriptor(proto, "close");
+    Object.defineProperties(proto, {
+      showModal: { configurable: true, value(this: HTMLDialogElement) { this.open = true; } },
+      close: { configurable: true, value(this: HTMLDialogElement) { this.open = false; } },
+    });
+    restoreDialog = () => {
+      if (show) Object.defineProperty(proto, "showModal", show); else Reflect.deleteProperty(proto, "showModal");
+      if (close) Object.defineProperty(proto, "close", close); else Reflect.deleteProperty(proto, "close");
+    };
+  });
+  afterEach(() => { cleanup(); restoreDialog?.(); vi.restoreAllMocks(); });
 
   it("offers a plan after campaign confirmation, remembers Not now and reappears after a campaign change", async () => {
     const client = createReviewCampaignPlanClient();
@@ -76,6 +91,42 @@ describe("CampaignPlanCard", () => {
       "請協助我完成下一個活動步驟：「撰寫文案」。截止日期是 2026-12-20。"
       + "請使用已確認的活動背景，缺少的資料先問我。\n\n活動角度：先問附近大學生",
     );
+  });
+
+  it("offers editable opening hooks after an angle is confirmed and clears the old hook when the angle changes", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    function Harness() {
+      const [angle, setAngle] = useState<string | null>("先從十點開門說起");
+      const [hook, setHook] = useState<string | null>(null);
+      return <CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+        campaignAngle={angle} campaignHook={hook}
+        onCampaignAngleChange={value => { setAngle(value); if (value !== angle) setHook(null); }}
+        onCampaignHookChange={setHook}/>;
+    }
+    render(<Harness/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(screen.getByRole("button", { name: "選擇開場句" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "選擇開場句" }));
+    const dialog = screen.getByRole("dialog", { name: "開場句" });
+    fireEvent.click(within(dialog).getByRole("button", { name: /十點開門/ }));
+    const hook = "十點開門，剛好趕上週末早午餐";
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "開場句" }), { target: { value: hook } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "使用這句開場" }));
+    expect(screen.getByRole("button", { name: "修改開場句" })).toHaveTextContent(hook);
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain(`活動角度：先從十點開門說起`);
+    expect(request.value).toContain(`開場：${hook}`);
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    fireEvent.click(screen.getByRole("button", { name: "修改活動角度" }));
+    fireEvent.click(screen.getByRole("button", { name: "以附近大學生可能會問的問題開場，再用活動資料解答。" }));
+    fireEvent.click(screen.getByRole("button", { name: "使用這個角度" }));
+    expect(screen.getByRole("button", { name: "選擇開場句" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).not.toContain(hook);
   });
 
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {

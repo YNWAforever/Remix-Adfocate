@@ -396,6 +396,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
   const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
   const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
+  const [campaignHook, setCampaignHook] = useState<{ planId: string; campaignVersion: string; angle: string; text: string } | null>(null);
   const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
@@ -420,10 +421,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     : null;
   const activeCampaignAngle = campaignAngle && matchingPlan && campaignAngle.planId === matchingPlan.id
     && campaignAngle.campaignVersion === matchingPlan.campaignVersion ? campaignAngle.text : null;
+  const activeCampaignHook = campaignHook && matchingPlan && activeCampaignAngle
+    && campaignHook.planId === matchingPlan.id && campaignHook.campaignVersion === matchingPlan.campaignVersion
+    && campaignHook.angle === activeCampaignAngle ? campaignHook.text : null;
   useEffect(() => {
     if (!activeCampaignAngle) setCampaignAngle(null);
+    if (!activeCampaignHook) setCampaignHook(null);
     if (!linkedDraftStep) setLinkedPlanStep(null);
-  }, [activeCampaignAngle, linkedDraftStep]);
+  }, [activeCampaignAngle, activeCampaignHook, linkedDraftStep]);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -949,12 +954,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
     const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
+    const hookNote = activeCampaignHook ? tx(`\n開場句：${activeCampaignHook}`, `\nOpening hook: ${activeCampaignHook}`) : "";
     const direction = (campaignContext
       ? tx(
           `活動方向：${campaignContext.title}\n目標：${campaignContext.objective}\n受眾：${campaignContext.audience}${campaignContext.deadline ? `\n截止日期：${campaignContext.deadline}` : ""}\n先用真實體驗交代觀眾想知道的問題。`,
           `Campaign direction: ${campaignContext.title}\nGoal: ${campaignContext.objective}\nAudience: ${campaignContext.audience}${campaignContext.deadline ? `\nDeadline: ${campaignContext.deadline}` : ""}\nStart with a real experience and the audience's question.`,
         )
-      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`)) + angleNote;
+      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`)) + angleNote + hookNote;
     const campaignPlan = campaignContext && (campaignContext.deliverables.length || campaignContext.keyFacts.length)
       ? [
           campaignContext.deliverables.length
@@ -1604,6 +1610,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
         campaignAngle={activeCampaignAngle} onCampaignAngleChange={text => setCampaignAngle(text && matchingPlan
           ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text } : null)}
+        campaignHook={activeCampaignHook} onCampaignHookChange={text => setCampaignHook(text && matchingPlan && activeCampaignAngle
+          ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, text } : null)}
         onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}

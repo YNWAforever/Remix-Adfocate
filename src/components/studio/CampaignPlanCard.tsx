@@ -20,6 +20,7 @@ import {
   type CampaignPlanStep,
 } from "@/lib/studio/campaignPlan";
 import { CampaignAngleCard } from "./CampaignAngleCard";
+import { CampaignHookCard } from "./CampaignHookCard";
 import { useStudioText } from "./StudioPrimitives";
 import "./campaign-plan.css";
 
@@ -39,7 +40,9 @@ type CampaignPlanProps = {
   requestDisabled?: boolean;
   pendingReply?: { id: string; message: string; stepId?: string | null } | null;
   campaignAngle?: string | null;
+  campaignHook?: string | null;
   onCampaignAngleChange?: (text: string | null) => void;
+  onCampaignHookChange?: (text: string | null) => void;
   onPlanChange?: (plan: CampaignPlan | null) => void;
   onUseRequest?: (request: string, stepId: string, onUndo: () => void) => boolean;
   onDismiss?: () => void;
@@ -53,7 +56,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, onCampaignAngleChange, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, campaignHook, onCampaignAngleChange, onCampaignHookChange, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -445,7 +448,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function reviewNextRequest() {
     if (!nextStep || !matchesCampaign) return;
-    setRequestText(suggestCampaignNextRequest(nextStep, locale, activeDeadline, campaignAngle));
+    setRequestText(suggestCampaignNextRequest(nextStep, locale, activeDeadline, campaignAngle, campaignHook));
     setRequestStepId(nextStep.id);
     setRequestError("");
     setError("");
@@ -608,6 +611,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     </section>;
   }
 
+  const angleAvailable = Boolean(onCampaignAngleChange && campaign && matchesCampaign && !requestStepId && !confirmRemove
+    && ((nextSuggestionVisible && !replyStep) || campaignAngle));
+  const hookAvailable = Boolean(onCampaignHookChange && campaign && matchesCampaign && campaignAngle && !requestStepId && !confirmRemove);
+
   if (plan) {
     return <>
       {replyStep && pendingReply && <section className="cs-campaign-plan is-suggestion is-reply" aria-label={tx("計劃步驟回覆", "Plan step reply")}>
@@ -656,9 +663,13 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         {!confirmRemove && plan.steps.length > 0 && doneCount === plan.steps.length
           && <p className="cs-campaign-plan-done" role="status">{tx("所有步驟已完成。", "All steps are done.")}</p>}
       </div>}
-      {campaign && matchesCampaign && onCampaignAngleChange && !requestStepId && !confirmRemove
-        && ((nextSuggestionVisible && !replyStep) || campaignAngle) && <CampaignAngleCard key={campaign.contextVersion}
+      {(angleAvailable || hookAvailable) && <div className="cs-campaign-plan-direction">
+        {angleAvailable && campaign && onCampaignAngleChange && <CampaignAngleCard key={campaign.contextVersion}
           campaign={campaign} angle={campaignAngle ?? null} onChange={onCampaignAngleChange}/>}
+        {hookAvailable && campaign && campaignAngle && onCampaignHookChange && <CampaignHookCard
+          key={`${campaign.contextVersion}:${campaignAngle}`} campaign={campaign} angle={campaignAngle}
+          hook={campaignHook ?? null} onChange={onCampaignHookChange}/>}
+      </div>}
       {canRestoreSuggestion && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreSuggestion}>
         <Undo2 aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
       </button>}

@@ -3,6 +3,7 @@ import {afterEach,expect,it,vi} from "vitest";
 import {studioReviewEnabled} from "../../scripts/studio-review-mode";
 import {defaultBrand, type StudioBrand} from "@/lib/studio/brand";
 import type {StudioDetail, StudioThread} from "@/lib/studio/types";
+import { suggestCampaignNextRequest } from "@/lib/studio/campaignPlan";
 import {createReviewClient} from "./sample";
 
 const preview = { VERCEL_ENV:"preview", VITE_STUDIO_REVIEW:"true", VITE_STUDIO_SHELL:"true", VITE_STUDIO_THREADS:"true" };
@@ -214,6 +215,39 @@ it("grounds a rewritten campaign step in confirmed fields and asks for the missi
   expect(answer).toContain("Opens at 10:00");
   expect(answer).toMatch(/still missing/i);
   expect(answer).not.toMatch(/discount|founder|\$|gift/i);
+});
+
+it.each([
+  ["en", "Campaign angle: ", "Opening hook: ", "One required detail is still missing"],
+  ["zh-HK", "活動角度：", "開場句：", "還缺一個必要細節"],
+])("keeps the creator's confirmed angle and opening hook visible in the %s sample step reply", async (locale, angleLabel, hookLabel, missing) => {
+  const { campaign, request, reply } = createReviewClient();
+  if (!campaign) throw new Error("Missing review campaign client");
+  await campaign.save({
+    requestId: "campaign-hook-reply", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch", objective: "Bring nearby students in", audience: "Nearby university students",
+      channels: ["Instagram"], deliverables: ["Caption"], keyFacts: ["Opens at 10:00"], deadline: "2026-12-20",
+    },
+  });
+  const { result } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: result.conversation_id, locale };
+  await reply({ ...body, message: "Weekend café" });
+  const angle = "Start with the first cup of the day";
+  const hook = "Opens at 10:00. Start your weekend here.";
+  const generated = suggestCampaignNextRequest(
+    { id: "caption", text: locale === "en" ? "Draft the caption" : "撰寫文案", done: false },
+    locale === "en" ? "en" : "zh",
+    "2026-12-20", angle, hook,
+  );
+  const { answer } = await reply({ ...body, message: generated });
+  expect(answer).toContain(`${angleLabel}${angle}`);
+  expect(answer).toContain(`${hookLabel}${hook}`);
+  expect(answer).toContain("Opens at 10:00");
+  expect(answer).toContain(missing);
+  expect(answer).not.toMatch(/discount|free gift|guarantee|折扣|免費禮物|保證/i);
 });
 
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
