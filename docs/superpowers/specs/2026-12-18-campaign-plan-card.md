@@ -80,10 +80,10 @@ While only an angle is confirmed, the compact **Try an opening hook** control st
 
 ## Minimize the plan for chat
 
-The active plan header includes a small upward-chevron control labelled **收起活動計劃** / **Minimize campaign plan**. It lets the creator fold the confirmed plan down to its title, campaign name and progress count when they want more room for conversation. The full body stays mounted but hidden and removed from the accessibility tree.
+The active plan header includes a small upward-chevron control with a visible **收起** / **Minimize** label and the full accessible name **收起活動計劃** / **Minimize campaign plan**. It lets the creator fold the confirmed plan down to its title, campaign name and progress count when they want more room for conversation. The full body stays mounted but hidden and removed from the accessibility tree.
 
 - Minimizing hides the checklist toggle, direction summary and edit controls, next-step or request editor, progress actions, remove notice, and plan footer. Focus moves to the downward-chevron **展開活動計劃** / **Expand campaign plan** control in the progress header.
-- Activating **Expand campaign plan** restores the exact prior state. An open request keeps its edited text, an expanded direction summary stays expanded, checklist visibility is preserved, and a chosen unfinished step remains **已選步驟** / **Your pick**.
+- Activating the downward-chevron **展開** / **Expand** control, named **展開活動計劃** / **Expand campaign plan**, restores the exact prior state. An open request keeps its edited text, an expanded direction summary stays expanded, checklist visibility is preserved, and a chosen unfinished step remains **已選步驟** / **Your pick**.
 - Each control moves focus to the other when toggled. The minimize control is hidden while minimized, and the expand control is hidden again after restoring the body.
 - A reply-ready confirmation stays visible above the minimized header if a reply finishes while the plan is folded. The creator can still explicitly mark that step done or dismiss the prompt. Progress updates in the visible header, and Undo completion becomes available again when the body is expanded.
 - Changing to an outdated campaign automatically expands the body so the update notice cannot remain hidden. Removing the plan resets the folded state.
@@ -98,7 +98,7 @@ While a confirmed plan matches the current campaign, the separate campaign chip 
 - If the campaign changes and the plan no longer matches, the chip returns with the updated campaign and the old plan title stays plain text.
 - Removing the plan brings the chip back.
 
-While undo is available for the latest campaign save and a matching plan owns the campaign title, **復原上次儲存** / **Undo last save** moves into the plan header. This removes the detached recovery row above the composer. The header shows the labelled control on wide screens and an icon-only control on narrower screens, keeping the full accessible name and tooltip.
+While undo is available for the latest campaign save and a matching plan owns the campaign title, **復原上次儲存** / **Undo last save** moves into the plan header. This removes the detached recovery row above the composer. The header keeps the visible label, accessible name and tooltip at every width so the recovery action stays clear on touch screens.
 
 - Expanding or minimizing the plan keeps undo in its header.
 - Cancelling the editable recovery returns focus to undo. Saving the recovery clears undo and returns focus to the plan campaign control.
