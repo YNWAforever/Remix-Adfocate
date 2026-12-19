@@ -181,6 +181,10 @@ for (const width of [320, 375, 768, 1280]) {
       await regenerate.evaluate((el: HTMLButtonElement) => el.click());
       await expect(button(en ? "Compare" : "比較版本")).toBeVisible();
       const revisedReply = answers.last();
+      await expect(revisedReply).toContainText(en ? "Carousel outline" : "輪播大綱");
+      await expect(revisedReply.getByRole("listitem").first())
+        .toContainText(en ? `Slide 1 · Cover: ${hook}.` : `投影片 1 · 封面： ${hook}。`);
+      await expect(revisedReply).toContainText(en ? "Final slide · Invitation:" : "最後一張 · 邀請：");
       await expect(revisedReply).toContainText(`${hook}${en ? "." : "。"}`);
       await expect(revisedReply).toContainText(`${en ? "Confirmed direction · " : "已確認方向 · "}${angle}`);
       await expect(revisedReply).not.toContainText(en ? "One close-up" : "只看這個細節");

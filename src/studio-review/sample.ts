@@ -86,6 +86,13 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const confirmedHook = confirmedDirection?.hook ?? null;
   const confirmedOpening = confirmedHook
     ? (/[.!?。！？…]$/.test(confirmedHook) ? confirmedHook : confirmedHook + tx("。", ".")) : null;
+  const carouselBody = (cover: string) => {
+    const fact = campaign?.keyFacts[0];
+    return tx(
+      `- **投影片 1 · 封面：** ${cover}\n- **投影片 2 · 背景：** ${campaign ? `只使用已確認活動資料，向${campaign.audience}交代背景。` : `向目標受眾介紹「${subject}」。`}\n- **投影片 3 · 重點：** ${fact ? `只呈現已確認資料：「${fact}」` : "加入一項已確認資料或真實觀察；未確認的先留空。"}\n- **最後一張 · 邀請：** ${campaign ? `寫一個簡單行動邀請，對應已確認目標：${campaign.objective}` : "邀請觀眾做一個簡單的下一步。"}`,
+      `- **Slide 1 · Cover:** ${cover}\n- **Slide 2 · Context:** ${campaign ? `Address ${campaign.audience} using only confirmed campaign details.` : `Introduce ${subject} for the audience you want to reach.`}\n- **Slide 3 · Detail:** ${fact ? `Use only the confirmed detail: “${fact}”` : "Add one confirmed detail or a real observation. Leave anything unverified blank."}\n- **Final slide · Invitation:** ${campaign ? `Use one simple invitation that fits the confirmed goal: ${campaign.objective}` : "Invite viewers to take one simple next step."}`,
+    );
+  };
   const stepLabel = campaignStepLabel(message);
   if (campaign && stepLabel && creativeTasks(message).length < 2
     && !/請調整上一則回覆|Revise the previous reply/i.test(message)) {
@@ -107,6 +114,10 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
       ? tx("只看這個細節，你猜到是甚麼嗎？", "One close-up. Can you guess what it is?")
       : casual ? tx("一齊睇吓「" + subject + "」！", "Let’s take a look at " + subject + ".")
         : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + "."));
+    if (/Carousel outline|輪播大綱/.test(previous.content)) {
+      return "**" + name + " · " + tx("輪播大綱", "Carousel outline") + "**" + memoryNote + "\n\n"
+        + carouselBody(opening) + voice + confirmedNote;
+    }
     const ending = question
       ? tx("下次你想看哪一部分？", "What would you like to see next?")
       : casual ? tx("下次再一齊睇！", "See you next time!") : tx("留意下一篇。", "Follow along for the next post.");
@@ -192,11 +203,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     `**${name} · Caption ideas**\n\n1. ${confirmedHook ?? "Which tiny detail makes you come back?"}\n2. Here’s the first thing I noticed about ${name}.\n3. If you had one minute, what would you want to know?\n\nDirection · ${subject}`,
   ));
   if (requested.includes("carousel")) {
-    const fact = campaign?.keyFacts[0];
-    formats.set("carousel", tx(
-      `**${name} · 輪播大綱**\n\n- **投影片 1 · 封面：** ${confirmedHook ?? angle}\n- **投影片 2 · 背景：** ${campaign ? `只使用已確認活動資料，向${campaign.audience}交代背景。` : `向目標受眾介紹「${subject}」。`}\n- **投影片 3 · 重點：** ${fact ? `只呈現已確認資料：「${fact}」` : "加入一項已確認資料或真實觀察；未確認的先留空。"}\n- **最後一張 · 邀請：** ${campaign ? `寫一個簡單行動邀請，對應已確認目標：${campaign.objective}` : "邀請觀眾做一個簡單的下一步。"}`,
-      `**${name} · Carousel outline**\n\n- **Slide 1 · Cover:** ${confirmedHook ?? angle}\n- **Slide 2 · Context:** ${campaign ? `Address ${campaign.audience} using only confirmed campaign details.` : `Introduce ${subject} for the audience you want to reach.`}\n- **Slide 3 · Detail:** ${fact ? `Use only the confirmed detail: “${fact}”` : "Add one confirmed detail or a real observation. Leave anything unverified blank."}\n- **Final slide · Invitation:** ${campaign ? `Use one simple invitation that fits the confirmed goal: ${campaign.objective}` : "Invite viewers to take one simple next step."}`,
-    ));
+    formats.set("carousel", "**" + name + " · " + tx("輪播大綱", "Carousel outline") + "**\n\n" + carouselBody(confirmedHook ?? angle));
   }
   if (script || (!outputs.length && !formats.size)) formats.set("script", tx(
     `**${name} · 30 秒短片**\n\n- **0–5 秒** ${confirmedHook ?? angle}\n- **5–20 秒** ${middle}\n- **20–30 秒** 以全景收尾，問觀眾最想試哪一樣。`,

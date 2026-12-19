@@ -291,11 +291,15 @@ it.each([
   expect(carouselReply).not.toMatch(/discount|free gift|guarantee|折扣|免費禮物|保證/i);
   const tx = (zh: string, en: string) => locale === "en" ? en : zh;
   const strengthened = (await reply({ ...body, message: revisionRequest(["hook"], tx) })).answer;
+  expect(strengthened).toContain(locale === "en" ? "Carousel outline" : "輪播大綱");
+  expect(strengthened).toContain(`${coverLabel}${hook}${ending}`);
   expect(strengthened).toContain(`${hook}${ending}`);
   expect(strengthened).toContain(`${angleLabel}${angle}`);
   expect(strengthened).toContain(`${hookLabel}${hook}`);
   expect(strengthened).not.toContain(locale === "en" ? "One close-up" : "只看這個細節");
   const shorter = (await reply({ ...body, message: revisionRequest(["short"], tx) })).answer;
+  expect(shorter).toContain(locale === "en" ? "Carousel outline" : "輪播大綱");
+  expect(shorter).toContain(`${coverLabel}${hook}${ending}`);
   expect(shorter).toContain(`${hook}${ending}`);
   expect(shorter).toContain(`${angleLabel}${angle}`);
   expect(shorter).not.toContain(locale === "en" ? "One close-up" : "只看這個細節");
@@ -315,6 +319,27 @@ it.each([
   expect(afterChange).not.toContain(`1. ${hook}`);
   expect(afterChange).not.toContain(angle);
   expect(afterChange).toContain(locale === "en" ? "Direction · Weekend brunch and tasting" : "創作方向 · Weekend brunch and tasting");
+});
+
+it.each([
+  { locale: "en", ask: "Plan a carousel for Instagram", title: "Carousel outline", cover: "**Slide 1 · Cover:** One close-up. Can you guess what it is?", kept: "**Slide 2 · Context:**" },
+  { locale: "zh-HK", ask: "幫我規劃 IG 輪播內容", title: "輪播大綱", cover: "**投影片 1 · 封面：** 只看這個細節，你猜到是甚麼嗎？", kept: "**投影片 2 · 背景：**" },
+])("keeps a carousel as a carousel when strengthening its opening without a confirmed direction ($locale)", async ({ locale, ask, title, cover, kept }) => {
+  const { request, reply } = createReviewClient();
+  const { result } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: result.conversation_id, locale };
+  await reply({ ...body, message: "Weekend café" });
+  const original = (await reply({ ...body, message: ask })).answer;
+  expect(original).toContain(title);
+  const revised = (await reply({ ...body, message: revisionRequest(["hook"], (zh, en) => locale === "en" ? en : zh) })).answer;
+  expect(revised).toContain(title);
+  expect(revised).toContain(cover);
+  expect(revised).toContain(kept);
+  expect(revised).not.toContain(locale === "en" ? " · Caption**" : " · 貼文文案**");
+  expect(revised).not.toContain("Confirmed direction");
+  expect(revised).not.toContain("已確認方向");
 });
 
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
