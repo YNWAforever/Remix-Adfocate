@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, ChevronUp, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -23,6 +23,7 @@ import { CampaignAngleCard } from "./CampaignAngleCard";
 import { CampaignHookCard } from "./CampaignHookCard";
 import { CampaignStepPicker } from "./CampaignStepPicker";
 import { useStudioText } from "./StudioPrimitives";
+import type { CampaignUndoAction } from "./CampaignCapsule";
 import "./campaign-plan.css";
 
 type EditingState = {
@@ -49,6 +50,8 @@ type CampaignPlanProps = {
   onDismiss?: () => void;
   onOpenCampaign?: () => void;
   onCampaignButton?: (button: HTMLButtonElement | null) => void;
+  campaignUndo?: CampaignUndoAction | null;
+  undoButtonRef?: RefObject<HTMLButtonElement | null>;
 };
 
 function cloneSteps(steps: CampaignPlanDraft["steps"]): CampaignPlanDraft["steps"] {
@@ -59,7 +62,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, campaignHook, onCampaignAngleChange, onCampaignHookChange, onPlanChange, onUseRequest, onDismiss, onOpenCampaign, onCampaignButton }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, campaignHook, onCampaignAngleChange, onCampaignHookChange, onPlanChange, onUseRequest, onDismiss, onOpenCampaign, onCampaignButton, campaignUndo, undoButtonRef }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -730,26 +733,33 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
             <p className="cs-campaign-plan-meta" aria-live="polite">{campaignTitle(plan.campaignTitle)} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
           </div>
         </div>
-        {!minimized && <>
-          {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
-            <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+        <div className="cs-campaign-plan-controls">
+          {campaignUndo && matchesCampaign && <button ref={undoButtonRef} type="button" className="cs-campaign-undo"
+            disabled={campaignUndo.disabled} aria-label={campaignUndo.label} title={campaignUndo.label}
+            aria-haspopup="dialog" onClick={campaignUndo.onRecover}>
+            <Undo2 aria-hidden="true"/><span>{campaignUndo.label}</span>
           </button>}
-          {canUndoDismiss && <button type="button" className="cs-campaign-plan-secondary" onClick={undoDismissReply}>
-            <Undo2 aria-hidden="true"/>{tx("復原略過", "Undo dismiss")}
+          {!minimized && <>
+            {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
+              <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+            </button>}
+            {canUndoDismiss && <button type="button" className="cs-campaign-plan-secondary" onClick={undoDismissReply}>
+              <Undo2 aria-hidden="true"/>{tx("復原略過", "Undo dismiss")}
+            </button>}
+            <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
+              onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
+            <button ref={minimizePlanButton} type="button" className="cs-campaign-plan-minimize"
+              aria-expanded="true" aria-controls={planContentId}
+              aria-label={tx("收起活動計劃", "Minimize campaign plan")} title={tx("收起活動計劃", "Minimize campaign plan")} onClick={minimizePlan}>
+              <ChevronUp aria-hidden="true"/>
+            </button>
+          </>}
+          {minimized && <button ref={expandPlanButton} type="button" className="cs-campaign-plan-minimize"
+            aria-label={tx("展開活動計劃", "Expand campaign plan")} title={tx("展開活動計劃", "Expand campaign plan")}
+            aria-expanded="false" aria-controls={planContentId} onClick={expandPlan}>
+            <ChevronDown aria-hidden="true"/>
           </button>}
-          <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
-            onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
-          <button ref={minimizePlanButton} type="button" className="cs-campaign-plan-minimize"
-            aria-expanded="true" aria-controls={planContentId}
-            aria-label={tx("收起活動計劃", "Minimize campaign plan")} title={tx("收起活動計劃", "Minimize campaign plan")} onClick={minimizePlan}>
-            <ChevronUp aria-hidden="true"/>
-          </button>
-        </>}
-        {minimized && <button ref={expandPlanButton} type="button" className="cs-campaign-plan-minimize"
-          aria-label={tx("展開活動計劃", "Expand campaign plan")} title={tx("展開活動計劃", "Expand campaign plan")}
-          aria-expanded="false" aria-controls={planContentId} onClick={expandPlan}>
-          <ChevronDown aria-hidden="true"/>
-        </button>}
+        </div>
       </header>
       <div id={planContentId} className="cs-campaign-plan-content" hidden={minimized}>
       {outdated && campaign && <div className="cs-campaign-plan-outdated">

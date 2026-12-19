@@ -53,6 +53,19 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(campaignDialog).toHaveCount(0);
       await expect(campaignControl).toBeFocused();
       await expect(campaignControl).toHaveCount(1);
+      const undo = button(en ? "Undo last save" : "復原上次儲存");
+      await expect(undo).toHaveCount(1);
+      await expect(plan.getByRole("button", { name: en ? "Undo last save" : "復原上次儲存", exact: true })).toBeVisible();
+      await undo.click();
+      await expect(campaignDialog).toBeVisible();
+      await campaignDialog.getByRole("button", { name: en ? "Keep" : "保留", exact: true }).click();
+      await expect(campaignDialog).toHaveCount(0);
+      await expect(undo).toBeFocused();
+      await button(en ? "Minimize campaign plan" : "收起活動計劃").click();
+      await expect(button(en ? "Expand campaign plan" : "展開活動計劃")).toBeFocused();
+      await expect(plan.getByRole("button", { name: en ? "Undo last save" : "復原上次儲存", exact: true })).toBeVisible();
+      await button(en ? "Expand campaign plan" : "展開活動計劃").click();
+      await expect(button(en ? "Minimize campaign plan" : "收起活動計劃")).toBeFocused();
       const draft = field(en ? "Continue the conversation" : "繼續討論");
       const note = en ? "Keep my note" : "保留我的草稿";
       await draft.fill(note);
@@ -107,6 +120,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(summary).toContainText(hook);
       await expect(summary).toHaveAttribute("aria-expanded", "false");
       await expect(draft).toHaveValue(note);
+      await expect(undo).toHaveCount(0);
       const defaultStep = en ? "Draft the caption" : "撰寫文案";
       const chosenStep = en ? "Create the shot list" : "建立拍攝清單";
       await button(en ? `Choose another step, currently ${defaultStep}` : `選擇其他步驟，目前是${defaultStep}`).click();

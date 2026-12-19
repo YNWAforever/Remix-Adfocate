@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createCampaignContext } from "@/lib/planning/campaignContext";
@@ -280,6 +280,32 @@ describe("CampaignPlanCard", () => {
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onOpenCampaign={openCampaign}/>);
     await waitFor(() => expect(screen.queryByRole("button", { name: "活動背景：週末早午餐" })).toBeNull());
     expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("週末早午餐");
+  });
+
+  it("keeps campaign undo in the plan header while minimized and removes it when the plan no longer matches", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }] },
+    });
+    const onRecover = vi.fn();
+    const undoButtonRef = createRef<HTMLButtonElement>();
+    const props = {
+      client, threadId: "thread-a", brandId: null, campaign: current,
+      campaignUndo: { label: "復原上次儲存", disabled: false, onRecover }, undoButtonRef,
+    };
+    const view = render(<CampaignPlanCard {...props}/>);
+    const undo = screen.getByRole("button", { name: "復原上次儲存" });
+    expect(undoButtonRef.current).toBe(undo);
+    fireEvent.click(undo);
+    expect(onRecover).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(screen.getByRole("region", { name: "活動計劃" }).querySelector(".cs-campaign-undo")).toBe(undo);
+    expect(undo).toBeVisible();
+    const updated = context({ title: "週末早午餐及試飲", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
+    view.rerender(<CampaignPlanCard {...props} campaign={updated} campaignUndo={null}/>);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull());
   });
 
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {

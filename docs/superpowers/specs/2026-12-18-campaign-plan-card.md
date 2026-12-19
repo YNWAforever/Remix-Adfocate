@@ -98,6 +98,13 @@ While a confirmed plan matches the current campaign, the separate campaign chip 
 - If the campaign changes and the plan no longer matches, the chip returns with the updated campaign and the old plan title stays plain text.
 - Removing the plan brings the chip back.
 
+While undo is available for the latest campaign save and a matching plan owns the campaign title, **復原上次儲存** / **Undo last save** moves into the plan header. This removes the detached recovery row above the composer. The header shows the labelled control on wide screens and an icon-only control on narrower screens, keeping the full accessible name and tooltip.
+
+- Expanding or minimizing the plan keeps undo in its header.
+- Cancelling the editable recovery returns focus to undo. Saving the recovery clears undo and returns focus to the plan campaign control.
+- If the plan becomes outdated or disappears, undo returns to the campaign slot beside the composer. A stale undo disappears without leaving a placeholder.
+- Leaving and reopening the thread retires the component-local undo, matching its existing lifetime.
+
 ## First and next steps
 
 Confirming the plan immediately shows the first unfinished step and any active deadline, even at zero progress and with the checklist collapsed. A pending reply confirmation takes priority. Removing the campaign or changing its version leaves manual checklist controls available and hides guidance tied to the previous details.
