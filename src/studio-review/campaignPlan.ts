@@ -1,8 +1,11 @@
 import { ApiError } from "@/lib/api";
+import { campaignAngleIssue, normalizeCampaignAngle } from "@/lib/studio/campaignAngle";
+import { campaignHookIssue, normalizeCampaignHook } from "@/lib/studio/campaignHooks";
 import {
   normalizeCampaignPlanDraft,
   type CampaignPlan,
   type CampaignPlanClient,
+  type CampaignPlanDirection,
 } from "@/lib/studio/campaignPlan";
 
 function dismissalKey(threadId: string, campaignVersion: string) {
@@ -19,6 +22,7 @@ function stale(): ApiError {
  */
 export function createReviewCampaignPlanClient(): CampaignPlanClient {
   const plans = new Map<string, CampaignPlan>();
+  const directions = new Map<string, CampaignPlanDirection>();
   const dismissed = new Set<string>();
   let serial = 0;
 
@@ -76,6 +80,10 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
         updatedAt: new Date(Date.now() + serial++).toISOString(),
       };
       plans.set(input.threadId, plan);
+      const direction = directions.get(input.threadId);
+      if (direction && (direction.planId !== plan.id || direction.campaignVersion !== plan.campaignVersion)) {
+        directions.delete(input.threadId);
+      }
       dismissed.delete(dismissalKey(input.threadId, reference.campaignVersion));
       return structuredClone(plan);
     },
@@ -96,6 +104,26 @@ export function createReviewCampaignPlanClient(): CampaignPlanClient {
     remove(input) {
       requireRevision(input.threadId, input.expectedRevision);
       plans.delete(input.threadId);
+      directions.delete(input.threadId);
+    },
+    currentDirection(threadId) {
+      const direction = directions.get(threadId);
+      return direction ? structuredClone(direction) : null;
+    },
+    saveDirection(input) {
+      const angle = normalizeCampaignAngle(input.angle);
+      const plan = plans.get(input.threadId);
+      if (!plan || plan.id !== input.planId || plan.campaignVersion !== input.campaignVersion || campaignAngleIssue(angle)) return;
+      const hook = input.hook ? normalizeCampaignHook(input.hook) : "";
+      directions.set(input.threadId, {
+        planId: plan.id,
+        campaignVersion: plan.campaignVersion,
+        angle,
+        hook: hook && !campaignHookIssue(hook) ? hook : null,
+      });
+    },
+    clearDirection(threadId) {
+      directions.delete(threadId);
     },
   };
 }

@@ -87,6 +87,14 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(editHook).toBeFocused();
       await expect(editHook).toContainText(hook);
       await expect(draft).toHaveValue(note);
+      page.once("dialog", dialog => { void dialog.accept(); });
+      await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
+      await expect(field(en ? "What would you like to ask?" : "想問甚麼？")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(thread);
+      await expect(edit).toContainText(angle);
+      await expect(editHook).toContainText(hook);
+      await expect(draft).toHaveValue(note);
       const defaultStep = en ? "Draft the caption" : "撰寫文案";
       const chosenStep = en ? "Create the shot list" : "建立拍攝清單";
       await button(en ? `Choose another step, currently ${defaultStep}` : `選擇其他步驟，目前是${defaultStep}`).click();

@@ -2123,6 +2123,75 @@ it("uses a confirmed angle for the first step and a new brief, leaving existing 
   } finally { restore(); }
 });
 
+it("remembers confirmed angle and hook when returning to the same preview thread", async () => {
+  const review = createReviewClient();
+  if (!review.campaign || !review.campaignPlan) throw new Error("Missing campaign clients");
+  await review.campaign.save({
+    requestId: "campaign-direction-memory", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch", objective: "Bring weekend visitors in", audience: "附近大學生",
+      channels: ["Instagram"], deliverables: ["Caption"], keyFacts: ["十點開門"], deadline: "2026-12-20",
+    },
+  });
+  const base = { ...h.detail!, messages: [], briefs: [] };
+  h.detail = base;
+  const restore = mockStudioDialog();
+  try {
+    let view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("region", { name: "活動計劃建議" });
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+    click("檢視計劃");
+    click("確認計劃");
+    click("選擇活動角度");
+    click(/附近大學生/);
+    const angle = "先問問附近大學生週末最期待甚麼";
+    fireEvent.change(screen.getByRole("textbox", { name: "活動角度" }), { target: { value: angle } });
+    click("使用這個角度");
+    click("選擇開場句");
+    click(/十點開門/);
+    const hook = "十點開門，先想想週末的第一杯";
+    fireEvent.change(screen.getByRole("textbox", { name: "開場句" }), { target: { value: hook } });
+    click("使用這句開場");
+    expect(review.campaignPlan.currentDirection("thread")).toMatchObject({ angle, hook });
+    view.unmount();
+
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    const restoredAngle = await screen.findByRole("button", { name: "修改活動角度" });
+    expect(restoredAngle).toHaveTextContent(angle);
+    expect(screen.getByRole("button", { name: "修改開場句" })).toHaveTextContent(hook);
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain(`活動角度：${angle}`);
+    expect(request.value).toContain(`開場：${hook}`);
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button", { name: "修改活動角度" });
+    click("修改開場句");
+    click("清除開場句");
+    expect(review.campaignPlan.currentDirection("thread")).toMatchObject({ angle, hook: null });
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button", { name: "修改活動角度" });
+    expect(screen.getByRole("button", { name: "選擇開場句" })).toBeVisible();
+    click("修改活動角度");
+    click("清除角度");
+    expect(review.campaignPlan.currentDirection("thread")).toBeNull();
+    view.unmount();
+
+    h.detail = structuredClone(base);
+    render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+    await screen.findByRole("button", { name: "活動背景：Weekend brunch" });
+    expect(screen.queryByRole("button", { name: "修改活動角度" })).toBeNull();
+    expect(screen.getByRole("button", { name: "選擇活動角度" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "選擇開場句" })).toBeNull();
+  } finally { restore(); }
+});
+
 it("keeps a confirmed campaign plan in the chat and flags it after the campaign changes",async()=>{
   const review=createReviewClient();
   if(!review.campaign || !review.campaignPlan) throw new Error("Missing review campaign plan client");

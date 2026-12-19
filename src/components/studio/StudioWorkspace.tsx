@@ -397,6 +397,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
   const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
   const [campaignHook, setCampaignHook] = useState<{ planId: string; campaignVersion: string; angle: string; text: string } | null>(null);
+  const [directionReady, setDirectionReady] = useState(false);
   const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
@@ -425,10 +426,24 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     && campaignHook.planId === matchingPlan.id && campaignHook.campaignVersion === matchingPlan.campaignVersion
     && campaignHook.angle === activeCampaignAngle ? campaignHook.text : null;
   useEffect(() => {
+    if (directionReady || !campaignContext) return;
+    const stored = review?.campaignPlan?.currentDirection?.(detail.thread.id) ?? null;
+    if (stored && activeCampaignPlan && stored.planId === activeCampaignPlan.id
+      && stored.campaignVersion === campaignContext.contextVersion) {
+      setCampaignAngle({ planId: stored.planId, campaignVersion: stored.campaignVersion, text: stored.angle });
+      setCampaignHook(stored.hook ? {
+        planId: stored.planId, campaignVersion: stored.campaignVersion, angle: stored.angle, text: stored.hook,
+      } : null);
+    }
+    setDirectionReady(true);
+  }, [campaignContext, directionReady, review?.campaignPlan, activeCampaignPlan, detail.thread.id]);
+  useEffect(() => {
+    if (!directionReady) return;
     if (!activeCampaignAngle) setCampaignAngle(null);
     if (!activeCampaignHook) setCampaignHook(null);
     if (!linkedDraftStep) setLinkedPlanStep(null);
-  }, [activeCampaignAngle, activeCampaignHook, linkedDraftStep]);
+    if (!activeCampaignAngle) review?.campaignPlan?.clearDirection?.(detail.thread.id);
+  }, [directionReady, activeCampaignAngle, activeCampaignHook, linkedDraftStep, review?.campaignPlan, detail.thread.id]);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -1265,6 +1280,30 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     return true;
   }
 
+  function changeCampaignAngle(text: string | null) {
+    if (!matchingPlan) return;
+    if (!text) {
+      setCampaignAngle(null);
+      setCampaignHook(null);
+      review?.campaignPlan?.clearDirection?.(detail.thread.id);
+      return;
+    }
+    const keepHook = activeCampaignAngle === text ? activeCampaignHook : null;
+    setCampaignAngle({ planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text });
+    if (!keepHook) setCampaignHook(null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: text, hook: keepHook,
+    });
+  }
+
+  function changeCampaignHook(text: string | null) {
+    if (!matchingPlan || !activeCampaignAngle) return;
+    setCampaignHook(text ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, text } : null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, hook: text,
+    });
+  }
+
   function reuse(text: string) {
     if (!appendToDraft(text)) {
       setTooLong(true);
@@ -1608,10 +1647,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
         brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
         pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
-        campaignAngle={activeCampaignAngle} onCampaignAngleChange={text => setCampaignAngle(text && matchingPlan
-          ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text } : null)}
-        campaignHook={activeCampaignHook} onCampaignHookChange={text => setCampaignHook(text && matchingPlan && activeCampaignAngle
-          ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, text } : null)}
+        campaignAngle={activeCampaignAngle} onCampaignAngleChange={changeCampaignAngle}
+        campaignHook={activeCampaignHook} onCampaignHookChange={changeCampaignHook}
         onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
