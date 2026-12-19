@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createCampaignContext } from "@/lib/planning/campaignContext";
+import { CAMPAIGN_HOOK_LIMITS } from "./campaignHooks";
+import { creativeTasks } from "./creativeTasks";
 import {
   CAMPAIGN_NEXT_REQUEST_LIMITS,
   CAMPAIGN_PLAN_LIMITS,
@@ -174,6 +176,55 @@ describe("campaign next-step requests", () => {
     );
     expect(suggestCampaignNextRequest({ ...step, text: "x".repeat(140) }, "en", "2026-12-20").length)
       .toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
+  });
+
+  it("fits the longest step and confirmed angle into a request with the deadline intact", () => {
+    const step = { id: "caption", text: "文".repeat(140), done: false };
+    const angle = "🍵".repeat(180);
+    for (const locale of ["en", "zh"] as const) {
+      const generated = suggestCampaignNextRequest(step, locale, "2026-12-20", angle);
+      expect(generated).toContain(step.text);
+      expect(generated).toContain(angle);
+      expect(generated).toContain("2026-12-20");
+      expect(Array.from(generated).length).toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
+    }
+  });
+
+  it("keeps the longest step, angle and chosen opening hook together within the request limit", () => {
+    const step = { id: "caption", text: "文".repeat(140), done: false };
+    const angle = "🍵".repeat(180);
+    const hook = "句".repeat(CAMPAIGN_HOOK_LIMITS.text);
+    const english = suggestCampaignNextRequest(step, "en", "2026-12-20", angle, hook);
+    const chinese = suggestCampaignNextRequest(step, "zh", "2026-12-20", angle, hook);
+    for (const generated of [english, chinese]) {
+      expect(generated).toContain(step.text);
+      expect(generated).toContain(angle);
+      expect(generated).toContain(hook);
+      expect(generated).toContain("2026-12-20");
+      expect(Array.from(generated).length).toBeLessThanOrEqual(CAMPAIGN_NEXT_REQUEST_LIMITS.request);
+    }
+    expect(english).toMatch(/^Campaign step:/);
+    expect(chinese).toContain(`活動角度：${angle}`);
+    expect(chinese).toContain(`開場：${hook}`);
+  });
+
+  it.each([
+    ["Caption", "文案", "Draft the caption", "撰寫文案"],
+    ["Carousel", "輪播", "Plan the carousel", "規劃輪播內容"],
+    ["Reel script", "短片腳本", "Draft the Reel script", "撰寫短片腳本"],
+  ])("develops the chosen hook into a %s request in both languages", (enDeliverable, zhDeliverable, enAction, zhAction) => {
+    const angle = "Begin with the first cup";
+    const hook = "One detail worth knowing: Opens at 10:00.";
+    for (const [locale, deliverable, action] of [["en", enDeliverable, enAction], ["zh", zhDeliverable, zhAction]] as const) {
+      const proposal = proposeCampaignPlan(campaign({ deliverables: [deliverable] }), locale, () => "first");
+      const generated = suggestCampaignNextRequest(proposal.steps[0], locale, null, angle, hook);
+      expect(proposal.steps[0].text).toBe(action);
+      expect(generated).toContain(hook);
+      expect(generated).toContain(angle);
+      expect(generated).toContain(action);
+      expect(generated).not.toMatch(/discount|free|guarantee|折扣|免費|保證/i);
+      expect(creativeTasks(generated)).not.toContain("hooks");
+    }
   });
 
   it("keeps the creator's step wording and introduces no promotion or claim", () => {

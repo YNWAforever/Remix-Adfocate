@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Megaphone, Save, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
@@ -110,15 +110,36 @@ type CampaignProps = {
   suggestionKind?: "launch" | "update";
   onChange?: (campaign: CampaignContext | null) => void;
   onSuggestionVisibilityChange?: (visible: boolean) => void;
+  chipHidden?: boolean;
+  openSignal?: number;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+  undoFocusRef?: RefObject<HTMLButtonElement | null>;
+  hideUndo?: boolean;
+  onUndoChange?: (undo: CampaignUndoAction | null) => void;
 };
+
+export type CampaignUndoAction = Readonly<{
+  label: string;
+  disabled: boolean;
+  onRecover: () => void;
+}>;
 
 export function CampaignCapsule(props: CampaignProps) {
   return <CampaignEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange, onSuggestionVisibilityChange }: CampaignProps) {
+function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch", suggestionMessageId, onChange, onSuggestionVisibilityChange, chipHidden = false, openSignal = 0, returnFocusRef, undoFocusRef, hideUndo = false, onUndoChange }: CampaignProps) {
   const tx = useStudioText();
   const trigger = useRef<HTMLButtonElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const openedFromUndo = useRef(false);
+  const externalUndoFocus = useRef(undoFocusRef);
+  const recoverUndo = useRef<() => void>(() => {});
+  const slot = useRef<HTMLDivElement>(null);
+  const chipHiddenRef = useRef(chipHidden);
+  const returnFocus = useRef(returnFocusRef);
+  const seenOpenSignal = useRef(0);
+  const openEditorRef = useRef<(prefill?: CampaignContextDraft, recovery?: boolean) => void>(() => {});
   const nameField = useRef<HTMLInputElement>(null);
   const onChangeRef = useRef(onChange);
   const suggestionVisibilityRef = useRef(onSuggestionVisibilityChange);
@@ -161,6 +182,12 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   useEffect(() => {
     suggestionVisibilityRef.current = onSuggestionVisibilityChange;
   }, [onSuggestionVisibilityChange]);
+
+  useEffect(() => {
+    chipHiddenRef.current = chipHidden;
+    returnFocus.current = returnFocusRef;
+    externalUndoFocus.current = undoFocusRef;
+  }, [chipHidden, returnFocusRef, undoFocusRef]);
 
   const suggestionVisible = !loading && Boolean(visibleSuggestion || canRestoreSuggestion);
   useEffect(() => {
@@ -219,11 +246,19 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   }, [open, confirmRemove]);
 
   function focusTrigger() {
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const target = chipHiddenRef.current
+        ? openedFromUndo.current
+          ? undoButton.current ?? externalUndoFocus.current?.current ?? returnFocus.current?.current
+          : returnFocus.current?.current
+        : trigger.current;
+      target?.focus({ preventScroll: true });
+    });
   }
 
   function openEditor(prefill?: CampaignContextDraft, recovery = false) {
     if (busy || loading) return;
+    openedFromUndo.current = recovery;
     const current = formFor(campaign);
     let next = current;
     if (recovery && undo?.previous) next = formFor(undo.previous);
@@ -242,6 +277,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   function canRecover() {
     if (undo && client.isLatestChange(brandId, undo.requestId)) return true;
     setUndo(null);
+    openedFromUndo.current = false;
     setOpen(false);
     setUndoError(tx("活動背景已變更，無法復原。", "This campaign changed. Undo is no longer available."));
     setReload(value => value + 1);
@@ -256,6 +292,13 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
     setError("");
     focusTrigger();
   }
+
+  useEffect(() => {
+    if (!openSignal || openSignal === seenOpenSignal.current || loading || busy) return;
+    seenOpenSignal.current = openSignal;
+    openEditorRef.current();
+  }, [openSignal, loading, busy]);
+  openEditorRef.current = openEditor;
 
   function change(patch: Partial<CampaignForm>) {
     setError("");
@@ -314,6 +357,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
       request.current = null;
       setOpen(false);
       setConfirmRemove(false);
+      if (recovering) openedFromUndo.current = false;
       focusTrigger();
     } catch (value) {
       setError(errorMessage(value));
@@ -346,6 +390,7 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
       removeRequest.current = null;
       setOpen(false);
       setConfirmRemove(false);
+      if (recovering) openedFromUndo.current = false;
       focusTrigger();
     } catch (value) {
       setError(errorMessage(value));
@@ -360,24 +405,34 @@ function CampaignEditor({ client, brandId, suggestion, suggestionKind = "launch"
   const summary = campaign
     ? campaign.channels.slice(0, 2).join(" · ") || campaign.deadline || tx("使用中", "Active")
     : "";
-  const portalTarget = open ? trigger.current?.closest<HTMLElement>(".studio") ?? document.body : document.body;
+  const portalTarget = open ? slot.current?.closest<HTMLElement>(".studio") ?? document.body : document.body;
+  const undoLabel = campaign ? tx("復原上次儲存", "Undo last save") : tx("復原移除", "Undo removal");
+  recoverUndo.current = () => { if (canRecover()) openEditor(undefined, true); };
+  useEffect(() => {
+    if (!onUndoChange) return;
+    onUndoChange(undo ? { label: undoLabel, disabled: busy, onRecover: () => recoverUndo.current() } : null);
+    return () => onUndoChange(null);
+  }, [undo, busy, undoLabel, onUndoChange]);
+  const undoControl = undo ? <button ref={undoButton} type="button" className="cs-campaign-undo" disabled={busy}
+    aria-label={undoLabel} title={undoLabel} aria-haspopup="dialog"
+    onClick={() => recoverUndo.current()}>
+    <Undo2 size={14} aria-hidden="true"/>
+    <span>{undoLabel}</span>
+  </button> : null;
+  const undoInPlan = Boolean(undoControl && hideUndo);
 
   return <>
-    <div className="cs-campaign-slot">
+    <div ref={slot} className="cs-campaign-slot">
       <div className="cs-campaign-slot-row" aria-live="polite">
-        <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
+        {!chipHidden && <button ref={trigger} type="button" className={`cs-campaign-chip${campaign ? " is-active" : ""}`}
           aria-label={activeLabel} aria-haspopup="dialog" disabled={loading || loadError}
           onClick={() => openEditor()}>
           <Megaphone size={15} aria-hidden="true"/>
           <span className="cs-campaign-chip-title">{campaign?.title ?? tx("活動背景", "Campaign")}</span>
           {summary && <small>{summary}</small>}
           <ChevronRight size={14} aria-hidden="true"/>
-        </button>
-        {undo && <button type="button" className="cs-campaign-undo" disabled={busy} aria-haspopup="dialog"
-          onClick={() => { if (canRecover()) openEditor(undefined, true); }}>
-          <Undo2 size={14} aria-hidden="true"/>
-          {campaign ? tx("復原上次儲存", "Undo last save") : tx("復原移除", "Undo removal")}
         </button>}
+        {undoControl && !undoInPlan && undoControl}
         {loadError && <span className="cs-campaign-load-error" role="status">
           {tx("活動背景暫時不可用。", "Campaign context is unavailable.")}
         </span>}

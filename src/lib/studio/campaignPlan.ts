@@ -1,4 +1,5 @@
 import type { CampaignContext } from "@/lib/planning/campaignContext";
+import { campaignHookIssue, normalizeCampaignHook } from "./campaignHooks.js";
 
 export const CAMPAIGN_PLAN_LIMITS = Object.freeze({
   steps: 8,
@@ -39,6 +40,14 @@ export type CampaignPlan = Readonly<{
   updatedAt: string;
 }>;
 
+/** Tab-local preview preference bound to one confirmed plan and campaign version. */
+export type CampaignPlanDirection = Readonly<{
+  planId: string;
+  campaignVersion: string;
+  angle: string;
+  hook: string | null;
+}>;
+
 export type CampaignPlanClient = {
   current(threadId: string): CampaignPlan | null;
   isDismissed(threadId: string, campaignVersion: string): boolean;
@@ -58,6 +67,15 @@ export type CampaignPlanClient = {
     done: boolean;
   }): CampaignPlan;
   remove(input: { threadId: string; expectedRevision: number }): void;
+  isPlanMinimized(threadId: string, planId: string, campaignVersion: string): boolean;
+  setPlanMinimized(input: { threadId: string; planId: string; campaignVersion: string; minimized: boolean }): void;
+  currentNextStep(threadId: string, planId: string, campaignVersion: string): string | null;
+  saveNextStep(input: { threadId: string; planId: string; campaignVersion: string; stepId: string | null }): void;
+  currentDismissedNextStep(threadId: string, planId: string, campaignVersion: string): string | null;
+  saveDismissedNextStep(input: { threadId: string; planId: string; campaignVersion: string; stepId: string | null }): void;
+  currentDirection(threadId: string): CampaignPlanDirection | null;
+  saveDirection(input: { threadId: string; planId: string; campaignVersion: string; angle: string; hook: string | null }): void;
+  clearDirection(threadId: string): void;
 };
 
 export type CampaignPlanIssue = "required" | "too-many" | "empty" | "too-long" | "duplicate";
@@ -200,24 +218,41 @@ export function campaignPlanBriefSection(plan: CampaignPlan, locale: CampaignPla
 /** Links only an explicit generated plan-step request back to its unfinished step. */
 export function campaignPlanStepForRequest(message: string, plan: CampaignPlan): CampaignPlanStep | null {
   const text = message.normalize("NFC");
-  const match = /Help me with the next campaign step:\s*[“"]([^”"\n]+)[”"]/i.exec(text)
+  const match = /(?:Help me with the next campaign step|Campaign step):\s*[“"]([^”"\n]+)[”"]/i.exec(text)
     ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(text);
   if (!match) return null;
   const requested = cleanPlanText(match[1]).toLocaleLowerCase();
   return plan.steps.find(step => !step.done && step.text.toLocaleLowerCase() === requested) ?? null;
 }
 
-/** Builds an editable request draft from one confirmed plan step and its deadline. */
+/** Builds an editable request draft from one confirmed plan step and any confirmed direction. */
 export function suggestCampaignNextRequest(
   step: CampaignPlanStep,
   locale: CampaignPlanLocale,
   deadline: string | null,
+  angle?: string | null,
+  hook?: string | null,
 ): string {
   const text = cleanPlanText(step.text);
+  const angleText = angle ? cleanPlanText(angle) : "";
+  const hookText = hook && campaignHookIssue(hook) === null ? normalizeCampaignHook(hook) : "";
+  const angleLine = angleText
+    ? (locale === "zh" ? `\n\n活動角度：${angleText}` : `\n\nCampaign angle: ${angleText}`)
+    : "";
+  if (hookText) {
+    if (locale === "zh") {
+      const due = deadline ? `截止日期是 ${deadline}。` : "";
+      return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。${angleLine}\n\n開場：${hookText}`;
+    }
+    // Keep every confirmed choice in the same 500-character request, even at its longest input.
+    const due = deadline ? ` Due ${deadline}.` : "";
+    const direction = angleText ? `Angle: ${angleText}\n` : "";
+    return `Campaign step: “${text}”.${due}\n${direction}Opening: ${hookText}\nUse confirmed context; ask if anything is missing.`;
+  }
   if (locale === "zh") {
     const due = deadline ? `截止日期是 ${deadline}。` : "";
-    return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。`;
+    return `請協助我完成下一個活動步驟：「${text}」。${due}請使用已確認的活動背景，缺少的資料先問我。${angleLine}`;
   }
   const due = deadline ? ` The deadline is ${deadline}.` : "";
-  return `Help me with the next campaign step: “${text}”.${due} Use the confirmed campaign context and ask for any missing details first.`;
+  return `Help me with the next campaign step: “${text}”.${due} Use the confirmed campaign context and ask for any missing details first.${angleLine}`;
 }
