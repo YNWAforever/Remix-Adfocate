@@ -250,6 +250,57 @@ it.each([
   expect(answer).not.toMatch(/discount|free gift|guarantee|折扣|免費禮物|保證/i);
 });
 
+it.each([
+  { locale: "en", caption: "Write an Instagram caption", script: "Draft a 30-second reel script", angleLabel: "Confirmed direction · ", hookLabel: "Opening hook · ", firstBeat: "0–5s** " },
+  { locale: "zh-HK", caption: "幫我寫一段 IG 文案", script: "做一段 30 秒短片腳本", angleLabel: "已確認方向 · ", hookLabel: "開場句 · ", firstBeat: "0–5 秒** " },
+])("uses remembered direction in ordinary $locale caption and script follow-ups until the campaign changes", async ({ locale, caption, script, angleLabel, hookLabel, firstBeat }) => {
+  const { campaign, campaignPlan, request, reply } = createReviewClient();
+  if (!campaign || !campaignPlan) throw new Error("Missing review campaign clients");
+  const draft = {
+    title: "Weekend brunch", objective: "Bring nearby students in this weekend", audience: "Nearby university students",
+    channels: ["Instagram", "Reels"], deliverables: ["Caption", "Shot list"], keyFacts: ["Opens at 10:00"], deadline: "2026-12-20",
+  };
+  const saved = await campaign.save({ requestId: "direction-follow-up", brandId: null, expectedRevision: 0, draft });
+  const { result: thread } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: thread.conversation_id, locale };
+  await reply({ ...body, message: "Weekend café" });
+  const plan = campaignPlan.save({
+    threadId: thread.id, brandId: null, expectedRevision: 0,
+    reference: { campaignId: saved.id, campaignVersion: saved.contextVersion, campaignTitle: saved.title },
+    draft: { steps: [{ id: "caption", text: "Draft the caption", done: false }] },
+  });
+  const angle = locale === "en" ? "Show the first cup at opening time" : "從開店時的第一杯咖啡說起";
+  const hook = locale === "en" ? "Open with the first cup at 10:00" : "從早上十點的第一杯咖啡說起";
+  campaignPlan.saveDirection({ threadId: thread.id, planId: plan.id, campaignVersion: saved.contextVersion, angle, hook });
+
+  const captionReply = (await reply({ ...body, message: caption })).answer;
+  expect(captionReply).toContain(`1. ${hook}`);
+  expect(captionReply).toContain(`${angleLabel}${angle}`);
+  expect(captionReply).toContain(`${hookLabel}${hook}`);
+  expect(captionReply).not.toMatch(/discount|free gift|guarantee|折扣|免費禮物|保證/i);
+  const scriptReply = (await reply({ ...body, message: script })).answer;
+  expect(scriptReply).toContain(`${firstBeat}${hook}`);
+  expect(scriptReply).toContain(`${angleLabel}${angle}`);
+
+  const rewritten = await reply({
+    ...body,
+    message: locale === "en" ? "Please ask for my opening hours, then help me plan the shots." : "請先問我營業時間，再幫我整理拍攝清單。",
+  });
+  expect(rewritten.answer).toContain(`${locale === "en" ? "Campaign angle: " : "活動角度："}${angle}`);
+  expect(rewritten.answer).toContain(`${locale === "en" ? "Opening hook: " : "開場句："}${hook}`);
+
+  await campaign.save({
+    requestId: "direction-follow-up-changed", brandId: null, expectedId: saved.id, expectedRevision: saved.revision,
+    draft: { ...draft, title: "Weekend brunch and tasting" },
+  });
+  const afterChange = (await reply({ ...body, message: caption })).answer;
+  expect(afterChange).not.toContain(`1. ${hook}`);
+  expect(afterChange).not.toContain(angle);
+  expect(afterChange).toContain(locale === "en" ? "Direction · Weekend brunch and tasting" : "創作方向 · Weekend brunch and tasting");
+});
+
 it("previews combined editable follow-ups as a single turn in the same conversation", async () => {
   const { request, reply } = createReviewClient();
   const { result } = await request<{result:StudioThread}>("/studio/commands", {

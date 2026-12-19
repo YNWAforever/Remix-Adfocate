@@ -155,6 +155,13 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(first).toContainText(en ? "Next up" : "下一步");
       await expect(first).toContainText(defaultStep);
 
+      await draft.fill(en ? "Write an Instagram caption" : "幫我寫一段 IG 文案");
+      await draft.press("Enter");
+      const ordinaryReply = page.locator(".cs-answer").last();
+      await expect(ordinaryReply).toContainText(`${en ? "Confirmed direction · " : "已確認方向 · "}${angle}`);
+      await expect(ordinaryReply.getByRole("listitem").first()).toHaveText(hook);
+      await expect(ordinaryReply).toContainText(`${en ? "Opening hook · " : "開場句 · "}${hook}`);
+
       await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
       await button(en ? "Create a shooting outline" : "建立拍攝範本").click();
       const direction = field(en ? "Section 1" : "段落 1");
