@@ -5,6 +5,28 @@
   gap: 6px;
   min-width: 0;
 }
+.cs-campaign-plan-direction[hidden] { display: none; }
+.cs-campaign-plan .cs-campaign-direction-summary {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 9px;
+  border: 1px solid #e6dbe6;
+  border-radius: 16px;
+  background: #fcf7fa;
+  color: #7b3158;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cs-campaign-direction-summary > svg { flex: none; width: 14px; height: 14px; }
+.cs-campaign-direction-summary-copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-campaign-direction-chevron { color: #71606b; transition: transform 140ms ease; }
+.cs-campaign-direction-summary[aria-expanded="true"] .cs-campaign-direction-chevron { transform: rotate(180deg); }
+.cs-campaign-direction-summary:hover { background: #f8eaf3; }
 .cs-campaign-plan .cs-campaign-direction-trigger {
   display: flex;
   align-items: center;

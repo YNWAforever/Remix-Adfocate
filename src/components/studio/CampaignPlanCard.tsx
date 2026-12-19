@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
@@ -63,6 +63,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const locale = lang === "en" ? "en" : "zh";
   const listId = useId();
   const requestId = useId();
+  const directionId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -70,6 +71,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const removeButton = useRef<HTMLButtonElement>(null);
   const nextReviewButton = useRef<HTMLButtonElement>(null);
   const nextStepButton = useRef<HTMLButtonElement>(null);
+  const directionSummary = useRef<HTMLButtonElement>(null);
   const replyDoneButton = useRef<HTMLButtonElement>(null);
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
@@ -88,6 +90,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
   const [chosenNextStepId, setChosenNextStepId] = useState<string | null>(null);
   const [pickingNextStep, setPickingNextStep] = useState(false);
+  const [directionExpanded, setDirectionExpanded] = useState(false);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -174,6 +177,25 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     && plan.steps.some(step => step.id === completionUndo.stepId && step.done));
   const canUndoDismiss = Boolean(trackedStep && pendingReply && dismissedReplyUndo === pendingReply.id
     && dismissedReplyId === pendingReply.id);
+  const angleAvailable = Boolean(onCampaignAngleChange && campaign && matchesCampaign && !requestStepId && !confirmRemove
+    && ((nextSuggestionVisible && !replyStep) || campaignAngle));
+  const hookAvailable = Boolean(onCampaignHookChange && campaign && matchesCampaign && campaignAngle && !requestStepId && !confirmRemove);
+  const collapseDirection = Boolean(angleAvailable && hookAvailable && campaignAngle && campaignHook);
+  const previousCampaignHook = useRef(campaignHook ?? null);
+
+  useEffect(() => {
+    const previous = previousCampaignHook.current;
+    previousCampaignHook.current = campaignHook ?? null;
+    if (previous || !campaignHook || !collapseDirection || directionExpanded) return;
+    const frame = requestAnimationFrame(() => directionSummary.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [collapseDirection, directionExpanded, campaignHook]);
+  useEffect(() => {
+    if (!campaignHook && directionExpanded) setDirectionExpanded(false);
+  }, [campaignHook, directionExpanded]);
+  useEffect(() => {
+    setDirectionExpanded(false);
+  }, [campaign?.contextVersion]);
 
   function resetRequest() {
     setRequestStepId(null);
@@ -650,10 +672,6 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     </section>;
   }
 
-  const angleAvailable = Boolean(onCampaignAngleChange && campaign && matchesCampaign && !requestStepId && !confirmRemove
-    && ((nextSuggestionVisible && !replyStep) || campaignAngle));
-  const hookAvailable = Boolean(onCampaignHookChange && campaign && matchesCampaign && campaignAngle && !requestStepId && !confirmRemove);
-
   if (plan) {
     return <>
       {replyStep && pendingReply && <section className="cs-campaign-plan is-suggestion is-reply" aria-label={tx("計劃步驟回覆", "Plan step reply")}>
@@ -702,7 +720,16 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         {!confirmRemove && plan.steps.length > 0 && doneCount === plan.steps.length
           && <p className="cs-campaign-plan-done" role="status">{tx("所有步驟已完成。", "All steps are done.")}</p>}
       </div>}
-      {(angleAvailable || hookAvailable) && <div className="cs-campaign-plan-direction">
+      {collapseDirection && <div className="cs-campaign-plan-direction is-summary">
+        <button ref={directionSummary} type="button" className="cs-campaign-direction-summary" aria-expanded={directionExpanded}
+          aria-controls={directionId} aria-label={tx("編輯創作方向", "Edit creative direction")}
+          title={`${tx("活動角度", "Campaign angle")} · ${campaignAngle}\n${tx("開場句", "Opening hook")} · ${campaignHook}`}
+          onClick={() => setDirectionExpanded(value => !value)}>
+          <Lightbulb aria-hidden="true"/><span className="cs-campaign-direction-summary-copy">{campaignHook}</span>
+          <ChevronDown className="cs-campaign-direction-chevron" aria-hidden="true"/>
+        </button>
+      </div>}
+      {(angleAvailable || hookAvailable) && <div id={directionId} className="cs-campaign-plan-direction" hidden={collapseDirection && !directionExpanded}>
         {angleAvailable && campaign && onCampaignAngleChange && <CampaignAngleCard key={campaign.contextVersion}
           campaign={campaign} angle={campaignAngle ?? null} onChange={onCampaignAngleChange}/>}
         {hookAvailable && campaign && campaignAngle && onCampaignHookChange && <CampaignHookCard
