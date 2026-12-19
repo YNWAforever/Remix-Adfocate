@@ -31,7 +31,7 @@ import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
-import { CampaignCapsule } from "./CampaignCapsule";
+import { CampaignCapsule, type CampaignUndoAction } from "./CampaignCapsule";
 import { CampaignPlanCard } from "./CampaignPlanCard";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import {
@@ -402,6 +402,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const [campaignOpenSignal, setCampaignOpenSignal] = useState(0);
   const campaignReturnFocus = useRef<HTMLButtonElement | null>(null);
+  const [campaignUndo, setCampaignUndo] = useState<CampaignUndoAction | null>(null);
+  const campaignUndoFocus = useRef<HTMLButtonElement | null>(null);
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -1653,12 +1655,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         campaignHook={activeCampaignHook} onCampaignHookChange={changeCampaignHook}
         onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}
         onOpenCampaign={matchingPlan ? () => setCampaignOpenSignal(value => value + 1) : undefined}
-        onCampaignButton={button => { campaignReturnFocus.current = button; }}/>}
+        onCampaignButton={button => { campaignReturnFocus.current = button; }}
+        campaignUndo={matchingPlan ? campaignUndo : null} undoButtonRef={campaignUndoFocus}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
         suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}
         onSuggestionVisibilityChange={review.campaignPlan ? visible => setCampaignSuggestionOpen(visible) : undefined}
-        chipHidden={Boolean(matchingPlan)} openSignal={campaignOpenSignal} returnFocusRef={campaignReturnFocus}/>}
+        chipHidden={Boolean(matchingPlan)} openSignal={campaignOpenSignal} returnFocusRef={campaignReturnFocus}
+        hideUndo={Boolean(matchingPlan)} undoFocusRef={campaignUndoFocus} onUndoChange={setCampaignUndo}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {

@@ -118,6 +118,15 @@
   gap: 6px 10px;
   min-width: 0;
 }
+.cs-campaign-plan-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  margin-left: auto;
+}
 .cs-campaign-plan-title {
   display: flex;
   align-items: flex-start;

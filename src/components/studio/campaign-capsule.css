@@ -143,6 +143,20 @@
 .cs-campaign-undo:focus-visible {
   background: #fff1f8;
 }
+.cs-campaign-plan .cs-campaign-undo {
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.cs-campaign-plan .cs-campaign-undo span { display: none; }
+@media (min-width: 900px) {
+  .cs-campaign-plan .cs-campaign-undo {
+    width: auto;
+    padding: 4px 7px;
+  }
+  .cs-campaign-plan .cs-campaign-undo span { display: inline; }
+}
 .cs-dialog.cs-campaign-dialog {
   width: min(580px, calc(100vw - 24px));
   max-width: min(580px, calc(100vw - 24px));

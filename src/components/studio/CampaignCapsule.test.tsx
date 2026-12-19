@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createReviewCampaignClient } from "@/studio-review/campaignContext";
 import {
   campaignDraftFromContext,
   suggestCampaignContext,
   suggestCampaignContextUpdate,
 } from "@/lib/studio/campaignContextSuggestion";
-import { CampaignCapsule } from "./CampaignCapsule";
+import { CampaignCapsule, type CampaignUndoAction } from "./CampaignCapsule";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh", t: (key: string) => key }) }));
 
@@ -351,5 +351,24 @@ describe("CampaignCapsule", () => {
     view.rerender(<CampaignCapsule client={client} brandId={null} chipHidden openSignal={1}/>);
     const dialog = await screen.findByRole("dialog", { name: "活動背景" });
     expect(within(dialog).getByRole("textbox", { name: "活動名稱" })).toHaveValue("週末早午餐");
+  });
+
+  it("publishes one recovery action for a matching plan and hides the separate undo row until the plan stops matching", async () => {
+    const { client, view } = await editedCampaign();
+    const actions: Array<CampaignUndoAction | null> = [];
+    view.rerender(<CampaignCapsule client={client} brandId={null} threadId="a" chipHidden hideUndo
+      onUndoChange={action => { actions.push(action); }}/>);
+    await waitFor(() => expect(actions.at(-1)).toMatchObject({ label: "復原上次儲存", disabled: false }));
+    expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull();
+    const action = actions.at(-1)!;
+    act(() => { action.onRecover(); });
+    const dialog = await screen.findByRole("dialog", { name: "活動背景" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(client.current(null)?.title).toBe("Updated campaign");
+
+    view.rerender(<CampaignCapsule client={client} brandId={null} threadId="a" chipHidden/>);
+    const outside = screen.getByRole("button", { name: "復原上次儲存" });
+    expect(outside.closest(".cs-campaign-slot-row")).not.toBeNull();
   });
 });
