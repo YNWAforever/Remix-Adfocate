@@ -251,9 +251,9 @@ it.each([
 });
 
 it.each([
-  { locale: "en", caption: "Write an Instagram caption", script: "Draft a 30-second reel script", carousel: "Plan a carousel for Instagram", coverLabel: "**Slide 1 · Cover:** ", angleLabel: "Confirmed direction · ", hookLabel: "Opening hook · ", firstBeat: "0–5s** " },
-  { locale: "zh-HK", caption: "幫我寫一段 IG 文案", script: "做一段 30 秒短片腳本", carousel: "幫我規劃 IG 輪播內容", coverLabel: "**投影片 1 · 封面：** ", angleLabel: "已確認方向 · ", hookLabel: "開場句 · ", firstBeat: "0–5 秒** " },
-])("uses remembered direction in ordinary $locale caption, script and carousel follow-ups until the campaign changes", async ({ locale, caption, script, carousel, coverLabel, angleLabel, hookLabel, firstBeat }) => {
+  { locale: "en", caption: "Write an Instagram caption", script: "Draft a 30-second reel script", carousel: "Plan a carousel for Instagram", coverLabel: "**Slide 1 · Cover:** ", angleLabel: "Confirmed direction · ", hookLabel: "Opening hook · ", firstBeat: "0–5s** ", ending: "." },
+  { locale: "zh-HK", caption: "幫我寫一段 IG 文案", script: "做一段 30 秒短片腳本", carousel: "幫我規劃 IG 輪播內容", coverLabel: "**投影片 1 · 封面：** ", angleLabel: "已確認方向 · ", hookLabel: "開場句 · ", firstBeat: "0–5 秒** ", ending: "。" },
+])("uses remembered direction in ordinary $locale caption, script, carousel and regeneration follow-ups until the campaign changes", async ({ locale, caption, script, carousel, coverLabel, angleLabel, hookLabel, firstBeat, ending }) => {
   const { campaign, campaignPlan, request, reply } = createReviewClient();
   if (!campaign || !campaignPlan) throw new Error("Missing review campaign clients");
   const draft = {
@@ -289,6 +289,16 @@ it.each([
   expect(carouselReply).toContain("Bring nearby students in this weekend");
   expect(carouselReply).toContain(`${angleLabel}${angle}`);
   expect(carouselReply).not.toMatch(/discount|free gift|guarantee|折扣|免費禮物|保證/i);
+  const tx = (zh: string, en: string) => locale === "en" ? en : zh;
+  const strengthened = (await reply({ ...body, message: revisionRequest(["hook"], tx) })).answer;
+  expect(strengthened).toContain(`${hook}${ending}`);
+  expect(strengthened).toContain(`${angleLabel}${angle}`);
+  expect(strengthened).toContain(`${hookLabel}${hook}`);
+  expect(strengthened).not.toContain(locale === "en" ? "One close-up" : "只看這個細節");
+  const shorter = (await reply({ ...body, message: revisionRequest(["short"], tx) })).answer;
+  expect(shorter).toContain(`${hook}${ending}`);
+  expect(shorter).toContain(`${angleLabel}${angle}`);
+  expect(shorter).not.toContain(locale === "en" ? "One close-up" : "只看這個細節");
 
   const rewritten = await reply({
     ...body,

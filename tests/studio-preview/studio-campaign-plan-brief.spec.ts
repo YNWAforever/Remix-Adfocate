@@ -171,6 +171,19 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(carouselReply).toContainText(`${en ? "Confirmed direction · " : "已確認方向 · "}${angle}`);
       await expect(carouselReply.getByRole("listitem").first()).toContainText(en ? `Slide 1 · Cover: ${hook}` : `投影片 1 · 封面： ${hook}`);
       await expect(carouselReply).toContainText(en ? "Final slide · Invitation:" : "最後一張 · 邀請：");
+      await button(en ? "Hide plan" : "收起步驟").click();
+      const refineReply = carouselReply.getByRole("button", { name: en ? "Refine" : "調整回覆", exact: true });
+      await refineReply.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await refineReply.evaluate((el: HTMLButtonElement) => el.click());
+      await button(en ? "Stronger opening" : "加強開場").evaluate((el: HTMLButtonElement) => el.click());
+      const regenerate = button(en ? "Regenerate" : "重新生成");
+      await regenerate.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await regenerate.evaluate((el: HTMLButtonElement) => el.click());
+      await expect(button(en ? "Compare" : "比較版本")).toBeVisible();
+      const revisedReply = answers.last();
+      await expect(revisedReply).toContainText(`${hook}${en ? "." : "。"}`);
+      await expect(revisedReply).toContainText(`${en ? "Confirmed direction · " : "已確認方向 · "}${angle}`);
+      await expect(revisedReply).not.toContainText(en ? "One close-up" : "只看這個細節");
 
       await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
       await button(en ? "Create a shooting outline" : "建立拍攝範本").click();

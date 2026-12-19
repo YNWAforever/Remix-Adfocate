@@ -84,6 +84,8 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     : "";
   const direction = voice + memoryNote + campaignNote + confirmedNote;
   const confirmedHook = confirmedDirection?.hook ?? null;
+  const confirmedOpening = confirmedHook
+    ? (/[.!?。！？…]$/.test(confirmedHook) ? confirmedHook : confirmedHook + tx("。", ".")) : null;
   const stepLabel = campaignStepLabel(message);
   if (campaign && stepLabel && creativeTasks(message).length < 2
     && !/請調整上一則回覆|Revise the previous reply/i.test(message)) {
@@ -101,10 +103,10 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const casual = selected("natural") || /casual|conversational|口語/i.test(message);
     const hook = selected("hook");
     const question = selected("question") || /end with a question|問句|問題收尾/i.test(message);
-    const opening = hook
+    const opening = confirmedOpening ?? (hook
       ? tx("只看這個細節，你猜到是甚麼嗎？", "One close-up. Can you guess what it is?")
       : casual ? tx("一齊睇吓「" + subject + "」！", "Let’s take a look at " + subject + ".")
-        : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + ".");
+        : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + "."));
     const ending = question
       ? tx("下次你想看哪一部分？", "What would you like to see next?")
       : casual ? tx("下次再一齊睇！", "See you next time!") : tx("留意下一篇。", "Follow along for the next post.");
@@ -116,7 +118,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const lines = [opening, ...(short ? [] : [middle]), ending];
     const bullets = /bullet|條列|列點|重點列出/i.test(message);
     const body = bullets ? lines.map(line => "- " + line).join("\n") : lines.join(reel ? "\n\n" : tx("", " "));
-    return "**" + name + " · " + title + "**" + memoryNote + "\n\n" + body + voice;
+    return "**" + name + " · " + title + "**" + memoryNote + "\n\n" + body + voice + confirmedNote;
   }
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
   const ideas = /貼文點子|post ideas/i.exec(message);
