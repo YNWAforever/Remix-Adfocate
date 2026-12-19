@@ -15,6 +15,27 @@
   overscroll-behavior: contain;
   scroll-padding-block: 10px;
 }
+.cs-campaign-plan-content {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.cs-campaign-plan-content[hidden] { display: none; }
+.cs-campaign-plan .cs-campaign-plan-minimize {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #7b3158;
+  cursor: pointer;
+}
+.cs-campaign-plan-minimize:hover { background: #f8eaf3; }
+.cs-campaign-plan-minimize svg { width: 16px; height: 16px; }
 .cs-campaign-plan.is-suggestion {
   border-color: #e7d5df;
   background: #fcf8fb;
