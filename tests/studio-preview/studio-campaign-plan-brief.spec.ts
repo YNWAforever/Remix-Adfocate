@@ -138,6 +138,14 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
       await expect(first).toContainText(en ? "Next up" : "下一步");
       await expect(first).toContainText(defaultStep);
+      await button(en ? "Undo completion" : "復原完成").click();
+      await expect(plan).toContainText(en ? "0 of 4 done" : "0 / 4 已完成");
+      await expect(replyPrompt).toBeVisible();
+      await expect(plan.getByRole("checkbox", { name: chosenStep, exact: true })).not.toBeChecked();
+      await replyPrompt.getByRole("button", { name: en ? "Mark step done" : "標記為完成", exact: true }).click();
+      await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
+      await expect(first).toContainText(en ? "Next up" : "下一步");
+      await expect(first).toContainText(defaultStep);
 
       await page.getByRole("tab", { name: en ? "Brief & output" : "簡報與成果", exact: true }).click();
       await button(en ? "Create a shooting outline" : "建立拍攝範本").click();

@@ -185,6 +185,35 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("下一步");
   });
 
+  it("restores the creator's chosen unfinished step when an out-of-order completion is undone", () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "選擇其他步驟，目前是撰寫文案" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "想先做哪一步？" })).getByRole("button", { name: "建立拍攝清單" }));
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    const chosen = screen.getByRole("checkbox", { name: "建立拍攝清單" });
+    fireEvent.click(chosen);
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 4 已完成");
+    const afterCompletion = screen.getByRole("group", { name: "下一步建議" });
+    expect(afterCompletion).toHaveTextContent("下一步");
+    expect(afterCompletion).toHaveTextContent("撰寫文案");
+    expect(afterCompletion).not.toHaveTextContent("已選步驟");
+
+    fireEvent.click(screen.getByRole("button", { name: "復原完成" }));
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
+    expect(screen.getByRole("checkbox", { name: "建立拍攝清單" })).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "復原完成" })).toBeNull();
+    const restored = screen.getByRole("group", { name: "下一步建議" });
+    expect(restored).toHaveTextContent("已選步驟");
+    expect(restored).toHaveTextContent("建立拍攝清單");
+    expect(restored).not.toHaveTextContent("撰寫文案");
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).toContain("建立拍攝清單");
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();

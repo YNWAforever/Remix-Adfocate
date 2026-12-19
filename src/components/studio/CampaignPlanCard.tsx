@@ -94,7 +94,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
   const [dismissedReplyUndo, setDismissedReplyUndo] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [completionUndo, setCompletionUndo] = useState<{ planId: string; stepId: string; revision: number } | null>(null);
+  const [completionUndo, setCompletionUndo] = useState<{ planId: string; stepId: string; revision: number; chosenStepId: string | null } | null>(null);
 
   useEffect(() => {
     onPlanChangeRef.current = onPlanChange;
@@ -393,7 +393,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
       if (done && chosenNextStepId === stepId) setChosenNextStepId(null);
       setPlan(updated);
-      setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision } : null);
+      setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision, chosenStepId: chosenNextStepId } : null);
       setDismissedReplyUndo(null);
       const chosenStillUnfinished = chosenNextStepId && chosenNextStepId !== stepId
         && updated.steps.some(step => step.id === chosenNextStepId && !step.done) ? chosenNextStepId : null;
@@ -415,7 +415,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done: true });
       if (chosenNextStepId === stepId) setChosenNextStepId(null);
       setPlan(updated);
-      setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision });
+      setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision, chosenStepId: chosenNextStepId });
       setDismissedReplyUndo(null);
       const suggestedAfter = chosenNextStepId && chosenNextStepId !== stepId ? chosenNextStepId : nextCampaignPlanStep(updated)?.id ?? "";
       if (suggestionUndo && suggestionUndo !== `${updated.id}:${suggestedAfter}`) setSuggestionUndo(null);
@@ -436,6 +436,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId: completionUndo.stepId, done: false });
       setPlan(updated);
+      const restoredChoice = completionUndo.chosenStepId
+        && updated.steps.some(step => step.id === completionUndo.chosenStepId && !step.done)
+        ? completionUndo.chosenStepId : null;
+      setChosenNextStepId(restoredChoice);
       setCompletionUndo(null);
       if (suggestionUndo && suggestionUndo !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) setSuggestionUndo(null);
       setExpanded(true);

@@ -87,10 +87,10 @@ When more than one plan step is unfinished, the suggested task name is a small b
 - Choosing an option closes the picker without changing progress, the checklist state or the confirmed angle and hook. Focus moves to **Review request**.
 - Choosing a later unfinished step changes the suggestion label to **已選步驟** / **Your pick** and shows that step. Choosing the first unfinished step again clears the explicit selection and returns the **下一步** / **Next up** label.
 - **Review request** now prepares the editable request for the chosen step. Its confirmed deadline, angle and opening hook stay intact, so the same direction can be carried into a caption, carousel, video script or another planned task. **Add to chat**, **Undo addition**, **Not now** and **Restore suggestion** apply to that chosen step.
-- After sending, the reply confirmation names the chosen step and checks only that step when the creator explicitly marks it done. The explicit choice then clears and the suggestion returns to the first unfinished step in plan order. Checking the chosen step directly has the same effect. Unchecking a completed step does not restore an earlier explicit selection.
+- After sending, the reply confirmation names the chosen step and checks only that step when the creator explicitly marks it done. The explicit choice then clears and the suggestion returns to the first unfinished step in plan order. Checking the chosen step directly has the same effect. Manually unchecking a completed step does not restore an earlier explicit selection. **Undo completion** does.
 - **Cancel**, Escape or the close button keeps the current suggestion and returns focus to its task button.
 
-An explicit choice survives **Not now**, **Restore suggestion**, checklist expansion and plan edits that keep that unfinished step. It clears when the step is completed, removed or replaced by a new plan, and it is ignored while the campaign no longer matches. This preference stays in the mounted conversation, makes no network call and is not a completion claim.
+An explicit choice survives **Not now**, **Restore suggestion**, checklist expansion and plan edits that keep that unfinished step. It clears when the step is completed, removed or replaced by a new plan, and it is ignored while the campaign no longer matches. Undoing the latest completion restores the chosen step. Where a reply prompt is not showing, the suggestion again shows **已選步驟** / **Your pick** and **Review request** prepares its request. This preference stays in the mounted conversation, makes no network call and is not a completion claim.
 
 ## Reply-linked step confirmation
 
@@ -99,7 +99,7 @@ When the creator chooses **Add to chat** for a suggested next step, the preview 
 - Sending moves the association to that request. After a final reply is ready, the plan card offers a short confirmation above the active plan.
 - The prompt names the linked unfinished step and asks whether it is finished.
 - **Mark step done** marks only that step complete, expands the plan, updates the completion count and refreshes the next-step suggestion.
-- **Undo completion** reverses the latest completion from either the reply prompt or a plan checkbox while the plan revision is unchanged. Unchecking a step, editing the plan, or removing it clears the offer.
+- **Undo completion** reverses the latest completion from either the reply prompt or a plan checkbox while the plan revision is unchanged. If the creator had explicitly chosen that unfinished step, Undo restores that selection, so the suggestion returns to **已選步驟** / **Your pick** rather than only the first unfinished task. When the completion came from a reply prompt, undoing also makes that same prompt available again. Manually unchecking a step, editing the plan, or removing it clears the offer.
 - **Not now** hides the prompt for that reply while leaving the step and its progress unchanged. A later qualifying reply can prompt again.
 - **Undo dismiss** restores that same prompt while the reply and unfinished step are unchanged. A later reply, progress edit, plan edit, or plan removal clears it.
 - A reply never marks a step complete automatically. The creator can also update the same checkbox in the plan.
