@@ -44,10 +44,17 @@ When the latest creator message explicitly names a campaign or launch goal toget
 - **Review & edit** opens the existing editor prefilled with those details. Nothing is saved until the creator confirms.
 - Existing campaign fields that the suggestion does not mention remain intact during review.
 - **Not now** dismisses that suggestion without changing the campaign. A later different suggestion can still appear.
+- **Restore suggestion** brings that same suggestion back while it is unchanged. A different suggestion, save, or removal clears the offer.
 - Saving or removing a campaign retires the handled suggestion.
 - Ordinary creative requests and incomplete fragments produce no suggestion.
 
 The preview parser is deterministic and bounded to 1,200 input characters. It recognizes explicit English and Traditional Chinese launch phrasing, known channels and deliverables, ISO or Chinese numeric dates, and English month-name dates. It does not infer missing details, call a model, or treat a channel name as an audience.
+
+### Changes and one-step undo
+
+For an active campaign, the preview recognizes explicit English and Traditional Chinese corrections to the name, goal, audience, channels, deliverables and deadline. It shows only changes beside the composer. Review opens the complete draft, including a cleared deadline or removal of the final channel. Unmentioned values and custom deliverables remain editable. The parser leaves dates without a year alone. A dismissed or saved message stays handled when the campaign changes again. A later message can propose the same change.
+
+The mounted conversation holds one undo snapshot for its current brand. **Undo last save** or **Undo removal** sits beside the campaign chip and opens the previous values for review. On narrow screens the chip prioritizes the name when Undo is available. Cancel leaves the campaign and snapshot intact. Only **Save campaign** restores the reviewed fields, using a new identity after removal. Undoing the first creation opens the existing removal confirmation with **Keep** focused. Completion consumes the snapshot. A later edit replaces it, switching conversations or brands drops it, and a newer client mutation invalidates it even if the brand is empty again. Existing messages, saved briefs and the unsent chat draft stay untouched.
 
 ## Use in creative work
 

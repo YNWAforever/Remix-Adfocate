@@ -9,8 +9,10 @@ import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
+import type { CampaignPlanDirection } from "@/lib/studio/campaignPlan";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
 import { createReviewCampaignClient } from "./campaignContext";
+import { createReviewCampaignPlanClient } from "./campaignPlan";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 
@@ -18,8 +20,49 @@ const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
 const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
 
+function campaignStepLabel(message: string): string | null {
+  const marked = /(?:Help me with the next campaign step|Campaign step):\s*[\u201c"]([^\u201d"\n]+)[\u201d"]/i.exec(message)
+    ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(message);
+  if (marked?.[1]?.trim()) return marked[1].trim();
+  if (/拍攝清單|shot list|plan the shots/i.test(message)) return "shot list";
+  return null;
+}
+
+function chosenDirection(message: string) {
+  const angle = /(?:^|\n)(?:活動角度：|Campaign angle: |Angle: )([^\n]+)/.exec(message)?.[1]?.trim() || null;
+  const hook = /(?:^|\n)(?:開場：|Opening: )([^\n]+)/.exec(message)?.[1]?.trim() || null;
+  return { angle, hook };
+}
+
+/** Deterministic preview reply. It repeats confirmed campaign fields and asks for anything missing. */
+function groundedCampaignReply(step: string, campaign: CampaignContext, en: boolean, message: string,
+  confirmedDirection: CampaignPlanDirection | null): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const label = step === "shot list" ? tx("拍攝清單", "Shot list") : step;
+  const chosen = chosenDirection(message);
+  const angle = chosen.angle ?? confirmedDirection?.angle ?? null;
+  const hook = chosen.hook ?? confirmedDirection?.hook ?? null;
+  const direction = [
+    angle ? tx(`活動角度：${angle}`, `Campaign angle: ${angle}`) : "",
+    hook ? tx(`開場句：${hook}`, `Opening hook: ${hook}`) : "",
+  ].filter(Boolean).join("\n");
+  const directionBlock = direction ? tx(`已選方向：\n${direction}\n\n`, `Chosen direction:\n${direction}\n\n`) : "";
+  const channels = campaign.channels.length
+    ? campaign.channels.join(en ? ", " : "、")
+    : tx("未確認", "Not confirmed");
+  const deadline = campaign.deadline ?? tx("未確認", "Not confirmed");
+  const facts = campaign.keyFacts.length
+    ? campaign.keyFacts.map(fact => `- ${fact}`).join("\n")
+    : tx("- 未確認", "- Not confirmed");
+  return tx(
+    `**${label} · ${campaign.title}**\n\n${directionBlock}只使用已確認的活動資料。\n受眾：${campaign.audience}\n平台：${channels}\n截止日期：${deadline}\n已確認資料：\n${facts}\n\n1. 圍繞「${label}」整理內容，不加優惠、價格或未列出的效果。\n2. 缺少的畫面或承諾先留空。\n\n還缺一個必要細節。除了以上已確認的資料，這一步還需要顯示甚麼？`,
+    `**${label} · ${campaign.title}**\n\n${directionBlock}Use only the confirmed campaign.\nAudience: ${campaign.audience}\nChannels: ${channels}\nDeadline: ${deadline}\nConfirmed details:\n${facts}\n\n1. Prepare “${label}” without adding a promotion, price, or unlisted result.\n2. Leave any missing visual or promise blank.\n\nOne required detail is still missing. What should this step show besides the confirmed facts?`,
+  );
+}
+
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
-  activeMemories: readonly string[] | undefined, campaign: CampaignContext | null) {
+  activeMemories: readonly string[] | undefined, campaign: CampaignContext | null,
+  confirmedDirection: CampaignPlanDirection | null = null) {
   const tx = (zh: string, english: string) => en ? english : zh;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
   const subject = campaign?.title ?? conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
@@ -35,7 +78,26 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const campaignNote = campaign
     ? tx(`\n\n活動背景 · ${campaign.title} · ${campaign.audience}`, `\n\nCampaign context · ${campaign.title} · ${campaign.audience}`)
     : "";
-  const direction = voice + memoryNote + campaignNote;
+  const confirmedNote = confirmedDirection
+    ? tx(`\n\n已確認方向 · ${confirmedDirection.angle}${confirmedDirection.hook ? `\n開場句 · ${confirmedDirection.hook}` : ""}`,
+      `\n\nConfirmed direction · ${confirmedDirection.angle}${confirmedDirection.hook ? `\nOpening hook · ${confirmedDirection.hook}` : ""}`)
+    : "";
+  const direction = voice + memoryNote + campaignNote + confirmedNote;
+  const confirmedHook = confirmedDirection?.hook ?? null;
+  const confirmedOpening = confirmedHook
+    ? (/[.!?。！？…]$/.test(confirmedHook) ? confirmedHook : confirmedHook + tx("。", ".")) : null;
+  const carouselBody = (cover: string) => {
+    const fact = campaign?.keyFacts[0];
+    return tx(
+      `- **投影片 1 · 封面：** ${cover}\n- **投影片 2 · 背景：** ${campaign ? `只使用已確認活動資料，向${campaign.audience}交代背景。` : `向目標受眾介紹「${subject}」。`}\n- **投影片 3 · 重點：** ${fact ? `只呈現已確認資料：「${fact}」` : "加入一項已確認資料或真實觀察；未確認的先留空。"}\n- **最後一張 · 邀請：** ${campaign ? `寫一個簡單行動邀請，對應已確認目標：${campaign.objective}` : "邀請觀眾做一個簡單的下一步。"}`,
+      `- **Slide 1 · Cover:** ${cover}\n- **Slide 2 · Context:** ${campaign ? `Address ${campaign.audience} using only confirmed campaign details.` : `Introduce ${subject} for the audience you want to reach.`}\n- **Slide 3 · Detail:** ${fact ? `Use only the confirmed detail: “${fact}”` : "Add one confirmed detail or a real observation. Leave anything unverified blank."}\n- **Final slide · Invitation:** ${campaign ? `Use one simple invitation that fits the confirmed goal: ${campaign.objective}` : "Invite viewers to take one simple next step."}`,
+    );
+  };
+  const stepLabel = campaignStepLabel(message);
+  if (campaign && stepLabel && creativeTasks(message).length < 2
+    && !/請調整上一則回覆|Revise the previous reply/i.test(message)) {
+    return groundedCampaignReply(stepLabel, campaign, en, message, confirmedDirection);
+  }
   // In the sample only, show a deterministic example of revising the latest output.
   // No text is read from another thread and the original message stays in history.
   const previous = detail.messages.at(-1);
@@ -48,10 +110,14 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const casual = selected("natural") || /casual|conversational|口語/i.test(message);
     const hook = selected("hook");
     const question = selected("question") || /end with a question|問句|問題收尾/i.test(message);
-    const opening = hook
+    const opening = confirmedOpening ?? (hook
       ? tx("只看這個細節，你猜到是甚麼嗎？", "One close-up. Can you guess what it is?")
       : casual ? tx("一齊睇吓「" + subject + "」！", "Let’s take a look at " + subject + ".")
-        : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + ".");
+        : tx("從一個細節認識「" + subject + "」。", "A closer look at " + subject + "."));
+    if (/Carousel outline|輪播大綱/.test(previous.content)) {
+      return "**" + name + " · " + tx("輪播大綱", "Carousel outline") + "**" + memoryNote + "\n\n"
+        + carouselBody(opening) + voice + confirmedNote;
+    }
     const ending = question
       ? tx("下次你想看哪一部分？", "What would you like to see next?")
       : casual ? tx("下次再一齊睇！", "See you next time!") : tx("留意下一篇。", "Follow along for the next post.");
@@ -63,7 +129,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const lines = [opening, ...(short ? [] : [middle]), ending];
     const bullets = /bullet|條列|列點|重點列出/i.test(message);
     const body = bullets ? lines.map(line => "- " + line).join("\n") : lines.join(reel ? "\n\n" : tx("", " "));
-    return "**" + name + " · " + title + "**" + memoryNote + "\n\n" + body + voice;
+    return "**" + name + " · " + title + "**" + memoryNote + "\n\n" + body + voice + confirmedNote;
   }
   const mission = sampleMissions.find(m=>m.id===detail.thread.mission_id || message.includes(m.title));
   const ideas = /貼文點子|post ideas/i.exec(message);
@@ -90,8 +156,8 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const outputs: string[] = [];
   const requested = creativeTasks(message);
   const formats = new Map<CreativeTask, string>();
-  const caption = /文案|貼文|caption|opening lines|Instagram/i.test(message);
-  const script = /腳本|短片|\b(?:scripts?|reels?)\b/i.test(message);
+  const caption = requested.includes("caption") || (!requested.includes("carousel") && /文案|貼文|caption|opening lines|Instagram/i.test(message));
+  const script = requested.includes("script") || (!requested.includes("carousel") && /腳本|短片|\b(?:scripts?|reels?)\b/i.test(message));
   if (inferTopic(message) === "rewards") outputs.push(tx(
     "示例帳戶有 200 分。350 分的禮券還差 150 分，可以先看看合適的任務。",
     "The sample account has 200 points. A 350-point voucher is 150 points away. Browse missions to plan your next step.",
@@ -129,16 +195,19 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   );
   const basis = notes.length ? tx(`\n\n參考 · ${notes[0].title}`, `\n\nSource · ${notes[0].title}`) : "";
   if (requested.includes("hooks")) formats.set("hooks", tx(
-    "**三個開場白**\n\n1. 先看這個細節。\n2. 你會從哪裏開始？\n3. 留意下一個畫面。",
-    "**Three hooks**\n\n1. Look at this detail.\n2. Where would you start?\n3. Watch the next frame.",
+    `**三個開場白**\n\n1. ${confirmedHook ?? "先看這個細節。"}\n2. 你會從哪裏開始？\n3. 留意下一個畫面。`,
+    `**Three hooks**\n\n1. ${confirmedHook ?? "Look at this detail."}\n2. Where would you start?\n3. Watch the next frame.`,
   ));
   if (caption) formats.set("caption", tx(
-    `**${name} · 貼文開場**\n\n1. 有沒有一個小細節，令你想試多一次？\n2. 第一次接觸${name}，我留意到的是這一刻。\n3. 如果只有一分鐘，你最想知道甚麼？\n\n創作方向 · ${subject}`,
-    `**${name} · Caption ideas**\n\n1. Which tiny detail makes you come back?\n2. Here’s the first thing I noticed about ${name}.\n3. If you had one minute, what would you want to know?\n\nDirection · ${subject}`,
+    `**${name} · 貼文開場**\n\n1. ${confirmedHook ?? "有沒有一個小細節，令你想試多一次？"}\n2. 第一次接觸${name}，我留意到的是這一刻。\n3. 如果只有一分鐘，你最想知道甚麼？\n\n創作方向 · ${subject}`,
+    `**${name} · Caption ideas**\n\n1. ${confirmedHook ?? "Which tiny detail makes you come back?"}\n2. Here’s the first thing I noticed about ${name}.\n3. If you had one minute, what would you want to know?\n\nDirection · ${subject}`,
   ));
+  if (requested.includes("carousel")) {
+    formats.set("carousel", "**" + name + " · " + tx("輪播大綱", "Carousel outline") + "**\n\n" + carouselBody(confirmedHook ?? angle));
+  }
   if (script || (!outputs.length && !formats.size)) formats.set("script", tx(
-    `**${name} · 30 秒短片**\n\n- **0–5 秒** ${angle}\n- **5–20 秒** ${middle}\n- **20–30 秒** 以全景收尾，問觀眾最想試哪一樣。`,
-    `**${name} · 30-second reel**\n\n- **0–5s** ${angle}\n- **5–20s** ${middle}\n- **20–30s** Pull back and ask what viewers would try first.`,
+    `**${name} · 30 秒短片**\n\n- **0–5 秒** ${confirmedHook ?? angle}\n- **5–20 秒** ${middle}\n- **20–30 秒** 以全景收尾，問觀眾最想試哪一樣。`,
+    `**${name} · 30-second reel**\n\n- **0–5s** ${confirmedHook ?? angle}\n- **5–20s** ${middle}\n- **20–30s** Pull back and ask what viewers would try first.`,
   ));
   for (const task of new Set([...requested, ...formats.keys()])) {
     const output = formats.get(task);
@@ -153,6 +222,7 @@ export function createReviewClient(): StudioReviewClient {
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
   const campaign = createReviewCampaignClient();
+  const campaignPlan = createReviewCampaignPlanClient();
   const plan = createReviewPlanClient(
     ({ conversationId, message, answer, requestId, receipt }) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === conversationId);
@@ -281,6 +351,7 @@ export function createReviewClient(): StudioReviewClient {
     memory,
     plan,
     campaign,
+    campaignPlan,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async body => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
@@ -289,6 +360,11 @@ export function createReviewClient(): StudioReviewClient {
       const brand = profiles.get(brandId);
       const activeMemories = memory.activeTexts(brandId);
       const activeCampaign = campaign.current(brandId);
+      const savedDirection = campaignPlan.currentDirection(detail.thread.id);
+      const activePlan = campaignPlan.current(detail.thread.id);
+      const activeDirection = activeCampaign && savedDirection && activePlan
+        && activePlan.id === savedDirection.planId && activePlan.campaignVersion === activeCampaign.contextVersion
+        && savedDirection.campaignVersion === activeCampaign.contextVersion ? savedDirection : null;
       const edit = parseEdit(body.message);
       let answer: string;
       if (edit) {
@@ -296,7 +372,7 @@ export function createReviewClient(): StudioReviewClient {
         const en = body.locale === "en";
         if (source && edit.mode === "regenerate") {
           const prompt = (en ? "Revise the previous reply. Please " : "請調整上一則回覆，") + edit.instruction;
-          answer = sampleReply(detail, prompt, brand, en, activeMemories, activeCampaign);
+          answer = sampleReply(detail, prompt, brand, en, activeMemories, activeCampaign, activeDirection);
         } else {
           const short = /short|簡短|精簡/i.test(edit.instruction);
           const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
@@ -304,7 +380,7 @@ export function createReviewClient(): StudioReviewClient {
           answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
         }
       } else {
-        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign);
+        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign, activeDirection);
       }
       const created_at = now();
       detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});

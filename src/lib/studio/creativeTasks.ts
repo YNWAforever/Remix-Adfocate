@@ -1,11 +1,12 @@
 // Shared by the composer, disconnected preview and assistant. Only these fixed
 // labels may enter a routing hint. The creator's message remains authoritative.
-export type CreativeTask = "caption" | "script" | "shot list" | "hooks";
+export type CreativeTask = "caption" | "script" | "shot list" | "hooks" | "carousel";
 const formats: [CreativeTask, RegExp][] = [
   ["caption", /文案|貼文開場|\b(?:captions?|post copy|opening lines)\b/i],
   ["script", /腳本|分鏡稿|\b(?:scripts?|screenplays?)\b/i],
   ["shot list", /拍攝清單|鏡頭清單|\b(?:shot lists?|plan the shots)\b/i],
   ["hooks", /開場白|開場句|\bhooks?\b/i],
+  ["carousel", /輪播|\bcarousels?\b/i],
 ];
 
 export function creativeTasks(message: string): CreativeTask[] {

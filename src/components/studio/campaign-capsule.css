@@ -89,7 +89,10 @@
   line-height: 1.4;
 }
 .cs-campaign-suggestion small {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
   margin-top: 2px;
   color: #775c48;
   font-size: 12px;
@@ -120,6 +123,31 @@
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+}
+.cs-campaign-undo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7b3158;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cs-campaign-undo:hover,
+.cs-campaign-undo:focus-visible {
+  background: #fff1f8;
+}
+.cs-campaign-plan .cs-campaign-undo {
+  justify-content: center;
+  width: auto;
+  min-height: 32px;
+  padding: 4px 7px;
 }
 .cs-dialog.cs-campaign-dialog {
   width: min(580px, calc(100vw - 24px));
@@ -219,6 +247,9 @@
   margin-right: 0;
 }
 @media (max-width: 480px) {
+  .cs-campaign-chip:has(+ .cs-campaign-undo) small {
+    display: none;
+  }
   .cs-dialog.cs-campaign-dialog {
     width: calc(100vw - 20px);
     max-width: calc(100vw - 20px);

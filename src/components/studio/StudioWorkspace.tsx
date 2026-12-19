@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Brain, Check, FileText, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Brain, Check, FileText, ListChecks, MessageCircle, Paperclip, Plus, Sparkles, StickyNote, Undo2, X } from "lucide-react";
 import { useStudioReview } from "@/lib/studio/review";
 import { STUDIO_SKILL_PLANNER_PREVIEW } from "@/lib/features";
 import { createStudioSkillPlanClient } from "@/lib/studio/skillPlanClient";
@@ -31,11 +31,17 @@ import { BriefWorkspace } from "./BriefWorkspace";
 import { BriefSections, type AcceptedDraftEdit, type RemovedSection } from "./BriefSections";
 import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
-import { CampaignCapsule } from "./CampaignCapsule";
+import { CampaignCapsule, type CampaignUndoAction } from "./CampaignCapsule";
+import { CampaignPlanCard } from "./CampaignPlanCard";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
-import { suggestCampaignContext } from "@/lib/studio/campaignContextSuggestion";
+import {
+  campaignDraftFromContext,
+  suggestCampaignContext,
+  suggestCampaignContextUpdate,
+} from "@/lib/studio/campaignContextSuggestion";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { buildCampaignBriefTemplates } from "@/lib/studio/campaignBrief";
+import { campaignPlanBriefSection, type CampaignPlan } from "@/lib/studio/campaignPlan";
 import { StudioFrame } from "./StudioFrame";
 import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
@@ -341,7 +347,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const restoreFindFocus = useRef(false);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
-  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
+  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection; onUndo?: () => void } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const [memorySuggestion, setMemorySuggestion] = useState<MemorySuggestionState | null>(null);
   const memoryEditingId = memorySuggestion?.phase === "edit" ? memorySuggestion.messageId : null;
@@ -389,6 +395,16 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const localRevision = useRef(detail.thread.revision);
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
+  const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
+  const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
+  const [campaignHook, setCampaignHook] = useState<{ planId: string; campaignVersion: string; angle: string; text: string } | null>(null);
+  const [directionReady, setDirectionReady] = useState(false);
+  const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
+  const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
+  const [campaignOpenSignal, setCampaignOpenSignal] = useState(0);
+  const campaignReturnFocus = useRef<HTMLButtonElement | null>(null);
+  const [campaignUndo, setCampaignUndo] = useState<CampaignUndoAction | null>(null);
+  const campaignUndoFocus = useRef<HTMLButtonElement | null>(null);
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
   const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
@@ -403,6 +419,36 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
   const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
+  const lastSentPlanStep = useRef<{ planId: string; stepId: string; campaignVersion: string } | null | undefined>(undefined);
+  const matchingPlan = campaignContext && activeCampaignPlan?.campaignId === campaignContext.id
+    && activeCampaignPlan.campaignVersion === campaignContext.contextVersion ? activeCampaignPlan : null;
+  const linkedDraftStep = linkedPlanStep && matchingPlan && linkedPlanStep.planId === matchingPlan.id
+    ? matchingPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
+    : null;
+  const activeCampaignAngle = campaignAngle && matchingPlan && campaignAngle.planId === matchingPlan.id
+    && campaignAngle.campaignVersion === matchingPlan.campaignVersion ? campaignAngle.text : null;
+  const activeCampaignHook = campaignHook && matchingPlan && activeCampaignAngle
+    && campaignHook.planId === matchingPlan.id && campaignHook.campaignVersion === matchingPlan.campaignVersion
+    && campaignHook.angle === activeCampaignAngle ? campaignHook.text : null;
+  useEffect(() => {
+    if (directionReady || !campaignContext) return;
+    const stored = review?.campaignPlan?.currentDirection?.(detail.thread.id) ?? null;
+    if (stored && activeCampaignPlan && stored.planId === activeCampaignPlan.id
+      && stored.campaignVersion === campaignContext.contextVersion) {
+      setCampaignAngle({ planId: stored.planId, campaignVersion: stored.campaignVersion, text: stored.angle });
+      setCampaignHook(stored.hook ? {
+        planId: stored.planId, campaignVersion: stored.campaignVersion, angle: stored.angle, text: stored.hook,
+      } : null);
+    }
+    setDirectionReady(true);
+  }, [campaignContext, directionReady, review?.campaignPlan, activeCampaignPlan, detail.thread.id]);
+  useEffect(() => {
+    if (!directionReady) return;
+    if (!activeCampaignAngle) setCampaignAngle(null);
+    if (!activeCampaignHook) setCampaignHook(null);
+    if (!linkedDraftStep) setLinkedPlanStep(null);
+    if (!activeCampaignAngle) review?.campaignPlan?.clearDirection?.(detail.thread.id);
+  }, [directionReady, activeCampaignAngle, activeCampaignHook, linkedDraftStep, review?.campaignPlan, detail.thread.id]);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -711,6 +757,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
+    if (linkedDraftStep && linkedPlanStep && matchingPlan) {
+      lastSentPlanStep.current = { ...linkedPlanStep, campaignVersion: matchingPlan.campaignVersion };
+    }
+    else if (pendingChat?.message !== message) lastSentPlanStep.current = null;
+    setLinkedPlanStep(null);
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback("");
@@ -922,20 +973,25 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setAcceptedEdit(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
-    const campaign = campaignContext ? buildCampaignBriefTemplates(campaignContext, tx) : null;
-    const direction = campaign?.direction ?? tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`);
-    const next: StudioSection[] = [
+    const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
+    const hookNote = activeCampaignHook ? tx(`\n開場句：${activeCampaignHook}`, `\nOpening hook: ${activeCampaignHook}`) : "";
+    const templates = campaignContext ? buildCampaignBriefTemplates(campaignContext, tx) : null;
+    const direction = (templates?.direction
+      ?? tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`, `Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`))
+      + angleNote + hookNote;
+    const campaignProgress = matchingPlan
+      ? campaignPlanBriefSection(matchingPlan, lang === "en" ? "en" : "zh")
+      : "";
+    setSections([
       { id:crypto.randomUUID(),text:direction,sourceIds:[] },
       { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
-      ...(campaign?.deliverables.map(text => ({ id:crypto.randomUUID(),text,sourceIds:[] })) ?? []),
-      ...(campaign?.keyFacts ? [{ id:crypto.randomUUID(),text:campaign.keyFacts,sourceIds:[] }] : []),
-    ];
-    if (!campaign?.includesShotList) next.push({
-      id:crypto.randomUUID(),
-      text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),
-      sourceIds:[],
-    });
-    setSections(next); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
+      ...(templates?.deliverables.map(text => ({ id:crypto.randomUUID(),text,sourceIds:[] })) ?? []),
+      ...(templates?.keyFacts ? [{ id:crypto.randomUUID(),text:templates.keyFacts,sourceIds:[] }] : []),
+      ...(campaignProgress ? [{ id:crypto.randomUUID(),text:campaignProgress,sourceIds:[] }] : []),
+      ...(!templates?.includesShotList ? [{
+        id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[],
+      }] : []),
+    ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
   async function executeProposal(proposal: { kind: "brief"; sections: string[]; token?: string }, index: number) {
     if (!proposal.token) { setProposalError(tx("提案已過期，請重新產生一次。", "This proposal expired; ask again to regenerate it.")); return; }
@@ -1075,10 +1131,24 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const tabs = [["chat","討論","Chat",MessageCircle],["evidence","證據","Evidence",Paperclip],["brief","簡報與成果","Brief & output",FileText],["skill","技能","Skill",Sparkles],["notes","筆記","Notes",StickyNote]] as const;
   const lastAnswer = detail.messages.at(-1);
   const lastUser = [...detail.messages].reverse().find(m => m.role === "user");
-  const campaignSuggestion = review?.campaign && lastUser ? suggestCampaignContext(lastUser.content) : null;
+  const launchCampaignSuggestion = review?.campaign && lastUser ? suggestCampaignContext(lastUser.content) : null;
+  const updateCampaignSuggestion = !launchCampaignSuggestion && review?.campaign && lastUser && campaignContext
+    ? suggestCampaignContextUpdate(lastUser.content, campaignDraftFromContext(campaignContext))
+    : null;
+  const campaignSuggestion = launchCampaignSuggestion ?? updateCampaignSuggestion;
   const ready = lastAnswer?.role === "assistant" && !busy && !ephemeral.length && !pendingChat;
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
+  const previousMessage = detail.messages.at(-2);
+  const pendingPlan = lastSentPlanStep.current;
+  const pendingReply = ready && chatVisible && !choices.length && !partialContinuation && previousMessage?.role === "user"
+    ? {
+        id: previousMessage.id,
+        message: previousMessage.content,
+        stepId: pendingPlan === undefined ? undefined
+          : pendingPlan && matchingPlan && pendingPlan.planId === matchingPlan.id
+            && pendingPlan.campaignVersion === matchingPlan.campaignVersion ? pendingPlan.stepId : null,
+      } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
   const nextSuggestions = nextSkill
@@ -1180,15 +1250,54 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setMemorySuggestion({ ...draft, saving: false, error: message });
     }
   }
-  function appendToDraft(text: string) {
+  function appendToDraft(text: string, onUndo?: () => void) {
     const next = extendDraft(input, text);
     if (next === null) return false;
-    setBeforeAddition({ input, selection: active });
+    setBeforeAddition({ input, selection: active, onUndo });
     replaceInput(next);
     setSelection(null);
     setTooLong(false);
     setRetryMessage(null);
     return true;
+  }
+
+  function insertCampaignRequest(text: string, stepId: string, onUndo: () => void) {
+    if (busy || !matchingPlan || !appendToDraft(text, onUndo)) return false;
+    setLinkedPlanStep({ planId: matchingPlan.id, stepId });
+    if (!split) setTab("chat");
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      const end = field.value.length;
+      field.setSelectionRange(end, end);
+      composerSelection.current = { start: end, end };
+    });
+    return true;
+  }
+
+  function changeCampaignAngle(text: string | null) {
+    if (!matchingPlan) return;
+    if (!text) {
+      setCampaignAngle(null);
+      setCampaignHook(null);
+      review?.campaignPlan?.clearDirection?.(detail.thread.id);
+      return;
+    }
+    const keepHook = activeCampaignAngle === text ? activeCampaignHook : null;
+    setCampaignAngle({ planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text });
+    if (!keepHook) setCampaignHook(null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: text, hook: keepHook,
+    });
+  }
+
+  function changeCampaignHook(text: string | null) {
+    if (!matchingPlan || !activeCampaignAngle) return;
+    setCampaignHook(text ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, text } : null);
+    review?.campaignPlan?.saveDirection?.({
+      threadId: detail.thread.id, planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, angle: activeCampaignAngle, hook: text,
+    });
   }
 
   function reuse(text: string) {
@@ -1511,7 +1620,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         <button type="button" className="cs-quiet" onClick={() => {
           replaceInput(beforeAddition.input);
           setSelection(beforeAddition.selection);
+          beforeAddition.onUndo?.();
           setBeforeAddition(null);
+          setLinkedPlanStep(null);
           setTooLong(false);
           composer.current?.focus({ preventScroll: true });
         }}><Undo2 aria-hidden="true"/>{tx("復原加入", "Undo addition")}</button>
@@ -1522,7 +1633,28 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
           <Undo2 aria-hidden="true"/>{tx("復原草稿", "Restore draft")}
         </button>
       </div>}
-      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion} onChange={setCampaignContext}/>}
+      {linkedDraftStep && <div className="cs-plan-draft-link" role="status">
+        <ListChecks aria-hidden="true"/>
+        <span>{tx(`下一步：${linkedDraftStep.text}`, `Next step: ${linkedDraftStep.text}`)}</span>
+        <button type="button" aria-label={tx("移除步驟連結", "Remove step link")} onClick={() => setLinkedPlanStep(null)}>
+          <X aria-hidden="true"/>
+        </button>
+      </div>}
+      {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
+        brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
+        pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
+        campaignAngle={activeCampaignAngle} onCampaignAngleChange={changeCampaignAngle}
+        campaignHook={activeCampaignHook} onCampaignHookChange={changeCampaignHook}
+        onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}
+        onOpenCampaign={matchingPlan ? () => setCampaignOpenSignal(value => value + 1) : undefined}
+        onCampaignButton={button => { campaignReturnFocus.current = button; }}
+        campaignUndo={matchingPlan ? campaignUndo : null} undoButtonRef={campaignUndoFocus}/>}
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
+        threadId={detail.thread.id} suggestionMessageId={lastUser?.id}
+        suggestionKind={launchCampaignSuggestion ? "launch" : "update"} onChange={setCampaignContext}
+        onSuggestionVisibilityChange={review.campaignPlan ? visible => setCampaignSuggestionOpen(visible) : undefined}
+        chipHidden={Boolean(matchingPlan)} openSignal={campaignOpenSignal} returnFocusRef={campaignReturnFocus}
+        hideUndo={Boolean(matchingPlan)} undoFocusRef={campaignUndoFocus} onUndoChange={setCampaignUndo}/>}
       <textarea ref={composer} id="thread-question" aria-label={tx("繼續討論", "Continue the conversation")}
         rows={2} maxLength={4000} value={busy ? "" : input} disabled={busy}
         onSelect={e => {
@@ -1549,6 +1681,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             };
           }
           setInput(value);
+          if (!value) setLinkedPlanStep(null);
           clearSuggestions();
           setRetryMessage(null);
           if (planState?.phase === "preview" && value !== planState.message) setPlanState(null);

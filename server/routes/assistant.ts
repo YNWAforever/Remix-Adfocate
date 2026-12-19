@@ -37,6 +37,7 @@ import {
   type StoredPlanSummary,
 } from "../lib/studio/planReceipt.js";
 import type { SkillPlannerPreviewRuntime } from "../lib/assistant/skillPlannerPreview.js";
+import { campaignProjectionForTurn, type CampaignPilotRuntime } from "../lib/studio/campaignPilot.js";
 
 /** D20 is offline only. No request flag, env variable or configured gateway key enables this provider. */
 async function missionAssist(body: unknown, principal: AssistPrincipal, getClient: typeof serviceClient, provider?: AssistantProvider) {
@@ -374,6 +375,7 @@ export type AssistantRouteClients = {
   serviceClient?: typeof serviceClient;
   mcpRuntime?: typeof studioMcpRuntime;
   skillPlannerPreview?: SkillPlannerPreviewRuntime;
+  campaignPilot?: CampaignPilotRuntime | null;
 };
 
 type PlanAccess =
@@ -567,7 +569,17 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           ? buildApprovedPlanConstraint(planConfirmation.plan, planConfirmation.selectedStepIds, planRegistry.skillIds, planConfirmation.instruction)
           : undefined;
         const assistantResult = await runAssistant(client,
-          { query: input.message, locale: input.locale, workspace: workspaceId, history, studioContext:studio?.context, studioBrandId:studio?.brandId, historyChanged: studio?.contextChanged, unconnectedSkills: planConfirmation ? [] : unconnectedSkills },
+          {
+            query: input.message,
+            locale: input.locale,
+            workspace: workspaceId,
+            history,
+            studioContext: studio?.context,
+            studioBrandId: studio?.brandId,
+            historyChanged: studio?.contextChanged,
+            unconnectedSkills: planConfirmation ? [] : unconnectedSkills,
+            ...(studio ? { campaignProjection: await campaignProjectionForTurn(clients?.campaignPilot, { workspaceId, creatorId: c.get("userId") }, studio.brandId) ?? undefined } : {}),
+          },
           {
             ...(assistantProvider ? { provider: assistantProvider } : {}),
             ...(planConfirmation && input.conversationId ? { providerSessionId: input.conversationId } : {}),
