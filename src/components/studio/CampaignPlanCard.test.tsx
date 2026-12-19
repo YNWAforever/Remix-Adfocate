@@ -238,7 +238,9 @@ describe("CampaignPlanCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
     const request = screen.getByRole("textbox", { name: "下一步訊息" });
     fireEvent.change(request, { target: { value: "保留這段未加入的要求" } });
-    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    const minimize = screen.getByRole("button", { name: "收起活動計劃" });
+    expect(minimize).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(minimize);
     const expand = screen.getByRole("button", { name: "展開活動計劃" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     await waitFor(() => expect(expand).toHaveFocus());

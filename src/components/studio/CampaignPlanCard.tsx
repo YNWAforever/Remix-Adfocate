@@ -725,6 +725,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
           <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
             onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
           <button ref={minimizePlanButton} type="button" className="cs-campaign-plan-minimize"
+            aria-expanded="true" aria-controls={planContentId}
             aria-label={tx("收起活動計劃", "Minimize campaign plan")} title={tx("收起活動計劃", "Minimize campaign plan")} onClick={minimizePlan}>
             <ChevronUp aria-hidden="true"/>
           </button>

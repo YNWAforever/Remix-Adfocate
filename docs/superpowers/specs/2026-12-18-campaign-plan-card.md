@@ -86,7 +86,7 @@ The active plan header includes a small upward-chevron control labelled **收起
 - Activating **Expand campaign plan** restores the exact prior state. An open request keeps its edited text, an expanded direction summary stays expanded, checklist visibility is preserved, and a chosen unfinished step remains **已選步驟** / **Your pick**.
 - Each control moves focus to the other when toggled. The minimize control is hidden while minimized, and the expand control is hidden again after restoring the body.
 - A reply-ready confirmation stays visible above the minimized header if a reply finishes while the plan is folded. The creator can still explicitly mark that step done or dismiss the prompt. Progress updates in the visible header, and Undo completion becomes available again when the body is expanded.
-- Changing to an outdated campaign or replacing the plan automatically expands the body so the update notice or new plan cannot remain hidden. Removing the plan resets the folded state.
+- Changing to an outdated campaign automatically expands the body so the update notice cannot remain hidden. Removing the plan resets the folded state.
 - Sending from the composer is unaffected by folding or expanding the plan. The request-completion focus fix keeps composer focus on **Add to chat** even when the direction summary remounts after the request editor closes.
 
 ## First and next steps
