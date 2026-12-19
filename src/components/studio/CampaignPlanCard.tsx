@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Lightbulb, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
@@ -64,6 +64,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const listId = useId();
   const requestId = useId();
   const directionId = useId();
+  const planContentId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -72,6 +73,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const nextReviewButton = useRef<HTMLButtonElement>(null);
   const nextStepButton = useRef<HTMLButtonElement>(null);
   const directionSummary = useRef<HTMLButtonElement>(null);
+  const minimizePlanButton = useRef<HTMLButtonElement>(null);
+  const expandPlanButton = useRef<HTMLButtonElement>(null);
   const replyDoneButton = useRef<HTMLButtonElement>(null);
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
@@ -91,6 +94,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [chosenNextStepId, setChosenNextStepId] = useState<string | null>(null);
   const [pickingNextStep, setPickingNextStep] = useState(false);
   const [directionExpanded, setDirectionExpanded] = useState(false);
+  const [minimized, setMinimized] = useState(false);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -122,6 +126,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
     else if (target === "next-review") nextReviewButton.current?.focus();
     else if (target === "next-step-pick") nextStepButton.current?.focus();
+    else if (target === "minimize-plan") minimizePlanButton.current?.focus({ preventScroll: true });
+    else if (target === "expand-plan") expandPlanButton.current?.focus({ preventScroll: true });
     else if (target === "reply") replyDoneButton.current?.focus({ preventScroll: true });
     else if (target === "request") {
       requestField.current?.focus();
@@ -134,7 +140,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         field.setSelectionRange(field.value.length, field.value.length);
       }
     }
-  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId, dismissedVersion, pickingNextStep]);
+  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId, dismissedVersion, pickingNextStep, minimized]);
   useEffect(() => {
     if (!plan) return;
     setChosenNextStepId(current => current && plan.steps.some(step => step.id === current && !step.done) ? current : null);
@@ -196,6 +202,9 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   useEffect(() => {
     setDirectionExpanded(false);
   }, [campaign?.contextVersion]);
+  useEffect(() => {
+    if (!plan || !matchesCampaign || outdated) setMinimized(false);
+  }, [plan, matchesCampaign, outdated]);
 
   function resetRequest() {
     setRequestStepId(null);
@@ -502,6 +511,16 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     focusAfter.current = "next-review";
   }
 
+  function minimizePlan() {
+    setMinimized(true);
+    focusAfter.current = "expand-plan";
+  }
+
+  function expandPlan() {
+    setMinimized(false);
+    focusAfter.current = "minimize-plan";
+  }
+
   function closeStepPicker() {
     setPickingNextStep(false);
     focusAfter.current = "next-step-pick";
@@ -696,15 +715,27 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
             <p className="cs-campaign-plan-meta" aria-live="polite">{plan.campaignTitle} · {tx(`${doneCount} / ${plan.steps.length} 已完成`, `${doneCount} of ${plan.steps.length} done`)}</p>
           </div>
         </div>
-        {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
-          <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+        {!minimized && <>
+          {canUndoCompletion && <button type="button" className="cs-campaign-plan-secondary" onClick={undoCompletion}>
+            <Undo2 aria-hidden="true"/>{tx("復原完成", "Undo completion")}
+          </button>}
+          {canUndoDismiss && <button type="button" className="cs-campaign-plan-secondary" onClick={undoDismissReply}>
+            <Undo2 aria-hidden="true"/>{tx("復原略過", "Undo dismiss")}
+          </button>}
+          <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
+            onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
+          <button ref={minimizePlanButton} type="button" className="cs-campaign-plan-minimize"
+            aria-label={tx("收起活動計劃", "Minimize campaign plan")} title={tx("收起活動計劃", "Minimize campaign plan")} onClick={minimizePlan}>
+            <ChevronUp aria-hidden="true"/>
+          </button>
+        </>}
+        {minimized && <button ref={expandPlanButton} type="button" className="cs-campaign-plan-minimize"
+          aria-label={tx("展開活動計劃", "Expand campaign plan")} title={tx("展開活動計劃", "Expand campaign plan")}
+          aria-expanded="false" aria-controls={planContentId} onClick={expandPlan}>
+          <ChevronDown aria-hidden="true"/>
         </button>}
-        {canUndoDismiss && <button type="button" className="cs-campaign-plan-secondary" onClick={undoDismissReply}>
-          <Undo2 aria-hidden="true"/>{tx("復原略過", "Undo dismiss")}
-        </button>}
-        <button type="button" className="cs-campaign-plan-toggle" aria-expanded={expanded} aria-controls={expanded ? listId : undefined}
-          onClick={() => setExpanded(value => !value)}>{expanded ? tx("收起步驟", "Hide plan") : tx("查看步驟", "View plan")}</button>
       </header>
+      <div id={planContentId} className="cs-campaign-plan-content" hidden={minimized}>
       {outdated && campaign && <div className="cs-campaign-plan-outdated">
         <span>{tx("活動背景已更新，這個計劃仍使用先前的資料。", "Campaign context changed. This plan still uses the earlier details.")}</span>
         <button type="button" className="cs-campaign-plan-review" onClick={() => reviewProposal(campaign, plan)}>{tx("檢視新計劃", "Review updated plan")}</button>
@@ -789,6 +820,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
                 <button type="button" className="cs-campaign-plan-secondary" onClick={editPlan}>{tx("編輯計劃", "Edit plan")}</button>
               </div>
             </footer>)}
+      </div>
       </section>
       {pickingNextStep && nextStep && <CampaignStepPicker steps={unfinishedSteps} selectedId={nextStep.id}
         onSelect={chooseNextStep} onClose={closeStepPicker}/>}

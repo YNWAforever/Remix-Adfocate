@@ -227,6 +227,39 @@ describe("CampaignPlanCard", () => {
     expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).toContain("建立拍攝清單");
   });
 
+  it("minimizes the confirmed plan to its progress header without losing an open request and expands again on campaign change", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }, { id: "shots", text: "建立拍攝清單", done: false }] },
+    });
+    const view = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = screen.getByRole("textbox", { name: "下一步訊息" });
+    fireEvent.change(request, { target: { value: "保留這段未加入的要求" } });
+    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    const expand = screen.getByRole("button", { name: "展開活動計劃" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    await waitFor(() => expect(expand).toHaveFocus());
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 2 已完成");
+    expect(screen.queryByRole("button", { name: "收起活動計劃" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "查看步驟" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "下一步訊息" })).toBeNull();
+    fireEvent.click(expand);
+    await waitFor(() => expect(screen.getByRole("button", { name: "收起活動計劃" })).toHaveFocus());
+    expect(screen.getByRole("textbox", { name: "下一步訊息" })).toHaveValue("保留這段未加入的要求");
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(screen.getByRole("button", { name: "展開活動計劃" })).toBeVisible();
+    const updated = context({ title: "Weekend brunch and tasting", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated}/>);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "展開活動計劃" })).toBeNull());
+    expect(screen.getByText(/活動背景已更新/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "收起活動計劃" })).toBeVisible();
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();

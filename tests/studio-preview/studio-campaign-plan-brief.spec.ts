@@ -109,6 +109,16 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(first.getByRole("button", { name: en ? "Review request" : "檢視要求", exact: true })).toBeFocused();
       await expect(first).toContainText(en ? "Your pick" : "已選步驟");
       await expect(first).toContainText(chosenStep);
+      const minimize = button(en ? "Minimize campaign plan" : "收起活動計劃");
+      await minimize.click();
+      const expand = button(en ? "Expand campaign plan" : "展開活動計劃");
+      await expect(expand).toBeFocused();
+      await expect(plan).toContainText(en ? "0 of 4 done" : "0 / 4 已完成");
+      await expect(first).toHaveCount(0);
+      await expect(minimize).toHaveCount(0);
+      await expand.click();
+      await expect(minimize).toBeFocused();
+      await expect(first).toContainText(chosenStep);
       await first.getByRole("button", { name: en ? "Review request" : "檢視要求" }).click();
       const request = field(en ? "Message for this step" : "下一步訊息");
       await expect(request).toBeFocused();
