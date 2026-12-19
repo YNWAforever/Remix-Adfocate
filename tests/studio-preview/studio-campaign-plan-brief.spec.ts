@@ -63,7 +63,9 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(undo).toBeFocused();
       await button(en ? "Minimize campaign plan" : "收起活動計劃").click();
       await expect(button(en ? "Expand campaign plan" : "展開活動計劃")).toBeFocused();
+      await expect(button(en ? "Expand campaign plan" : "展開活動計劃")).toContainText(en ? "Expand" : "展開");
       await expect(plan.getByRole("button", { name: en ? "Undo last save" : "復原上次儲存", exact: true })).toBeVisible();
+      await expect(undo.locator("span")).toBeVisible();
       await button(en ? "Expand campaign plan" : "展開活動計劃").click();
       await expect(button(en ? "Minimize campaign plan" : "收起活動計劃")).toBeFocused();
       const draft = field(en ? "Continue the conversation" : "繼續討論");
@@ -134,6 +136,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(first).toContainText(en ? "Your pick" : "已選步驟");
       await expect(first).toContainText(chosenStep);
       const minimize = button(en ? "Minimize campaign plan" : "收起活動計劃");
+      await expect(minimize).toContainText(en ? "Minimize" : "收起");
       await minimize.click();
       const expand = button(en ? "Expand campaign plan" : "展開活動計劃");
       await expect(expand).toBeFocused();

@@ -751,13 +751,13 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
             <button ref={minimizePlanButton} type="button" className="cs-campaign-plan-minimize"
               aria-expanded="true" aria-controls={planContentId}
               aria-label={tx("收起活動計劃", "Minimize campaign plan")} title={tx("收起活動計劃", "Minimize campaign plan")} onClick={minimizePlan}>
-              <ChevronUp aria-hidden="true"/>
+              <ChevronUp aria-hidden="true"/><span>{tx("收起", "Minimize")}</span>
             </button>
           </>}
           {minimized && <button ref={expandPlanButton} type="button" className="cs-campaign-plan-minimize"
             aria-label={tx("展開活動計劃", "Expand campaign plan")} title={tx("展開活動計劃", "Expand campaign plan")}
             aria-expanded="false" aria-controls={planContentId} onClick={expandPlan}>
-            <ChevronDown aria-hidden="true"/>
+            <ChevronDown aria-hidden="true"/><span>{tx("展開", "Expand")}</span>
           </button>}
         </div>
       </header>

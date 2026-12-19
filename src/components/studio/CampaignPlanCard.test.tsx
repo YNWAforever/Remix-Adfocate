@@ -275,6 +275,7 @@ describe("CampaignPlanCard", () => {
     fireEvent.click(title);
     expect(openCampaign).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(screen.getByRole("button", { name: "展開活動計劃" })).toHaveTextContent("展開");
     expect(screen.getByRole("button", { name: "活動背景：週末早午餐" })).toBeVisible();
     const updated = context({ title: "週末早午餐及試飲", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated} onOpenCampaign={openCampaign}/>);
@@ -298,9 +299,11 @@ describe("CampaignPlanCard", () => {
     const view = render(<CampaignPlanCard {...props}/>);
     const undo = screen.getByRole("button", { name: "復原上次儲存" });
     expect(undoButtonRef.current).toBe(undo);
+    expect(undo).toHaveTextContent("復原上次儲存");
     fireEvent.click(undo);
     expect(onRecover).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(screen.getByRole("button", { name: "展開活動計劃" })).toHaveTextContent("展開");
     expect(screen.getByRole("region", { name: "活動計劃" }).querySelector(".cs-campaign-undo")).toBe(undo);
     expect(undo).toBeVisible();
     const updated = context({ title: "週末早午餐及試飲", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
