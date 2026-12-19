@@ -148,6 +148,15 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(first.getByRole("button", { name: en ? "Review request" : "檢視要求", exact: true })).toBeFocused();
       await expect(first).toContainText(en ? "Your pick" : "已選步驟");
       await expect(first).toContainText(chosenStep);
+      page.once("dialog", dialog => { void dialog.accept(); });
+      await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
+      await expect(field(en ? "What would you like to ask?" : "想問甚麼？")).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(thread);
+      await expect(first).toContainText(en ? "Your pick" : "已選步驟");
+      await expect(first).toContainText(chosenStep);
+      await expect(draft).toHaveValue(note);
+      await expect(undo).toHaveCount(0);
       const minimize = button(en ? "Minimize campaign plan" : "收起活動計劃");
       await expect(minimize).toContainText(en ? "Minimize" : "收起");
       await minimize.click();

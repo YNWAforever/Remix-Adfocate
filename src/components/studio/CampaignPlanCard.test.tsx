@@ -173,6 +173,7 @@ describe("CampaignPlanCard", () => {
     expect(suggestion).not.toHaveTextContent("撰寫文案");
     const chosen = client.current("thread-a")?.steps.find(step => step.text === "建立拍攝清單");
     if (!chosen) throw new Error("Missing chosen step");
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, client.current("thread-a")!.campaignVersion)).toBe(chosen.id);
     fireEvent.click(within(suggestion).getByRole("button", { name: "先不用" }));
     expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
@@ -192,6 +193,7 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("完成「建立拍攝清單」？");
     fireEvent.click(screen.getByRole("button", { name: "標記為完成" }));
     expect(client.current("thread-a")?.steps.find(step => step.id === chosen.id)?.done).toBe(true);
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, client.current("thread-a")!.campaignVersion)).toBeNull();
     expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 4 已完成");
     expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
     expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
@@ -206,6 +208,8 @@ describe("CampaignPlanCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
     fireEvent.click(screen.getByRole("button", { name: "選擇其他步驟，目前是撰寫文案" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "想先做哪一步？" })).getByRole("button", { name: "建立拍攝清單" }));
+    const chosenStepId = client.current("thread-a")!.steps.find(step => step.text === "建立拍攝清單")!.id;
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, client.current("thread-a")!.campaignVersion)).toBe(chosenStepId);
     fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
     const chosen = screen.getByRole("checkbox", { name: "建立拍攝清單" });
     fireEvent.click(chosen);
@@ -223,6 +227,7 @@ describe("CampaignPlanCard", () => {
     expect(restored).toHaveTextContent("已選步驟");
     expect(restored).toHaveTextContent("建立拍攝清單");
     expect(restored).not.toHaveTextContent("撰寫文案");
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, client.current("thread-a")!.campaignVersion)).toBe(chosenStepId);
     fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
     expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).toContain("建立拍攝清單");
   });
@@ -333,6 +338,38 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(screen.getByText(/活動背景已更新/)).toBeVisible());
     expect(screen.getByRole("button", { name: "收起活動計劃" })).toBeVisible();
     expect(client.isPlanMinimized("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBe(false);
+  });
+
+  it("restores an explicit unfinished step after remount, including after undo restores its completion", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }, { id: "shots", text: "建立拍攝清單", done: false }] },
+    });
+    const props = { client, threadId: "thread-a", brandId: null, campaign: current };
+    const first = render(<CampaignPlanCard {...props}/>);
+    fireEvent.click(screen.getByRole("button", { name: "選擇其他步驟，目前是撰寫文案" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "想先做哪一步？" })).getByRole("button", { name: "建立拍攝清單" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("已選步驟");
+    first.unmount();
+
+    const restored = render(<CampaignPlanCard {...props}/>);
+    const suggestion = screen.getByRole("group", { name: "下一步建議" });
+    expect(suggestion).toHaveTextContent("已選步驟");
+    expect(suggestion).toHaveTextContent("建立拍攝清單");
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "建立拍攝清單" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).not.toHaveTextContent("已選步驟");
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原完成" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("已選步驟");
+    expect(client.currentNextStep("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBe("shots");
+    restored.unmount();
+
+    render(<CampaignPlanCard {...props}/>);
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("已選步驟");
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
   });
 
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
