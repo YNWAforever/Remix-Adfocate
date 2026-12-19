@@ -2099,6 +2099,7 @@ it("uses a confirmed angle for the first step and a new brief, leaving existing 
     expect(direction()).toContain("開場句：" + hook);
     const original = direction();
     fireEvent.click(screen.getByRole("tab", { name: "討論" }));
+    click("編輯創作方向");
     click("修改活動角度");
     click("以附近大學生可能會問的問題開場，再用活動資料解答。");
     click("使用這個角度");
@@ -2156,8 +2157,12 @@ it("remembers confirmed angle and hook when returning to the same preview thread
     view.unmount();
 
     view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
-    const restoredAngle = await screen.findByRole("button", { name: "修改活動角度" });
-    expect(restoredAngle).toHaveTextContent(angle);
+    const summary = await screen.findByRole("button", { name: "編輯創作方向" });
+    expect(summary).toHaveTextContent(hook);
+    expect(summary).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "修改開場句" })).toBeNull();
+    fireEvent.click(summary);
+    expect(screen.getByRole("button", { name: "修改活動角度" })).toHaveTextContent(angle);
     expect(screen.getByRole("button", { name: "修改開場句" })).toHaveTextContent(hook);
     fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
     const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
@@ -2167,7 +2172,7 @@ it("remembers confirmed angle and hook when returning to the same preview thread
 
     h.detail = structuredClone(base);
     view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
-    await screen.findByRole("button", { name: "修改活動角度" });
+    fireEvent.click(await screen.findByRole("button", { name: "編輯創作方向" }));
     click("修改開場句");
     click("清除開場句");
     expect(review.campaignPlan.currentDirection("thread")).toMatchObject({ angle, hook: null });
