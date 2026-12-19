@@ -153,4 +153,37 @@ describe("review campaign plan client", () => {
     client.remove({ threadId: "thread-a", expectedRevision: edited.revision });
     expect(client.isPlanMinimized("thread-a", edited.id, edited.campaignVersion)).toBe(false);
   });
+
+  it("remembers an explicit next step per plan, keeps it through unrelated edits, and clears it when it stops being eligible", () => {
+    const client = createReviewCampaignPlanClient();
+    const twoOpen = [{ id: "one", text: "Draft the caption", done: false }, { id: "two", text: "Create the shot list", done: false }];
+    const saved = client.save({ threadId: "thread-a", brandId: null, expectedRevision: 0, reference, draft: { steps: twoOpen } });
+    expect(client.currentNextStep("thread-a", saved.id, saved.campaignVersion)).toBeNull();
+    client.saveNextStep({ threadId: "thread-a", planId: saved.id, campaignVersion: saved.campaignVersion, stepId: "two" });
+    expect(client.currentNextStep("thread-a", saved.id, saved.campaignVersion)).toBe("two");
+    expect(client.currentNextStep("thread-b", saved.id, saved.campaignVersion)).toBeNull();
+    expect(client.currentNextStep("thread-a", "other-plan", saved.campaignVersion)).toBeNull();
+    client.saveNextStep({ threadId: "thread-a", planId: "other-plan", campaignVersion: saved.campaignVersion, stepId: "one" });
+    expect(client.currentNextStep("thread-a", saved.id, saved.campaignVersion)).toBe("two");
+
+    const toggled = client.toggle({ threadId: "thread-a", expectedRevision: saved.revision, stepId: "one", done: true });
+    expect(client.currentNextStep("thread-a", toggled.id, toggled.campaignVersion)).toBe("two");
+    const edited = client.save({ threadId: "thread-a", brandId: null, expectedRevision: toggled.revision, reference, draft: { steps: twoOpen } });
+    expect(client.currentNextStep("thread-a", edited.id, edited.campaignVersion)).toBe("two");
+    const removedChoice = client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: edited.revision, reference,
+      draft: { steps: [{ id: "one", text: "Draft the caption", done: false }] },
+    });
+    expect(client.currentNextStep("thread-a", removedChoice.id, removedChoice.campaignVersion)).toBeNull();
+
+    client.saveNextStep({ threadId: "thread-a", planId: removedChoice.id, campaignVersion: removedChoice.campaignVersion, stepId: "one" });
+    const completed = client.toggle({ threadId: "thread-a", expectedRevision: removedChoice.revision, stepId: "one", done: true });
+    expect(client.currentNextStep("thread-a", completed.id, completed.campaignVersion)).toBeNull();
+    const nextReference = { ...reference, campaignVersion: "campaign:creator-studio:4444444444444444" };
+    const replaced = client.save({ threadId: "thread-a", brandId: null, expectedRevision: completed.revision, reference: nextReference, draft: { steps: twoOpen } });
+    client.saveNextStep({ threadId: "thread-a", planId: replaced.id, campaignVersion: replaced.campaignVersion, stepId: "two" });
+    expect(client.currentNextStep("thread-a", replaced.id, replaced.campaignVersion)).toBe("two");
+    client.remove({ threadId: "thread-a", expectedRevision: replaced.revision });
+    expect(client.currentNextStep("thread-a", replaced.id, replaced.campaignVersion)).toBeNull();
+  });
 });
