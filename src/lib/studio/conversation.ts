@@ -9,7 +9,7 @@ function topicSignals(text: string): StudioTopic[] {
   if (/積分|獎賞|兌換|收益|錢包|\b(?:points|point history|rewards?|redeem|earnings?|wallet)\b/i.test(account)) topics.push("rewards");
   if (/成效|表現|觸及|互動率|檢討|分析|analytics|performance|engagement|review my post/i.test(text)) topics.push("performance");
   if (/任務|退修|接單|交稿|\b(?:missions?|deliverables?|submissions?)\b/i.test(text)) topics.push("missions");
-  if (/文案|腳本|短片|開場|拍攝清單|改寫|\b(?:captions?|scripts?|reels?|hooks?|shot list|rewrite)\b/i.test(text)) topics.push("creation");
+  if (/文案|腳本|短片|開場|拍攝清單|輪播|改寫|\b(?:captions?|scripts?|reels?|hooks?|shot list|carousels?|rewrite)\b/i.test(text)) topics.push("creation");
   return topics;
 }
 
@@ -37,6 +37,7 @@ export function followUps(messages: readonly Pick<StudioMessage, "role" | "conte
       ["caption", caption], ["script", script],
       ["shot list", tx("整理拍攝清單", "Make a shot list")],
       ["hooks", tx("建議三個開場白", "Suggest three hooks")],
+      ["carousel", tx("規劃輪播內容", "Plan a carousel")],
     ];
     return [angle, ...steps.filter(([task]) => !requested.includes(task)).map(([, label]) => label)];
   });
@@ -129,12 +130,14 @@ const skillPipeline: Record<CreativeTask, { zh: string; en: string }> = {
   script: { zh: "整理拍攝清單", en: "Build the shot list" },
   "shot list": { zh: "建議三個開場白", en: "Suggest three hooks" },
   hooks: { zh: "改成 IG 文案", en: "Turn this into an IG caption" },
+  carousel: { zh: "把輪播內容寫成 IG 文案", en: "Turn this carousel into an IG caption" },
 };
 
 // A lenient detector for an assistant answer's primary format. Unlike
 // `creativeTasks`, this is not rejected when the answer mentions other
 // formats in passing; the first, most concrete format wins.
 function answerFormat(content: string): CreativeTask | undefined {
+  if (/輪播|\b(?:carousels?|slide deck)\b/i.test(content)) return "carousel";
   if (/拍攝清單|鏡頭清單|\b(?:shot lists?|plan the shots)\b/i.test(content)) return "shot list";
   if (/腳本|分鏡稿|短片|\b(?:scripts?|screenplays?|reel script|30-second)\b/i.test(content)) return "script";
   if (/開場白|開場句|\b(?:hooks?)\b/i.test(content)) return "hooks";
