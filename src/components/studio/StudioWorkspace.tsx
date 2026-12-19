@@ -346,7 +346,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const restoreFindFocus = useRef(false);
   const [following, setFollowing] = useState(true);
   const [selection, setSelection] = useState<{ answer: string; base: string; items: string[]; mixing: boolean } | null>(null);
-  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection } | null>(null);
+  const [beforeAddition, setBeforeAddition] = useState<{ input: string; selection: typeof selection; onUndo?: () => void } | null>(null);
   const [tooLong, setTooLong] = useState(false);
   const [memorySuggestion, setMemorySuggestion] = useState<MemorySuggestionState | null>(null);
   const memoryEditingId = memorySuggestion?.phase === "edit" ? memorySuggestion.messageId : null;
@@ -395,6 +395,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
   const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
+  const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
   const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
@@ -411,10 +412,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
   const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
-  const lastSentPlanStep = useRef<{ planId: string; stepId: string } | null>(null);
-  const linkedDraftStep = linkedPlanStep && activeCampaignPlan && linkedPlanStep.planId === activeCampaignPlan.id
-    ? activeCampaignPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
+  const lastSentPlanStep = useRef<{ planId: string; stepId: string; campaignVersion: string } | null | undefined>(undefined);
+  const matchingPlan = campaignContext && activeCampaignPlan?.campaignId === campaignContext.id
+    && activeCampaignPlan.campaignVersion === campaignContext.contextVersion ? activeCampaignPlan : null;
+  const linkedDraftStep = linkedPlanStep && matchingPlan && linkedPlanStep.planId === matchingPlan.id
+    ? matchingPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
     : null;
+  const activeCampaignAngle = campaignAngle && matchingPlan && campaignAngle.planId === matchingPlan.id
+    && campaignAngle.campaignVersion === matchingPlan.campaignVersion ? campaignAngle.text : null;
+  useEffect(() => {
+    if (!activeCampaignAngle) setCampaignAngle(null);
+    if (!linkedDraftStep) setLinkedPlanStep(null);
+  }, [activeCampaignAngle, linkedDraftStep]);
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
@@ -723,7 +732,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
-    if (linkedDraftStep && linkedPlanStep) lastSentPlanStep.current = linkedPlanStep;
+    if (linkedDraftStep && linkedPlanStep && matchingPlan) {
+      lastSentPlanStep.current = { ...linkedPlanStep, campaignVersion: matchingPlan.campaignVersion };
+    }
     else if (pendingChat?.message !== message) lastSentPlanStep.current = null;
     setLinkedPlanStep(null);
     const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
@@ -937,12 +948,13 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setAcceptedEdit(null);
     setCopiedFromVersion(null);
     const sources = activeSources.slice(0,8);
-    const direction = campaignContext
+    const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
+    const direction = (campaignContext
       ? tx(
           `活動方向：${campaignContext.title}\n目標：${campaignContext.objective}\n受眾：${campaignContext.audience}${campaignContext.deadline ? `\n截止日期：${campaignContext.deadline}` : ""}\n先用真實體驗交代觀眾想知道的問題。`,
           `Campaign direction: ${campaignContext.title}\nGoal: ${campaignContext.objective}\nAudience: ${campaignContext.audience}${campaignContext.deadline ? `\nDeadline: ${campaignContext.deadline}` : ""}\nStart with a real experience and the audience's question.`,
         )
-      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`);
+      : tx(`創作方向：${detail.thread.title}\n先用真實體驗交代觀眾想知道的問題。`,`Creative direction: ${detail.thread.title}\nStart with a real experience and the audience's question.`)) + angleNote;
     const campaignPlan = campaignContext && (campaignContext.deliverables.length || campaignContext.keyFacts.length)
       ? [
           campaignContext.deliverables.length
@@ -953,8 +965,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             : "",
         ].filter(Boolean).join("\n\n")
       : "";
-    const campaignProgress = activeCampaignPlan && campaignContext && activeCampaignPlan.campaignVersion === campaignContext.contextVersion
-      ? campaignPlanBriefSection(activeCampaignPlan, lang === "en" ? "en" : "zh")
+    const campaignProgress = matchingPlan
+      ? campaignPlanBriefSection(matchingPlan, lang === "en" ? "en" : "zh")
       : "";
     setSections([
       { id:crypto.randomUUID(),text:direction,sourceIds:[] },
@@ -1116,7 +1128,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     ? {
         id: previousMessage.id,
         message: previousMessage.content,
-        stepId: pendingPlan && activeCampaignPlan && pendingPlan.planId === activeCampaignPlan.id ? pendingPlan.stepId : null,
+        stepId: pendingPlan === undefined ? undefined
+          : pendingPlan && matchingPlan && pendingPlan.planId === matchingPlan.id
+            && pendingPlan.campaignVersion === matchingPlan.campaignVersion ? pendingPlan.stepId : null,
       } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
@@ -1219,10 +1233,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       setMemorySuggestion({ ...draft, saving: false, error: message });
     }
   }
-  function appendToDraft(text: string) {
+  function appendToDraft(text: string, onUndo?: () => void) {
     const next = extendDraft(input, text);
     if (next === null) return false;
-    setBeforeAddition({ input, selection: active });
+    setBeforeAddition({ input, selection: active, onUndo });
     replaceInput(next);
     setSelection(null);
     setTooLong(false);
@@ -1230,9 +1244,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     return true;
   }
 
-  function insertCampaignRequest(text: string, stepId: string) {
-    if (busy || !appendToDraft(text)) return false;
-    setLinkedPlanStep(activeCampaignPlan ? { planId: activeCampaignPlan.id, stepId } : null);
+  function insertCampaignRequest(text: string, stepId: string, onUndo: () => void) {
+    if (busy || !matchingPlan || !appendToDraft(text, onUndo)) return false;
+    setLinkedPlanStep({ planId: matchingPlan.id, stepId });
     if (!split) setTab("chat");
     requestAnimationFrame(() => {
       const field = composer.current;
@@ -1565,6 +1579,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         <button type="button" className="cs-quiet" onClick={() => {
           replaceInput(beforeAddition.input);
           setSelection(beforeAddition.selection);
+          beforeAddition.onUndo?.();
           setBeforeAddition(null);
           setLinkedPlanStep(null);
           setTooLong(false);
@@ -1587,6 +1602,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {review?.campaignPlan && <CampaignPlanCard client={review.campaignPlan} threadId={detail.thread.id}
         brandId={detail.thread.brand_id ?? null} campaign={campaignContext} deferProposal={campaignSuggestionOpen}
         pendingReply={pendingReply} requestDisabled={busy} onUseRequest={insertCampaignRequest}
+        campaignAngle={activeCampaignAngle} onCampaignAngleChange={text => setCampaignAngle(text && matchingPlan
+          ? { planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, text } : null)}
         onPlanChange={setActiveCampaignPlan} onDismiss={() => composer.current?.focus({ preventScroll: true })}/>}
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={detail.thread.brand_id ?? null} suggestion={campaignSuggestion}
         threadId={detail.thread.id} suggestionMessageId={lastUser?.id}

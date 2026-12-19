@@ -61,6 +61,62 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("region", { name: "活動計劃建議" })).toHaveTextContent("週末早午餐及試飲 · 4 個建議步驟");
   });
 
+  it("guides the creator to the first unfinished step right after confirming and carries the chosen angle", () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current} campaignAngle="先問附近大學生"/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
+    expect(screen.getByRole("button", { name: "查看步驟" })).toBeVisible();
+    const suggestion = screen.getByRole("group", { name: "下一步建議" });
+    expect(suggestion).toHaveTextContent("撰寫文案");
+    fireEvent.click(within(suggestion).getByRole("button", { name: "檢視要求" }));
+    expect(screen.getByRole("textbox", { name: "下一步訊息" })).toHaveValue(
+      "請協助我完成下一個活動步驟：「撰寫文案」。截止日期是 2026-12-20。"
+      + "請使用已確認的活動背景，缺少的資料先問我。\n\n活動角度：先問附近大學生",
+    );
+  });
+
+  it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    const props = { client, threadId: "thread-a", brandId: null, campaign: current };
+    const view = render(<CampaignPlanCard {...props}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = () => screen.getByRole("textbox", { name: "下一步訊息" });
+    fireEvent.change(request(), { target: { value: "保留這個修改" } });
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    fireEvent.click(screen.getByRole("button", { name: "收起步驟" }));
+    expect(request()).toHaveValue("保留這個修改");
+    view.rerender(<CampaignPlanCard {...props} campaign={null}/>);
+    expect(screen.queryByRole("button", { name: "加入對話" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "查看步驟" }));
+    expect(screen.getByRole("checkbox", { name: "撰寫文案" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "移除計劃" })).toBeVisible();
+    view.rerender(<CampaignPlanCard {...props}/>);
+    expect(screen.queryByRole("textbox", { name: "下一步訊息" })).toBeNull();
+    expect(screen.getByRole("button", { name: "檢視要求" })).toBeVisible();
+  });
+
+  it("lets the creator dismiss and restore the first-step suggestion before expanding the plan", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    await client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }] },
+    });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    const suggestion = screen.getByRole("group", { name: "下一步建議" });
+    fireEvent.click(within(suggestion).getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
+  });
+
   it("lets the creator edit, reorder, remove, add and confirm steps, then track progress across edits", async () => {
     const client = createReviewCampaignPlanClient();
     render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={context()}/>);
@@ -232,7 +288,7 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(message).toHaveFocus());
     fireEvent.change(message, { target: { value: "請先問我營業時間，再幫我整理拍攝清單。" } });
     fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
-    expect(onUseRequest).toHaveBeenCalledWith("請先問我營業時間，再幫我整理拍攝清單。", "shot-list");
+    expect(onUseRequest).toHaveBeenCalledWith("請先問我營業時間，再幫我整理拍攝清單。", "shot-list", expect.any(Function));
     expect(onUseRequest).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("textbox", { name: "下一步訊息" })).toBeNull();
     expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
@@ -290,9 +346,13 @@ describe("CampaignPlanCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("請先填寫訊息再加入對話。");
     expect(message).toHaveFocus();
     expect(onUseRequest).not.toHaveBeenCalled();
+    fireEvent.change(message, { target: { value: "文".repeat(501) } });
+    fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("500");
+    expect(onUseRequest).not.toHaveBeenCalled();
     fireEvent.change(message, { target: { value: "幫我核對重要資料" } });
     fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
-    expect(onUseRequest).toHaveBeenCalledWith("幫我核對重要資料", "review");
+    expect(onUseRequest).toHaveBeenCalledWith("幫我核對重要資料", "review", expect.any(Function));
     expect(screen.getByRole("alert")).toHaveTextContent("你的訊息草稿太長");
     expect(message).toBeVisible();
     expect(message).toHaveFocus();
@@ -377,6 +437,9 @@ describe("CampaignPlanCard", () => {
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
       pendingReply={{ id: "marker", message: request }}/>);
     expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("建立拍攝清單");
+    view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
+      pendingReply={{ id: "unlinked", message: request, stepId: null }}/>);
+    expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
     view.rerender(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}
       pendingReply={{ id: "edited", message: request.replace("建立拍攝清單", "整理拍攝清單") }}/>);
     expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();

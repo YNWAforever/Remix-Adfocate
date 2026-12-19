@@ -1,0 +1,45 @@
+.cs-campaign-plan .cs-campaign-angle-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: start;
+  padding: 5px 9px;
+  border: 1px solid #ead8e4;
+  border-radius: 16px;
+  background: white;
+  color: #7b3158;
+  font-weight: 600;
+}
+.cs-campaign-angle-trigger svg { flex: none; width: 14px; height: 14px; }
+.cs-campaign-angle-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-campaign-angle-trigger:hover { background: #f8eaf3; }
+.cs-dialog.cs-campaign-angle-dialog { max-width: min(480px, 94vw); }
+.cs-campaign-angle-dialog .cs-angle-options {
+  display: grid;
+  gap: 8px;
+  padding: 4px clamp(14px, 4vw, 24px) 16px;
+}
+.cs-angle-options > button,
+.cs-angle-options textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 12px;
+  background: white;
+  color: var(--a-ink);
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cs-angle-options > button { font-size: 14px; cursor: pointer; }
+.cs-angle-options > button:is(:hover, [aria-pressed="true"]) { border-color: #d673ae; background: #fcf0f7; }
+.cs-angle-options > button:focus-visible,
+.cs-angle-options textarea:focus { outline: 2px solid var(--a-magenta); outline-offset: 1px; }
+.cs-angle-options textarea { font-size: 16px; resize: vertical; margin-top: 4px; }
+.cs-dialog.cs-campaign-angle-dialog footer { flex-shrink: 0; flex-wrap: wrap; padding: 12px clamp(12px, 4vw, 24px); }
+.cs-campaign-angle-dialog footer .cs-quiet { margin-right: auto; }

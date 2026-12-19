@@ -19,6 +19,7 @@ import {
   type CampaignPlanReference,
   type CampaignPlanStep,
 } from "@/lib/studio/campaignPlan";
+import { CampaignAngleCard } from "./CampaignAngleCard";
 import { useStudioText } from "./StudioPrimitives";
 import "./campaign-plan.css";
 
@@ -37,8 +38,10 @@ type CampaignPlanProps = {
   deferProposal?: boolean;
   requestDisabled?: boolean;
   pendingReply?: { id: string; message: string; stepId?: string | null } | null;
+  campaignAngle?: string | null;
+  onCampaignAngleChange?: (text: string | null) => void;
   onPlanChange?: (plan: CampaignPlan | null) => void;
-  onUseRequest?: (request: string, stepId: string) => boolean;
+  onUseRequest?: (request: string, stepId: string, onUndo: () => void) => boolean;
   onDismiss?: () => void;
 };
 
@@ -50,7 +53,7 @@ export function CampaignPlanCard(props: CampaignPlanProps) {
   return <CampaignPlanEditor key={JSON.stringify([props.threadId, props.brandId])} {...props}/>;
 }
 
-function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
+function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal = false, requestDisabled = false, pendingReply, campaignAngle, onCampaignAngleChange, onPlanChange, onUseRequest, onDismiss }: CampaignPlanProps) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh";
@@ -107,10 +110,10 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     else if (target === "add") addButton.current?.focus({ preventScroll: true });
     else if (target === "keep") keepButton.current?.focus({ preventScroll: true });
     else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
-    else if (target === "next-review") nextReviewButton.current?.focus({ preventScroll: true });
+    else if (target === "next-review") nextReviewButton.current?.focus();
     else if (target === "reply") replyDoneButton.current?.focus({ preventScroll: true });
     else if (target === "request") {
-      requestField.current?.focus({ preventScroll: true });
+      requestField.current?.focus();
       requestField.current?.setSelectionRange(requestField.current.value.length, requestField.current.value.length);
     }
     else if (target.startsWith("step:")) {
@@ -127,30 +130,34 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   const dirty = editing ? campaignPlanFingerprint(editing.draft) !== campaignPlanFingerprint(editing.baseline) : false;
   const version = campaign?.contextVersion ?? null;
-  const outdated = Boolean(plan && campaign && campaign.contextVersion !== plan.campaignVersion);
+  const matchesCampaign = Boolean(plan && campaign && plan.campaignId === campaign.id && plan.campaignVersion === version);
+  const outdated = Boolean(plan && campaign && !matchesCampaign);
+  useEffect(() => {
+    if (!matchesCampaign) resetRequest();
+  }, [matchesCampaign]);
   const visibleProposal = Boolean(campaign && !plan && !editing && !deferProposal && version
     && version !== dismissedVersion && !client.isDismissed(threadId, version));
   const doneCount = plan?.steps.filter(step => step.done).length ?? 0;
   const nextStep = plan ? nextCampaignPlanStep(plan) : null;
   const nextStepKey = plan && nextStep ? `${plan.id}:${nextStep.id}` : null;
-  const activeDeadline = plan && campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
-  const nextSuggestionVisible = Boolean(expanded && plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
-    && !outdated && doneCount > 0 && doneCount < plan.steps.length && !confirmRemove);
-  const canRestoreSuggestion = Boolean(expanded && plan && nextStep && nextStepKey && suggestionUndo === nextStepKey
-    && suppressedNextKey === nextStepKey && !outdated && doneCount > 0 && doneCount < plan.steps.length
+  const activeDeadline = matchesCampaign ? campaign?.deadline ?? null : null;
+  const nextSuggestionVisible = Boolean(plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
+    && matchesCampaign && !confirmRemove);
+  const canRestoreSuggestion = Boolean(plan && nextStep && nextStepKey && suggestionUndo === nextStepKey
+    && suppressedNextKey === nextStepKey && matchesCampaign
     && !confirmRemove && !requestStepId);
-  const replyStep = plan && pendingReply && pendingReply.id !== dismissedReplyId && !editing && !outdated && !requestStepId
-    ? (pendingReply.stepId
-      ? plan.steps.find(step => !step.done && step.id === pendingReply.stepId) ?? null
-      : campaignPlanStepForRequest(pendingReply.message, plan))
+  // Older preview replies lack step metadata. An explicit null means the creator unlinked the draft.
+  const trackedStep = plan && pendingReply && !editing && matchesCampaign && !requestStepId
+    ? (pendingReply.stepId === undefined
+      ? campaignPlanStepForRequest(pendingReply.message, plan)
+      : plan.steps.find(step => !step.done && step.id === pendingReply.stepId) ?? null)
     : null;
+  const replyStep = pendingReply?.id === dismissedReplyId ? null : trackedStep;
   const canUndoCompletion = Boolean(plan && completionUndo && completionUndo.planId === plan.id
     && completionUndo.revision === plan.revision
     && plan.steps.some(step => step.id === completionUndo.stepId && step.done));
-  const canUndoDismiss = Boolean(plan && pendingReply && dismissedReplyUndo === pendingReply.id && dismissedReplyId === pendingReply.id
-    && !editing && !outdated && !requestStepId && (pendingReply.stepId
-      ? plan.steps.some(step => !step.done && step.id === pendingReply.stepId)
-      : Boolean(campaignPlanStepForRequest(pendingReply.message, plan))));
+  const canUndoDismiss = Boolean(trackedStep && pendingReply && dismissedReplyUndo === pendingReply.id
+    && dismissedReplyId === pendingReply.id);
 
   function resetRequest() {
     setRequestStepId(null);
@@ -437,13 +444,11 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   }
 
   function reviewNextRequest() {
-    if (!plan || !nextStep) return;
-    const deadline = campaign && campaign.contextVersion === plan.campaignVersion ? campaign.deadline : null;
-    setRequestText(suggestCampaignNextRequest(nextStep, locale, deadline));
+    if (!nextStep || !matchesCampaign) return;
+    setRequestText(suggestCampaignNextRequest(nextStep, locale, activeDeadline, campaignAngle));
     setRequestStepId(nextStep.id);
     setRequestError("");
     setError("");
-    setExpanded(true);
     focusAfter.current = "request";
   }
 
@@ -472,14 +477,22 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   }
 
   function useNextRequest() {
-    if (!nextStep || !nextStepKey || requestDisabled) return;
+    if (!nextStep || !nextStepKey || !matchesCampaign || requestStepId !== nextStep.id || requestDisabled) return;
     const request = requestText.trim();
     if (!request) {
       setRequestError(tx("請先填寫訊息再加入對話。", "Write a message before adding it to chat."));
       requestField.current?.focus();
       return;
     }
-    const added = onUseRequest ? onUseRequest(request, nextStep.id) : true;
+    const limit = CAMPAIGN_NEXT_REQUEST_LIMITS.request;
+    if (Array.from(request).length > limit) {
+      setRequestError(tx(`請將要求縮短至 ${limit} 個字元以內。`, `Shorten the request to ${limit} characters or fewer.`));
+      requestField.current?.focus();
+      return;
+    }
+    const added = onUseRequest?.(request, nextStep.id, () => {
+      setSuppressedNextKey(current => current === nextStepKey ? null : current);
+    }) ?? true;
     if (!added) {
       setRequestError(tx("你的訊息草稿太長。請縮短後再加入這則要求。", "Your message draft is too long. Shorten it before adding this request."));
       requestField.current?.focus();
@@ -642,39 +655,42 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         </ol>
         {!confirmRemove && plan.steps.length > 0 && doneCount === plan.steps.length
           && <p className="cs-campaign-plan-done" role="status">{tx("所有步驟已完成。", "All steps are done.")}</p>}
-        {canRestoreSuggestion && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreSuggestion}>
-          <Undo2 aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
-        </button>}
-        {nextSuggestionVisible && nextStep && (requestStepId === nextStep.id
-          ? <div className="cs-campaign-plan-request">
-              <label htmlFor={requestId}>{tx("下一步訊息", "Message for this step")}</label>
-              <textarea ref={requestField} id={requestId} rows={4} value={requestText}
-                maxLength={CAMPAIGN_NEXT_REQUEST_LIMITS.request}
-                placeholder={tx("可以改成你慣用的說法。", "Edit this request in your own words.")}
-                onChange={event => { setRequestText(event.target.value); setRequestError(""); }}/>
-              {requestError && <p className="cs-campaign-plan-error" role="alert">{requestError}</p>}
-              <div className="cs-campaign-plan-footer">
-                <button type="button" className="cs-campaign-plan-secondary" onClick={cancelNextRequest}>{tx("取消", "Cancel")}</button>
-                <div className="cs-campaign-plan-footer-actions">
-                  <button type="button" className="cs-campaign-plan-primary" disabled={requestDisabled} onClick={useNextRequest}>
-                    <Check aria-hidden="true"/>{tx("加入對話", "Add to chat")}
-                  </button>
-                </div>
+      </div>}
+      {campaign && matchesCampaign && onCampaignAngleChange && !requestStepId && !confirmRemove
+        && ((nextSuggestionVisible && !replyStep) || campaignAngle) && <CampaignAngleCard key={campaign.contextVersion}
+          campaign={campaign} angle={campaignAngle ?? null} onChange={onCampaignAngleChange}/>}
+      {canRestoreSuggestion && <button type="button" className="cs-campaign-plan-secondary" onClick={restoreSuggestion}>
+        <Undo2 aria-hidden="true"/>{tx("復原建議", "Restore suggestion")}
+      </button>}
+      {nextSuggestionVisible && nextStep && (requestStepId === nextStep.id
+        ? <div className="cs-campaign-plan-request">
+            <label htmlFor={requestId}>{tx("下一步訊息", "Message for this step")}</label>
+            <textarea ref={requestField} id={requestId} rows={4} value={requestText}
+              placeholder={tx("可以改成你慣用的說法。", "Edit this request in your own words.")}
+              onChange={event => { setRequestText(event.target.value); setRequestError(""); }}/>
+            {requestError && <p className="cs-campaign-plan-error" role="alert">{requestError}</p>}
+            <div className="cs-campaign-plan-footer">
+              <button type="button" className="cs-campaign-plan-secondary" onClick={cancelNextRequest}>{tx("取消", "Cancel")}</button>
+              <div className="cs-campaign-plan-footer-actions">
+                <button type="button" className="cs-campaign-plan-primary" disabled={requestDisabled} onClick={useNextRequest}>
+                  <Check aria-hidden="true"/>{tx("加入對話", "Add to chat")}
+                </button>
               </div>
             </div>
-          : <div className="cs-campaign-plan-next" role="group" aria-label={tx("下一步建議", "Next-step suggestion")}>
-              <div className="cs-campaign-plan-next-copy">
-                <span>{tx("下一步", "Next up")}</span>
-                <strong>{nextStep.text}</strong>
-                {activeDeadline && <small>{tx(`截止日期 ${activeDeadline}`, `Deadline ${activeDeadline}`)}</small>}
-              </div>
-              <div className="cs-campaign-plan-next-actions">
-                <button type="button" className="cs-campaign-plan-secondary" onClick={suppressNextRequest}>{tx("先不用", "Not now")}</button>
-                <button ref={nextReviewButton} type="button" className="cs-campaign-plan-primary" onClick={reviewNextRequest}>{tx("檢視要求", "Review request")}</button>
-              </div>
-            </div>)}
-        {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
-        {confirmRemove
+          </div>
+        : !replyStep && <div className="cs-campaign-plan-next" role="group" aria-label={tx("下一步建議", "Next-step suggestion")}>
+          <div className="cs-campaign-plan-next-copy">
+            <span>{tx("下一步", "Next up")}</span>
+            <strong>{nextStep.text}</strong>
+            {activeDeadline && <small>{tx(`截止日期 ${activeDeadline}`, `Deadline ${activeDeadline}`)}</small>}
+          </div>
+          <div className="cs-campaign-plan-next-actions">
+            <button type="button" className="cs-campaign-plan-secondary" onClick={suppressNextRequest}>{tx("先不用", "Not now")}</button>
+            <button ref={nextReviewButton} type="button" className="cs-campaign-plan-primary" onClick={reviewNextRequest}>{tx("檢視要求", "Review request")}</button>
+          </div>
+        </div>)}
+      {error && <p className="cs-campaign-plan-error" role="alert">{error}</p>}
+      {expanded && (confirmRemove
           ? <div className="cs-campaign-plan-confirm">
               <p role="alert">{tx("移除這個活動計劃？已勾選的進度也會清除。", "Remove this campaign plan? Checked progress will also be cleared.")}</p>
               <div className="cs-campaign-plan-footer-actions">
@@ -689,8 +705,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
               <div className="cs-campaign-plan-footer-actions">
                 <button type="button" className="cs-campaign-plan-secondary" onClick={editPlan}>{tx("編輯計劃", "Edit plan")}</button>
               </div>
-            </footer>}
-      </div>}
+            </footer>)}
       </section>
     </>;
   }

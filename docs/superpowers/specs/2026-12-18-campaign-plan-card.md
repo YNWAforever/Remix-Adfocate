@@ -47,17 +47,26 @@ Each confirmed plan keeps the campaign identity and version it was created from.
 
 Removing campaign context leaves an existing plan available in the conversation. Saving or removing a campaign continues to preserve unsent chat text, messages, briefs and notes.
 
-## Next-step suggestions
+## Campaign angle
 
-After the creator completes at least one plan step, the expanded plan shows a next-step suggestion for the first unfinished step. The suggestion keeps the creator in the conversation and includes the active campaign deadline when the plan still matches that campaign.
+**Choose a campaign angle** opens a small dialog in the conversation. Studio offers three directions in English or Traditional Chinese based on confirmed campaign fields. The first explores a question the audience might ask. The second suggests a call to action tied to the goal. The third uses a complete short fact when available, otherwise a visual idea for the first channel or deliverable, or an everyday scene for the audience. Long facts are omitted to keep their qualifiers intact.
 
-- **Review request** opens an inline editor prefilled with a draft chat request built only from that step and the deadline. The creator can edit the wording before doing anything with it.
-- **Add to chat** appends the edited request to the composer through the existing draft-insertion helper. Existing unsent text is preserved on a new line, the composer receives focus at the end, and **Undo addition** restores the prior draft. If the combined text would exceed the 4,000-character composer limit, the request stays in its editor with an explanation.
+- Selecting a suggestion fills an editable field. The creator can also start with their own wording. Only **Use this angle** applies it. The normalized text must contain 1–180 characters.
+- Opening the chosen angle allows editing or clearing it. Cancel and Escape leave the confirmed choice alone. Focus returns to the angle button.
+- The choice lasts for the current plan and campaign version in the open conversation. Switching threads, refreshing, removing the plan or changing the campaign clears it. Progress and checklist edits on the same plan keep it.
+- It applies to future step requests and new shooting outlines. Existing composer text and brief sections remain editable snapshots. The angle never becomes a brand preference or a verified fact.
+
+## First and next steps
+
+Confirming the plan immediately shows the first unfinished step and any active deadline, even at zero progress and with the checklist collapsed. A pending reply confirmation takes priority. Removing the campaign or changing its version leaves manual checklist controls available and hides guidance tied to the previous details.
+
+- **Review request** prepares an editable message from the step, deadline and optional confirmed angle. Opening or closing the checklist keeps that draft intact. Empty requests and requests over 500 characters stay in the editor for correction.
+- **Add to chat** appends the edited request to the composer through the existing draft-insertion helper. Existing unsent text is preserved on a new line, the composer receives focus at the end, and **Undo addition** restores the prior draft and makes that step available again if it is still current. If the combined text would exceed the 4,000-character composer limit, the request stays in its editor with an explanation.
 - **Not now** hides the suggestion for that next step. Completing another step reveals the new first unfinished step. Unchecking a step that was previously dismissed or used makes its suggestion eligible again.
 - **Restore suggestion** brings back that same next step while it remains the first unfinished step. Changing the next step, editing the plan, or removing it clears the offer.
 - All steps complete shows a short completion status. A changed or outdated campaign suppresses next-step requests until the creator confirms a refreshed plan.
 
-The generated request asks for missing details to be clarified and makes no claims, promotions or scheduling commitments. In this preview slice, the request is only placed in the composer for review. Sending remains the creator's action.
+The generated request asks for missing details to be clarified. Studio adds no new claims, promotions or scheduling commitments. In this preview slice, the request is only placed in the composer for review. Sending remains the creator's action.
 
 ## Reply-linked step confirmation
 
@@ -74,7 +83,7 @@ When the creator chooses **Add to chat** for a suggested next step, the preview 
 
 Clearing the composer, using **Undo addition** or removing the step-link chip unlinks the draft. The chip stays hidden with the plan card while the narrow brief sheet is open and returns with the draft when the creator goes back to chat.
 
-For restored or older preview replies without tracked draft state, Studio falls back to matching the exact generated request marker and quoted unfinished step. If that marker or quoted wording is missing, the reply stays ordinary chat and does not claim a plan association.
+For older preview replies without tracked draft state, Studio falls back to matching the exact generated request marker and quoted unfinished step. A request explicitly unlinked in the current conversation stays unlinked even when it retains the original wording. If that marker or quoted wording is missing, the reply stays ordinary chat and does not claim a plan association.
 
 ## Brief handoff
 
@@ -98,4 +107,4 @@ On narrow layouts the brief opens as a full-height sheet. The plan and reply-rea
 
 ## Verification
 
-Focused unit and component tests cover starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking, brief formatting and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, keeping the chosen plan step linked through a full natural-language rewrite, clearing that link on undo, updating progress only after the creator confirms a reply, and carrying the current plan into an editable unsaved shooting outline without later silent rewrites. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
+Focused unit and component tests cover first-step guidance, angle choices and confirmation, version changes, editor limits, starter rules, validation, editing, reordering, focus, progress, removal, dismissal, next-step request preparation, reply linking, brief formatting and campaign-change recovery. Isolated workspace tests verify the card stays in the same conversation while preserving unsent text, restoring it through Undo addition, keeping the chosen plan step linked through a full natural-language rewrite, clearing that link on undo, updating progress only after the creator confirms a reply, and carrying the current plan into an editable unsaved shooting outline without later silent rewrites. Browser journeys verify English and Traditional Chinese at 320, 375, 768 and 1280 pixels with external requests blocked.
