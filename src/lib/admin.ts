@@ -917,7 +917,9 @@ export type AdminMission = {
   workspace_id: string;
   slug: string;
   title: string;
+  title_en?: string | null;
   description: string | null;
+  description_en?: string | null;
   category: string | null;
   mission_type: string;
   access_type: "open" | "application";
@@ -955,8 +957,10 @@ export type MissionDraftInput = {
   workspace_id: string;
   slug: string;
   title: string;
+  title_en?: string | null;
   mission_type: string;
   description?: string | null;
+  description_en?: string | null;
   category?: string | null;
   access_type?: "open" | "application";
   required_level?: string;

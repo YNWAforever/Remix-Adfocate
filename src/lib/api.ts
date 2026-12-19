@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { currentLocale } from "./i18n";
 
 // The active workspace slug, derived from the route (kocmax/$slug) at runtime
 // instead of hardcoded. Defaults to "demo" until a route sets it.
@@ -24,6 +25,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers: {
       "Content-Type": "application/json",
       "X-Workspace-Slug": workspaceSlug,
+      "X-Adfocate-Lang": currentLocale(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init.headers ?? {}),
     },

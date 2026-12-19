@@ -86,12 +86,39 @@ export function nextDuplicateSlug(base: string, existingSlugs: string[]): string
   }
 }
 
+export const MAX_TITLE_EN_LEN = 200;
+export const MAX_DESCRIPTION_EN_LEN = 5000;
+
+// Optional English copy of the title and description, shown to creators reading in English.
+function englishErrors(input: Pick<MissionInput, "title_en" | "description_en">): Record<string, string> {
+  const errors: Record<string, string> = {};
+  for (const [field, max] of [["title_en", MAX_TITLE_EN_LEN], ["description_en", MAX_DESCRIPTION_EN_LEN]] as const) {
+    const value = input[field];
+    if (value != null && typeof value !== "string") errors[field] = "格式無效";
+    else if (typeof value === "string" && value.trim().length > max) errors[field] = `不可超過 ${max} 字`;
+  }
+  return errors;
+}
+
+/** The English fields the caller sent, trimmed, with blanks stored as null. */
+export function englishFieldsForWrite(input: Pick<MissionInput, "title_en" | "description_en">): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const field of ["title_en", "description_en"] as const) {
+    if (!Object.prototype.hasOwnProperty.call(input, field)) continue;
+    const value = input[field];
+    out[field] = typeof value === "string" && value.trim() ? value.trim() : null;
+  }
+  return out;
+}
+
 export type MissionInput = {
   workspace_id?: string | null;
   slug?: string | null;
   title?: string | null;
+  title_en?: string | null;
   mission_type?: string | null;
   description?: string | null;
+  description_en?: string | null;
   category?: string | null;
   access_type?: string | null;
   required_level?: string | null;
@@ -186,6 +213,7 @@ export function validateMission(
   }
 
   Object.assign(errors, briefErrors(input));
+  Object.assign(errors, englishErrors(input));
 
   return { ok: Object.keys(errors).length === 0, errors };
 }
@@ -243,6 +271,7 @@ export function validateEdit(
   }
 
   Object.assign(errors, briefErrors(patch));
+  Object.assign(errors, englishErrors(patch));
 
   return { ok: Object.keys(errors).length === 0, errors };
 }
