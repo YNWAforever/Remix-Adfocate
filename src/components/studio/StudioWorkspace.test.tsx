@@ -1647,6 +1647,25 @@ it("keeps readable reply passages in private tab-local notes and inserts an edit
   expect(h.mutate).not.toHaveBeenCalled();
 });
 
+it("keeps only the highlighted passage from a formatted assistant reply",async()=>{
+  h.detail={...h.detail!,messages:[
+    {id:"a-passage",role:"assistant",content:"**只保留這段** 不包括其他內容。",created_at:"2026-12-16"},
+  ]};
+  render(<StudioWorkspace threadId="thread"/>);
+  const passage=screen.getByText("只保留這段",{selector:"strong"});
+  const range=document.createRange();
+  range.selectNodeContents(passage);
+  const selection=window.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const keep=screen.getByRole("button",{name:"保留為筆記"});
+  fireEvent.mouseDown(keep);
+  fireEvent.click(keep);
+  fireEvent.click(screen.getByRole("tab",{name:"筆記"}));
+  expect(screen.getByRole("textbox",{name:"筆記 1"})).toHaveValue("只保留這段");
+  selection.removeAllRanges();
+});
+
 it("opens the fixture Memory Hub from chat without losing the unsent note", async()=>{
   const restore=mockStudioDialog();
   const review=createReviewClient();
