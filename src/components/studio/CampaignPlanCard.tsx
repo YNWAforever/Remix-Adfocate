@@ -101,6 +101,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [pickingNextStep, setPickingNextStep] = useState(false);
   const [directionExpanded, setDirectionExpanded] = useState(false);
   const [minimized, setMinimized] = useState(false);
+  const foldRestored = useRef(false);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -210,7 +211,15 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   }, [campaign?.contextVersion]);
   useEffect(() => {
     if (!plan || !matchesCampaign || outdated) setMinimized(false);
-  }, [plan, matchesCampaign, outdated]);
+    if (plan && campaign && !matchesCampaign) {
+      client.setPlanMinimized({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, minimized: false });
+    }
+  }, [campaign, client, matchesCampaign, outdated, plan, threadId]);
+  useEffect(() => {
+    if (foldRestored.current || !plan || !campaign) return;
+    foldRestored.current = true;
+    if (matchesCampaign && client.isPlanMinimized(threadId, plan.id, plan.campaignVersion)) setMinimized(true);
+  }, [campaign, client, matchesCampaign, plan, threadId]);
 
   useEffect(() => {
     onCampaignButton?.(matchesCampaign && onOpenCampaign ? campaignButton.current : null);
@@ -416,6 +425,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         draft: editing.draft,
       });
       setPlan(saved);
+      setMinimized(false);
       setEditing(null);
       setExpanded(false);
       setConfirmRemove(false);
@@ -531,11 +541,13 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
 
   function minimizePlan() {
     setMinimized(true);
+    if (plan) client.setPlanMinimized({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, minimized: true });
     focusAfter.current = "expand-plan";
   }
 
   function expandPlan() {
     setMinimized(false);
+    if (plan) client.setPlanMinimized({ threadId, planId: plan.id, campaignVersion: plan.campaignVersion, minimized: false });
     focusAfter.current = "minimize-plan";
   }
 

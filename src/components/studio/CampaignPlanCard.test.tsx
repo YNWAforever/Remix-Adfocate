@@ -311,6 +311,30 @@ describe("CampaignPlanCard", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "復原上次儲存" })).toBeNull());
   });
 
+  it("restores a minimized plan after remount and opens an updated campaign for review", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    client.save({
+      threadId: "thread-a", brandId: null, expectedRevision: 0, reference: reference(current),
+      draft: { steps: [{ id: "caption", text: "撰寫文案", done: false }] },
+    });
+    const first = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    fireEvent.click(screen.getByRole("button", { name: "收起活動計劃" }));
+    expect(client.isPlanMinimized("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBe(true);
+    first.unmount();
+
+    const restored = render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={current}/>);
+    await waitFor(() => expect(screen.getByRole("button", { name: "展開活動計劃" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "收起活動計劃" })).toBeNull();
+    restored.unmount();
+
+    const updated = context({ title: "週末早午餐及試飲", revision: 2, updatedAt: "2026-12-19T00:00:00Z" });
+    render(<CampaignPlanCard client={client} threadId="thread-a" brandId={null} campaign={updated}/>);
+    await waitFor(() => expect(screen.getByText(/活動背景已更新/)).toBeVisible());
+    expect(screen.getByRole("button", { name: "收起活動計劃" })).toBeVisible();
+    expect(client.isPlanMinimized("thread-a", client.current("thread-a")!.id, current.contextVersion)).toBe(false);
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();
