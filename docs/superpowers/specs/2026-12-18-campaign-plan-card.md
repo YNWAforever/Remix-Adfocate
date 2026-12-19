@@ -88,6 +88,7 @@ The active plan header includes a small upward-chevron control with a visible **
 - A reply-ready confirmation stays visible above the minimized header if a reply finishes while the plan is folded. The creator can still explicitly mark that step done or dismiss the prompt. Progress updates in the visible header, and Undo completion becomes available again when the body is expanded.
 - Changing to an outdated campaign automatically expands the body so the update notice cannot remain hidden. Removing the plan resets the folded state.
 - Sending from the composer is unaffected by folding or expanding the plan. The request-completion focus fix keeps composer focus on **Add to chat** even when the direction summary remounts after the request editor closes.
+- On screens up to 580px wide, the plan header action row uses 42px-minimum controls so undo, steps, minimize and expand remain reliable touch targets alongside the labelled header.
 
 ## One campaign control
 
