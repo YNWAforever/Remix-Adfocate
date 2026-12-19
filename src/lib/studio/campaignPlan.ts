@@ -40,6 +40,14 @@ export type CampaignPlan = Readonly<{
   updatedAt: string;
 }>;
 
+/** Tab-local preview preference bound to one confirmed plan and campaign version. */
+export type CampaignPlanDirection = Readonly<{
+  planId: string;
+  campaignVersion: string;
+  angle: string;
+  hook: string | null;
+}>;
+
 export type CampaignPlanClient = {
   current(threadId: string): CampaignPlan | null;
   isDismissed(threadId: string, campaignVersion: string): boolean;
@@ -59,6 +67,9 @@ export type CampaignPlanClient = {
     done: boolean;
   }): CampaignPlan;
   remove(input: { threadId: string; expectedRevision: number }): void;
+  currentDirection(threadId: string): CampaignPlanDirection | null;
+  saveDirection(input: { threadId: string; planId: string; campaignVersion: string; angle: string; hook: string | null }): void;
+  clearDirection(threadId: string): void;
 };
 
 export type CampaignPlanIssue = "required" | "too-many" | "empty" | "too-long" | "duplicate";
