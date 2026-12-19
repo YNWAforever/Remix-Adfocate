@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ListChecks, Plus, Trash2, Undo2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/studio/campaignPlan";
 import { CampaignAngleCard } from "./CampaignAngleCard";
 import { CampaignHookCard } from "./CampaignHookCard";
+import { CampaignStepPicker } from "./CampaignStepPicker";
 import { useStudioText } from "./StudioPrimitives";
 import "./campaign-plan.css";
 
@@ -68,6 +69,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const keepButton = useRef<HTMLButtonElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const nextReviewButton = useRef<HTMLButtonElement>(null);
+  const nextStepButton = useRef<HTMLButtonElement>(null);
   const replyDoneButton = useRef<HTMLButtonElement>(null);
   const requestField = useRef<HTMLTextAreaElement>(null);
   const fields = useRef(new Map<string, HTMLInputElement>());
@@ -84,6 +86,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const [movedStep, setMovedStep] = useState<{ id: string; from: number; to: number } | null>(null);
   const [suppressedNextKey, setSuppressedNextKey] = useState<string | null>(null);
   const [suggestionUndo, setSuggestionUndo] = useState<string | null>(null);
+  const [chosenNextStepId, setChosenNextStepId] = useState<string | null>(null);
+  const [pickingNextStep, setPickingNextStep] = useState(false);
   const [requestStepId, setRequestStepId] = useState<string | null>(null);
   const [requestText, setRequestText] = useState("");
   const [requestError, setRequestError] = useState("");
@@ -114,6 +118,7 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     else if (target === "keep") keepButton.current?.focus({ preventScroll: true });
     else if (target === "remove") removeButton.current?.focus({ preventScroll: true });
     else if (target === "next-review") nextReviewButton.current?.focus();
+    else if (target === "next-step-pick") nextStepButton.current?.focus();
     else if (target === "reply") replyDoneButton.current?.focus({ preventScroll: true });
     else if (target === "request") {
       requestField.current?.focus();
@@ -126,7 +131,11 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
         field.setSelectionRange(field.value.length, field.value.length);
       }
     }
-  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId, dismissedVersion]);
+  }, [editing, plan, expanded, confirmRemove, suppressedNextKey, requestStepId, dismissedReplyId, dismissedVersion, pickingNextStep]);
+  useEffect(() => {
+    if (!plan) return;
+    setChosenNextStepId(current => current && plan.steps.some(step => step.id === current && !step.done) ? current : null);
+  }, [plan]);
   useEffect(() => {
     if (offerUndo && offerUndo !== campaign?.contextVersion) setOfferUndo(null);
   }, [offerUndo, campaign?.contextVersion]);
@@ -141,7 +150,11 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
   const visibleProposal = Boolean(campaign && !plan && !editing && !deferProposal && version
     && version !== dismissedVersion && !client.isDismissed(threadId, version));
   const doneCount = plan?.steps.filter(step => step.done).length ?? 0;
-  const nextStep = plan ? nextCampaignPlanStep(plan) : null;
+  const firstUnfinishedStep = plan ? nextCampaignPlanStep(plan) : null;
+  const chosenStep = plan && chosenNextStepId ? plan.steps.find(step => step.id === chosenNextStepId && !step.done) ?? null : null;
+  const nextStep = chosenStep ?? firstUnfinishedStep;
+  const usingChosenStep = Boolean(chosenStep);
+  const unfinishedSteps = plan?.steps.filter(step => !step.done) ?? [];
   const nextStepKey = plan && nextStep ? `${plan.id}:${nextStep.id}` : null;
   const activeDeadline = matchesCampaign ? campaign?.deadline ?? null : null;
   const nextSuggestionVisible = Boolean(plan && nextStep && nextStepKey && nextStepKey !== suppressedNextKey
@@ -378,10 +391,14 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done });
       if (!done && suppressedNextKey === `${plan.id}:${stepId}`) setSuppressedNextKey(null);
+      if (done && chosenNextStepId === stepId) setChosenNextStepId(null);
       setPlan(updated);
       setCompletionUndo(done ? { planId: updated.id, stepId, revision: updated.revision } : null);
       setDismissedReplyUndo(null);
-      if (suppressedNextKey && suppressedNextKey !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) {
+      const chosenStillUnfinished = chosenNextStepId && chosenNextStepId !== stepId
+        && updated.steps.some(step => step.id === chosenNextStepId && !step.done) ? chosenNextStepId : null;
+      const suggestedAfter = chosenStillUnfinished ?? nextCampaignPlanStep(updated)?.id ?? "";
+      if (suppressedNextKey && suppressedNextKey !== `${updated.id}:${suggestedAfter}`) {
         setSuppressedNextKey(null);
         setSuggestionUndo(null);
       }
@@ -396,10 +413,12 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     if (!plan) return;
     try {
       const updated = client.toggle({ threadId, expectedRevision: plan.revision, stepId, done: true });
+      if (chosenNextStepId === stepId) setChosenNextStepId(null);
       setPlan(updated);
       setCompletionUndo({ planId: updated.id, stepId, revision: updated.revision });
       setDismissedReplyUndo(null);
-      if (suggestionUndo && suggestionUndo !== `${updated.id}:${nextCampaignPlanStep(updated)?.id ?? ""}`) setSuggestionUndo(null);
+      const suggestedAfter = chosenNextStepId && chosenNextStepId !== stepId ? chosenNextStepId : nextCampaignPlanStep(updated)?.id ?? "";
+      if (suggestionUndo && suggestionUndo !== `${updated.id}:${suggestedAfter}`) setSuggestionUndo(null);
       setExpanded(true);
       setError("");
       focusAfter.current = "heading";
@@ -444,6 +463,22 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
     setDismissedReplyId(null);
     setDismissedReplyUndo(null);
     focusAfter.current = "reply";
+  }
+
+  function chooseNextStep(stepId: string) {
+    if (!plan || !plan.steps.some(step => step.id === stepId && !step.done)) return;
+    setChosenNextStepId(stepId === firstUnfinishedStep?.id ? null : stepId);
+    setPickingNextStep(false);
+    setSuppressedNextKey(null);
+    setSuggestionUndo(null);
+    resetRequest();
+    setError("");
+    focusAfter.current = "next-review";
+  }
+
+  function closeStepPicker() {
+    setPickingNextStep(false);
+    focusAfter.current = "next-step-pick";
   }
 
   function reviewNextRequest() {
@@ -691,8 +726,14 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
           </div>
         : !replyStep && <div className="cs-campaign-plan-next" role="group" aria-label={tx("下一步建議", "Next-step suggestion")}>
           <div className="cs-campaign-plan-next-copy">
-            <span>{tx("下一步", "Next up")}</span>
-            <strong>{nextStep.text}</strong>
+            <span>{usingChosenStep ? tx("已選步驟", "Your pick") : tx("下一步", "Next up")}</span>
+            {unfinishedSteps.length > 1
+              ? <button ref={nextStepButton} type="button" className="cs-campaign-plan-next-pick" aria-haspopup="dialog"
+                  aria-label={tx(`選擇其他步驟，目前是${nextStep.text}`, `Choose another step, currently ${nextStep.text}`)}
+                  onClick={() => setPickingNextStep(true)}>
+                  <strong>{nextStep.text}</strong><ChevronDown aria-hidden="true"/>
+                </button>
+              : <strong>{nextStep.text}</strong>}
             {activeDeadline && <small>{tx(`截止日期 ${activeDeadline}`, `Deadline ${activeDeadline}`)}</small>}
           </div>
           <div className="cs-campaign-plan-next-actions">
@@ -718,6 +759,8 @@ function CampaignPlanEditor({ client, threadId, brandId, campaign, deferProposal
               </div>
             </footer>)}
       </section>
+      {pickingNextStep && nextStep && <CampaignStepPicker steps={unfinishedSteps} selectedId={nextStep.id}
+        onSelect={chooseNextStep} onClose={closeStepPicker}/>}
     </>;
   }
 

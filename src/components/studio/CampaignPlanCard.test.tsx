@@ -129,6 +129,62 @@ describe("CampaignPlanCard", () => {
     expect((screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement).value).not.toContain(hook);
   });
 
+  it("lets the creator choose another unfinished step and keeps the confirmed direction through reply completion", async () => {
+    const client = createReviewCampaignPlanClient();
+    const current = context();
+    const onUseRequest = vi.fn(() => true);
+    const angle = "先從十點開門說起";
+    const hook = "十點開門，剛好趕上週末早午餐";
+    const props = { client, threadId: "thread-a", brandId: null, campaign: current, campaignAngle: angle, campaignHook: hook, onUseRequest };
+    const view = render(<CampaignPlanCard {...props}/>);
+    fireEvent.click(screen.getByRole("button", { name: "檢視計劃" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認計劃" }));
+    const chooser = () => screen.getByRole("button", { name: /^選擇其他步驟，目前是/ });
+    expect(chooser()).toHaveAccessibleName("選擇其他步驟，目前是撰寫文案");
+    fireEvent.click(chooser());
+    let dialog = screen.getByRole("dialog", { name: "想先做哪一步？" });
+    expect(within(dialog).getByRole("button", { name: "撰寫文案" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(chooser()).toHaveFocus());
+
+    fireEvent.click(chooser());
+    dialog = screen.getByRole("dialog", { name: "想先做哪一步？" });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "撰寫文案" })).toHaveFocus());
+    fireEvent.click(within(dialog).getByRole("button", { name: "建立拍攝清單" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "檢視要求" })).toHaveFocus());
+    const suggestion = screen.getByRole("group", { name: "下一步建議" });
+    expect(suggestion).toHaveTextContent("已選步驟");
+    expect(suggestion).toHaveTextContent("建立拍攝清單");
+    expect(suggestion).not.toHaveTextContent("撰寫文案");
+    const chosen = client.current("thread-a")?.steps.find(step => step.text === "建立拍攝清單");
+    if (!chosen) throw new Error("Missing chosen step");
+    fireEvent.click(within(suggestion).getByRole("button", { name: "先不用" }));
+    expect(screen.queryByRole("group", { name: "下一步建議" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "復原建議" }));
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("建立拍攝清單");
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("已選步驟");
+
+    fireEvent.click(screen.getByRole("button", { name: "檢視要求" }));
+    const request = screen.getByRole("textbox", { name: "下一步訊息" }) as HTMLTextAreaElement;
+    expect(request.value).toContain("建立拍攝清單");
+    expect(request.value).toContain(`活動角度：${angle}`);
+    expect(request.value).toContain(`開場：${hook}`);
+    fireEvent.click(screen.getByRole("button", { name: "加入對話" }));
+    expect(onUseRequest).toHaveBeenCalledWith(expect.stringContaining(hook), chosen.id, expect.any(Function));
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("0 / 4 已完成");
+
+    view.rerender(<CampaignPlanCard {...props} pendingReply={{ id: "reply-alt", message: "請先問我細節，再整理拍攝清單。", stepId: chosen.id }}/>);
+    expect(screen.getByRole("region", { name: "計劃步驟回覆" })).toHaveTextContent("完成「建立拍攝清單」？");
+    fireEvent.click(screen.getByRole("button", { name: "標記為完成" }));
+    expect(client.current("thread-a")?.steps.find(step => step.id === chosen.id)?.done).toBe(true);
+    expect(screen.getByRole("region", { name: "活動計劃" })).toHaveTextContent("1 / 4 已完成");
+    expect(screen.queryByRole("region", { name: "計劃步驟回覆" })).toBeNull();
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("撰寫文案");
+    expect(screen.getByRole("group", { name: "下一步建議" })).toHaveTextContent("下一步");
+  });
+
   it("preserves a first request across checklist toggles and removes it when the campaign goes away", () => {
     const client = createReviewCampaignPlanClient();
     const current = context();
