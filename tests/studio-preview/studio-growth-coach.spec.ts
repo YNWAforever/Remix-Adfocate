@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+
+for (const width of [320, 375, 768, 1280]) {
+  for (const en of [false, true]) {
+    test(`${en ? "English" : "Chinese"} growth snapshot turns stored results into editable questions at ${width}px`, async ({ page, baseURL }) => {
+      const errors: string[] = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("dialog", dialog => void dialog.accept());
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.goto("/creator");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const start = field(en ? "What would you like to ask?" : "想問甚麼？");
+      const snapshot = page.getByRole("region", { name: en ? "Your growth snapshot" : "你的成長快照" });
+      await expect(snapshot).toBeVisible();
+      await expect(snapshot).toContainText(en ? "Sample data" : "示例資料");
+      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Recent performance" : "最近內容表現") })).toContainText("186");
+      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Brand feedback" : "品牌任務評語") })).toContainText(en ? "on-screen captions" : "加上字幕");
+      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Sponsor readiness" : "品牌合作準備") })).toContainText(en ? "3 of 4" : "3/4");
+      expect(await snapshot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+
+      // A question adds to an existing unsent draft and can be undone.
+      const ownDraft = en ? "My own note" : "我自己的筆記";
+      await start.fill(ownDraft);
+      await snapshot.getByRole("button", { name: new RegExp(en ? "Recent performance" : "最近內容表現") }).click();
+      await expect(start).toHaveValue(en ? "My own note\nWhat's working in my recent content?" : "我自己的筆記\n我最近邊啲內容表現最好？");
+      await expect(start).toBeFocused();
+      await button(en ? "Undo" : "還原").click();
+      await expect(start).toHaveValue(ownDraft);
+
+      for (const step of ["performance", "feedback", "sponsor"] as const) {
+        const current = page.getByRole("region", { name: en ? "Your growth snapshot" : "你的成長快照" });
+        if (!(await current.isVisible())) await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
+        await current.getByRole("button", { name: new RegExp(en
+          ? (step === "performance" ? "Recent performance" : step === "feedback" ? "Brand feedback" : "Sponsor readiness")
+          : (step === "performance" ? "最近內容表現" : step === "feedback" ? "品牌任務評語" : "品牌合作準備")) }).click();
+        await expect(start).toBeFocused();
+        const prompt = await start.inputValue();
+        expect(prompt).not.toBe("");
+        await start.press("Enter");
+        const answer = page.locator(".cs-answer").last();
+        await expect(answer).toBeVisible({ timeout: 15000 });
+        if (step === "performance") {
+          await expect(answer).toContainText(en ? "186 public interactions" : "186 次公開互動");
+          await expect(answer).toContainText(en ? "83 public interactions" : "83 次公開互動");
+          await expect(answer).toContainText(en ? "does not include views, shares or saves" : "未提供觀看次數、分享或珍藏");
+        } else if (step === "feedback") {
+          await expect(answer).toContainText(en ? "on-screen captions" : "加上字幕");
+          await expect(answer).toContainText(en ? "Reviewed 3 submissions" : "已審核 3 次提交");
+        } else {
+          await expect(answer).toContainText(en ? "3 of 4 sponsorship readiness steps" : "已完成 3/4 項品牌合作準備");
+          await expect(answer).toContainText(en ? "does not decide mission eligibility" : "唔保證品牌");
+        }
+      }
+      expect(errors).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+}

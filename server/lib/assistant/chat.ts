@@ -137,7 +137,7 @@ export const MAX_STUDIO_TOOL_CALLS = 8;
 
 export async function runAssistant(
   client: Pick<SupabaseClient, "rpc" | "from">,
-  input: { query: string; locale: string; workspace: string | null; history: ChatMessage[]; assistContext?: unknown; studioContext?: StudioAssistantContext; studioBrandId?: string | null; historyChanged?: boolean; unconnectedSkills?: readonly string[]; campaignProjection?: StudioCampaignTurn },
+  input: { query: string; locale: string; workspace: string | null; creatorId?: string; history: ChatMessage[]; assistContext?: unknown; studioContext?: StudioAssistantContext; studioBrandId?: string | null; historyChanged?: boolean; unconnectedSkills?: readonly string[]; campaignProjection?: StudioCampaignTurn },
   deps: Deps = {},
 ): Promise<AssistantResult> {
   if (deps.approvedPlan && (!input.studioContext || !deps.provider || deps.provider === liveProvider)) {
@@ -276,7 +276,7 @@ export async function runAssistant(
           const cached = toolResultCache.get(cacheKey);
           if (cached !== undefined) toolResult = cached;
           else {
-            try { toolResult = await runToolFn(call.name, call.arguments, client, { workspaceId: input.workspace, brandId: input.studioBrandId }); }
+            try { toolResult = await runToolFn(call.name, call.arguments, client, { workspaceId: input.workspace, brandId: input.studioBrandId, ...(input.creatorId ? { creatorId: input.creatorId } : {}) }); }
             catch { toolResult = "error: tool unavailable"; }
             if (!toolResult.startsWith("error:")) toolResultCache.set(cacheKey, toolResult);
           }

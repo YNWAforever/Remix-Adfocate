@@ -14,6 +14,8 @@ import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
+import { GrowthCoachCard } from "./GrowthCoachCard";
+import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioRecentThreads } from "./StudioRecentThreads";
 import { StudioRewardCard } from "./StudioRewardCard";
@@ -67,8 +69,8 @@ export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } 
   </div>;
 }
 
-export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
-  onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void;
+export function StudioStarter({ onLoginRequired, brandId, onCreate, growth }: {
+  onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void; growth?: CreatorGrowthOverview | null;
 } = {}) {
   const review = useStudioReview();
   const actions = useStudioActions();
@@ -89,6 +91,28 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
     setBeforeAddition(null);
     setPicks([]);
     setTooLong(false);
+  }
+  function askCoach(text: string) {
+    if (!prompt.trim()) {
+      edit(text);
+    } else {
+      const next = extendDraft(prompt, text);
+      if (next === null) {
+        setTooLong(true);
+        questionRef.current?.focus();
+        return;
+      }
+      setBeforeAddition({ draft, picks, priorMission: missionId });
+      setDraft(next);
+      setPicks([]);
+      setTooLong(false);
+    }
+    requestAnimationFrame(() => {
+      const field = questionRef.current;
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
   }
   const command = useStudioCommand<StudioThread>();
   const intent = useRef<{ fingerprint: string; id: string } | null>(null);
@@ -197,6 +221,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
   }
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
+    {growth && <GrowthCoachCard overview={growth} onAsk={askCoach}/>}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}
       <textarea id="studio-question" ref={questionRef} rows={3}
@@ -213,7 +238,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate }: {
             event.preventDefault(); void start();
           }
         }}
-        placeholder={tx("講講你的想法，例如幫我寫一段新店開張的 IG 文案…", "Describe your idea, like an Instagram post for a new café…")}
+        placeholder={tx("問問你的表現、品牌評語或下一個想法…", "Ask about your results, brand feedback or an idea…")}
       />
       {tooLong && <p role="alert" className="cs-overflow">
         {tx("請先縮短草稿，再加入內容。原文已保留。", "Shorten your draft to add this idea. Your text is unchanged.")}
