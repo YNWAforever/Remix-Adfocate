@@ -22,6 +22,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Recent performance" : "最近內容表現") })).toContainText("186");
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Brand feedback" : "品牌任務評語") })).toContainText(en ? "on-screen captions" : "加上字幕");
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Sponsor readiness" : "品牌合作準備") })).toContainText(en ? "3 of 4" : "3/4");
+      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Trends & keywords" : "趨勢與關鍵字") })).toContainText(en ? "3 matching Hong Kong signals" : "3 個相符訊號");
       expect(await snapshot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
       // A question adds to an existing unsent draft and can be undone.
@@ -33,12 +34,13 @@ for (const width of [320, 375, 768, 1280]) {
       await button(en ? "Undo" : "還原").click();
       await expect(start).toHaveValue(ownDraft);
 
-      for (const step of ["performance", "feedback", "sponsor"] as const) {
+      for (const step of ["performance", "feedback", "sponsor", "signals"] as const) {
         const current = page.getByRole("region", { name: en ? "Your growth snapshot" : "你的成長快照" });
         if (!(await current.isVisible())) await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
-        await current.getByRole("button", { name: new RegExp(en
-          ? (step === "performance" ? "Recent performance" : step === "feedback" ? "Brand feedback" : "Sponsor readiness")
-          : (step === "performance" ? "最近內容表現" : step === "feedback" ? "品牌任務評語" : "品牌合作準備")) }).click();
+        const row = en
+          ? ({ performance: "Recent performance", feedback: "Brand feedback", sponsor: "Sponsor readiness", signals: "Trends & keywords" } as const)[step]
+          : ({ performance: "最近內容表現", feedback: "品牌任務評語", sponsor: "品牌合作準備", signals: "趨勢與關鍵字" } as const)[step];
+        await current.getByRole("button", { name: new RegExp(row) }).click();
         await expect(start).toBeFocused();
         const prompt = await start.inputValue();
         expect(prompt).not.toBe("");
@@ -52,9 +54,14 @@ for (const width of [320, 375, 768, 1280]) {
         } else if (step === "feedback") {
           await expect(answer).toContainText(en ? "on-screen captions" : "加上字幕");
           await expect(answer).toContainText(en ? "Reviewed 3 submissions" : "已審核 3 次提交");
-        } else {
+        } else if (step === "sponsor") {
           await expect(answer).toContainText(en ? "3 of 4 sponsorship readiness steps" : "已完成 3/4 項品牌合作準備");
           await expect(answer).toContainText(en ? "does not decide mission eligibility" : "唔保證品牌");
+        } else {
+          await expect(answer).toContainText(en ? "880 searches" : "880 次搜尋");
+          await expect(answer).toContainText(en ? "128 mentions" : "128 次提及");
+          await expect(answer).toContainText(en ? "Mention counts are not search volume" : "提及次數唔等於搜尋量");
+          await expect(answer).toContainText(en ? "not live market data" : "唔係即時市場數據");
         }
       }
       expect(errors).toEqual([]);

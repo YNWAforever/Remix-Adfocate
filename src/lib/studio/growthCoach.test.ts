@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import {
   buildCreatorGrowthOverview,
   detectGrowthCoachTopic,
@@ -44,6 +45,7 @@ describe("creator growth overview", () => {
       },
     });
     expect(overview.sponsor).toMatchObject({ completed: 4, total: 4, focus: null });
+    expect(overview.signals).toEqual({ state: "unavailable" });
     const zh = growthCoachCopy(overview, "zh-HK").performance;
     expect(zh.headline).toContain("186");
     expect(zh.answer).toContain("@islandcoffee.hk");
@@ -115,13 +117,64 @@ describe("creator growth overview", () => {
     expect(growthCoachCopy(fresh, "zh-HK").sponsor.answer).toContain("唔保證品牌");
   });
 
-  it("recognizes the three growth questions in both languages", () => {
+  it("formats only source-qualified sample signals with explicit metrics, freshness and an offline boundary", () => {
+    const overview = createSampleGrowthOverview();
+    expect(overview.signals.state).toBe("available");
+    if (overview.signals.state !== "available") throw new Error("sample signals unavailable");
+    expect(overview.signals.items.filter(item => item.locale === "zh-HK").map(item => [item.kind, item.label, item.measure.name])).toEqual([
+      ["topic", "週末咖啡店探店", "mention_count"], ["keyword", "手沖咖啡", "search_volume"], ["question", "香港有邊間安靜嘅手沖咖啡店？", "mention_count"],
+    ]);
+    const zh = growthCoachCopy(overview, "zh-HK").signals;
+    expect(zh.headline).toContain("離線示例");
+    expect(zh.headline).toContain("3 個相符訊號");
+    expect(zh.answer).toContain("880 次搜尋");
+    expect(zh.answer).toContain("128 次提及");
+    expect(zh.answer).toContain("走勢上升");
+    expect(zh.answer).toContain("2026-12-14 → 2026-12-20");
+    expect(zh.answer).toContain("Adfocate offline sample");
+    expect(zh.answer).toContain("提及次數唔等於搜尋量");
+    expect(zh.answer).toContain("唔係即時市場數據");
+    expect(zh.answer.split("\n").find(line => line.includes("手沖咖啡"))).not.toContain("走勢");
+    const en = growthCoachCopy(overview, "en").signals;
+    expect(en.headline).toContain("Offline sample");
+    expect(en.answer).toContain("880 searches");
+    expect(en.answer).toContain("128 mentions");
+    expect(en.answer).toContain("rising");
+    expect(en.answer).toContain("Audience question");
+    expect(en.answer).toContain("Mention counts are not search volume");
+    expect(en.answer).toContain("not live market data");
+    expect(en.answer.split("\n").find(line => line.includes("pour-over coffee"))).not.toContain("rising");
+  });
+
+  it("keeps relative-interest, rank and stale-only coverage honest", () => {
+    const observation = (measure: Record<string, unknown>, observedAt = "2026-12-20T08:15:00.000Z") => ({
+      kind: "keyword", label: "pour-over coffee", locale: "en-HK", region: "HK",
+      windowStart: "2026-12-14T00:00:00.000Z", windowEnd: "2026-12-20T08:00:00.000Z", observedAt,
+      source: { provider: "Approved sample", dataset: "hk-coffee", query: "coffee Hong Kong", url: null }, measure,
+      direction: measure.name === "relative_interest" ? "falling" : null, sampleSize: null, topics: ["coffee"], limitation: null,
+    });
+    const profile = { locale: "en-HK" as const, region: "HK", interests: ["coffee"] };
+    const relative = growthCoachCopy(buildCreatorGrowthOverview(input({ signals: { observations: [observation({ name: "relative_interest", value: 72.5, unit: "index" })], audiences: [profile] } })), "en").signals.answer;
+    expect(relative).toContain("72.5/100 relative interest");
+    expect(relative).toContain("falling");
+    expect(relative).not.toContain("searches");
+    const ranked = growthCoachCopy(buildCreatorGrowthOverview(input({ signals: { observations: [observation({ name: "rank", value: 6, unit: "position" })], audiences: [profile] } })), "en").signals.answer;
+    expect(ranked).toContain("rank 6");
+    expect(ranked).not.toContain("mentions");
+    const oldObservation = observation({ name: "mention_count", value: 8, unit: "mentions" }, "2026-12-10T08:15:00.000Z");    const stale = buildCreatorGrowthOverview(input({ signals: { observations: [{ ...oldObservation, windowStart: "2026-12-03T00:00:00.000Z", windowEnd: "2026-12-09T08:00:00.000Z" }], audiences: [profile] } }));
+    expect(stale.signals).toMatchObject({ state: "available", items: [{ stale: true }] });
+    expect(growthCoachCopy(stale, "en").signals.answer).toContain("No fresh, source-qualified signals");
+    expect(growthCoachCopy(stale, "en").signals.answer).toContain("will not fill the gap with generic hashtags");
+  });
+  it("recognizes the four growth questions in both languages", () => {
     expect(detectGrowthCoachTopic("我最近邊啲內容表現最好？")).toBe("performance");
     expect(detectGrowthCoachTopic("What's working in my recent content?")).toBe("performance");
     expect(detectGrowthCoachTopic("品牌給我咩評語？我應該改善邊一點？")).toBe("feedback");
     expect(detectGrowthCoachTopic("What feedback have brands given me, and what should I improve?")).toBe("feedback");
     expect(detectGrowthCoachTopic("我準備好接品牌贊助未？下一步應該做咩？")).toBe("sponsor");
     expect(detectGrowthCoachTopic("How ready am I for a brand sponsorship, and what should I do next?")).toBe("sponsor");
+    expect(detectGrowthCoachTopic("而家有咩趨勢、熱門話題同關鍵字值得我試？")).toBe("signals");
+    expect(detectGrowthCoachTopic("Which trends, topics and keywords are worth testing for me right now?")).toBe("signals");
     expect(detectGrowthCoachTopic("幫我寫一篇咖啡店文案")).toBeNull();
   });
 });

@@ -468,23 +468,26 @@ it.each(["en","zh-HK"])("previews edits without changing the earlier answer or p
 });
 
 it.each([
-  ["en", ["What's working in my recent content?", "What feedback have brands given me, and what should I improve?", "How ready am I for a brand sponsorship, and what should I do next?"],
+  ["en", ["What's working in my recent content?", "What feedback have brands given me, and what should I improve?", "How ready am I for a brand sponsorship, and what should I do next?", "Which trends, topics and keywords are worth testing for me right now?"],
     [/186 public interactions/, /83 public interactions/, /does not include views, shares or saves/],
     [/Add on-screen captions/, /Reviewed 3 submissions/],
-    [/3 of 4 sponsorship readiness steps/, /Verify social account|Verified social account/, /does not decide mission eligibility|does not decide mission eligibility/]],
-  ["zh-HK", ["我最近邊啲內容表現最好？", "品牌給我咩評語？我應該改善邊一點？", "我準備好接品牌贊助未？下一步應該做咩？"],
+    [/3 of 4 sponsorship readiness steps/, /Verify social account|Verified social account/, /does not decide mission eligibility|does not decide mission eligibility/],
+    [/880 searches/, /128 mentions/, /rising/, /not live market data/]],
+  ["zh-HK", ["我最近邊啲內容表現最好？", "品牌給我咩評語？我應該改善邊一點？", "我準備好接品牌贊助未？下一步應該做咩？", "而家有咩趨勢、熱門話題同關鍵字值得我試？"],
     [/186 次公開互動/, /83 次公開互動/, /未提供觀看次數、分享或珍藏/],
     [/加上字幕/, /已審核 3 次提交/],
-    [/已完成 3\/4 項品牌合作準備/, /社群帳號/, /唔保證品牌/]],
-] as const)("grounds scripted growth answers in the sample overview without inventing metrics (%s)", async (locale, prompts, performance, feedback, sponsor) => {
+    [/已完成 3\/4 項品牌合作準備/, /社群帳號/, /唔保證品牌/],
+    [/880 次搜尋/, /128 次提及/, /走勢上升/, /唔係即時市場數據/]],
+] as const)("grounds scripted growth answers in the sample overview without inventing metrics (%s)", async (locale, prompts, performance, feedback, sponsor, signals) => {
   const { request, reply } = createReviewClient();
-  const overview = await request<{sample:boolean;performance:{state:string};sponsor:{completed:number}}>("/studio/growth-overview");
-  expect(overview).toMatchObject({sample:true,performance:{state:"pattern"},sponsor:{completed:3}});
+  const overview = await request<{sample:boolean;performance:{state:string};sponsor:{completed:number};signals:{state:string;items:unknown[]}}>("/studio/growth-overview");
+  expect(overview).toMatchObject({sample:true,performance:{state:"pattern"},sponsor:{completed:3},signals:{state:"available"}});
+  expect(overview.signals.items).toHaveLength(6);
   const {result} = await request<{result:StudioThread}>("/studio/commands",{method:"POST",
     body:JSON.stringify({action:"create_thread",payload:{title:"My growth",topic:"performance",initialPrompt:prompts[0]}})});
   for (const [index, message] of prompts.entries()) {
     const {answer} = await reply({conversation_id:result.conversation_id,locale,message});
-    const expected = index === 0 ? performance : index === 1 ? feedback : sponsor;
+    const expected = index === 0 ? performance : index === 1 ? feedback : index === 2 ? sponsor : signals;
     for (const pattern of expected) expect(answer).toMatch(pattern);
   }
   const stats = await reply({conversation_id:result.conversation_id,locale,message:prompts[0]});

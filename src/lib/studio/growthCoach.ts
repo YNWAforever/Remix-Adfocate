@@ -1,4 +1,5 @@
 /** Read-only creator guidance derived from stored social snapshots and reviewed missions. */
+import { buildCreatorGrowthSignals, type CreatorGrowthSignals, type GrowthSignalAudience, type GrowthSignalMeasure } from "./growthSignals.js";
 export type GrowthCoachPlatform = "instagram" | "threads";
 export type GrowthCoachSyncStatus = "pending" | "synced" | "stale" | "failed" | "rate_limited";
 export type GrowthCoachPost = Readonly<{ postedAt: string | null; likeCount: number | null; commentCount: number | null }>;
@@ -31,6 +32,7 @@ export type GrowthCoachInput = Readonly<{
   categories: readonly string[];
   accounts: readonly GrowthCoachAccount[];
   reviews: readonly GrowthCoachReview[];
+  signals?: Readonly<{ observations: unknown; audiences: readonly GrowthSignalAudience[] }>;
 }>;
 
 export type GrowthPerformanceEvidence = Readonly<{
@@ -77,6 +79,7 @@ export type CreatorGrowthOverview = Readonly<{
   performance: GrowthCoachPerformance;
   feedback: GrowthCoachFeedback;
   sponsor: GrowthCoachSponsor;
+  signals: CreatorGrowthSignals;
 }>;
 
 const PLATFORMS: readonly GrowthCoachPlatform[] = ["instagram", "threads"];
@@ -187,17 +190,22 @@ export function buildCreatorGrowthOverview(input: GrowthCoachInput): CreatorGrow
   const accounts = input.accounts.map(cleanAccount).filter((account): account is GrowthCoachAccount => account !== null);
   const performance = performanceFrom(accounts);
   const feedback = feedbackFrom(input.reviews);
+  const generatedAt = timestamp(input.generatedAt) ?? new Date(0).toISOString();
+  const signals = input.signals
+    ? buildCreatorGrowthSignals(input.signals.observations, input.signals.audiences, generatedAt)
+    : { state: "unavailable" as const };
   return {
-    sample: input.sample === true, generatedAt: timestamp(input.generatedAt) ?? new Date(0).toISOString(),
-    performance, feedback, sponsor: sponsorFrom(accounts, input.categories, feedback, performance),
+    sample: input.sample === true, generatedAt,
+    performance, feedback, sponsor: sponsorFrom(accounts, input.categories, feedback, performance), signals,
   };
 }
 
-export type GrowthCoachTopic = "performance" | "feedback" | "sponsor";
+export type GrowthCoachTopic = "performance" | "feedback" | "sponsor" | "signals";
 export type GrowthCoachLocale = "zh-HK" | "en";
 export type GrowthCoachCopy = Readonly<Record<GrowthCoachTopic, Readonly<{ label: string; headline: string; prompt: string; answer: string }>>>;
 
 export function detectGrowthCoachTopic(message: string): GrowthCoachTopic | null {
+  if (/趨勢|熱門話題|關鍵字|what(?:'s| is) trending|trends?.{0,24}(?:topics?|keywords?)|topics?.{0,16}keywords?/i.test(message)) return "signals";
   if (/品牌贊助|贊助|sponsor(?:ship|s|ed)?\b|品牌合作.{0,12}(?:準備|機會)|ready.{0,20}brand.{0,15}(?:collab|partner)/i.test(message)) return "sponsor";
   if (/(?:品牌|審核|任務).{0,14}(?:評語|評價|回饋|點評)|what feedback have brands|brand feedback|reviewer feedback/i.test(message)) return "feedback";
   if (/最近.{0,12}(?:內容|貼文).{0,8}表現|(?:內容|貼文).{0,6}表現最好|what(?:'s| is) working in my (?:recent )?(?:content|posts)|how (?:is|are) my (?:recent )?(?:content|posts).{0,20}perform/i.test(message)) return "performance";
@@ -250,6 +258,27 @@ function focusAction(id: GrowthReadinessId | null, overview: CreatorGrowthOvervi
   };
   if (id) return (en ? english : zh)[id];
   return en ? "Review the current open missions and choose ones that fit your categories." : "查看目前開放的品牌任務，挑選符合你創作範疇的機會。";
+}
+
+function signalDate(value: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Hong_Kong", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value));
+  return `${parts.find(part => part.type === "year")?.value ?? ""}-${parts.find(part => part.type === "month")?.value ?? ""}-${parts.find(part => part.type === "day")?.value ?? ""}`;
+}
+function plainSignalText(value: string): string {
+  return Array.from(value).filter(char => !"\\`*_{}[]<>#|~".includes(char)).join("");
+}
+function signalKindLabel(kind: "topic" | "keyword" | "question", en: boolean): string {
+  const labels: Record<typeof kind, [string, string]> = {
+    topic: ["熱門話題", "Topic"], keyword: ["關鍵字", "Keyword"], question: ["受眾提問", "Audience question"],
+  };
+  return labels[kind][en ? 1 : 0];
+}
+function signalMeasureLabel(measure: GrowthSignalMeasure, en: boolean): string {
+  const value = measure.value.toLocaleString(en ? "en-HK" : "zh-HK");
+  if (measure.name === "search_volume") return en ? `${value} searches` : `${value} 次搜尋`;
+  if (measure.name === "relative_interest") return en ? `${value}/100 relative interest` : `相對興趣 ${value}/100`;
+  if (measure.name === "rank") return en ? `rank ${value}` : `排名第 ${value} 位`;
+  return en ? `${value} mentions` : `${value} 次提及`;
 }
 
 /** One deterministic wording source for the welcome card and scripted preview replies. */
@@ -321,6 +350,37 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
     ? `**Sponsor readiness**\n\n${s.completed} of ${s.total} sponsorship readiness steps complete.\n\n${labels.join("\n")}\n\n**Next step**\n${focusAction(s.focus, overview, true)}\n\nThis checks how complete your creator profile is. It does not decide mission eligibility or guarantee that a brand will choose you.`
     : `**品牌合作準備**\n\n已完成 ${s.completed}/${s.total} 項品牌合作準備。\n\n${labels.join("\n")}\n\n**下一步**\n${focusAction(s.focus, overview, false)}\n\n呢啲係完善創作者資料嘅建議，唔代表任務資格審批，亦唔保證品牌一定會邀請或選用你。`;
 
+  const signalLocale = locale === "en" ? "en-HK" : "zh-HK";
+  const signalItems = overview.signals.state === "available"
+    ? overview.signals.items.filter(item => item.locale === signalLocale && !item.stale).slice(0, 3)
+    : [];
+  let signalsHeadline: string;
+  let signalsAnswer: string;
+  if (signalItems.length) {
+    const regionLabel = signalItems[0].region === "HK" ? (en ? "Hong Kong" : "香港") : signalItems[0].region;
+    const samplePrefix = overview.sample ? (en ? "Offline sample · " : "離線示例 · ") : "";
+    signalsHeadline = `${samplePrefix}${en ? `${signalItems.length} matching ${regionLabel} signals, including “${short(signalItems[0].label, 30)}”` : `${regionLabel}有 ${signalItems.length} 個相符訊號，包括「${short(signalItems[0].label, 18)}」`}`;
+    const facts = signalItems.map((item, index) => {
+      const direction = item.direction ? ` · ${en ? item.direction : ({ rising: "走勢上升", steady: "走勢平穩", falling: "走勢回落" } as const)[item.direction]}` : "";
+      const sample = item.sampleSize !== null ? (en ? ` · sample ${item.sampleSize.toLocaleString("en-HK")}` : ` · 樣本 ${item.sampleSize.toLocaleString("zh-HK")}`) : "";
+      const source = en
+        ? `Source ${plainSignalText(item.source.provider)} · ${plainSignalText(item.source.dataset)} · query “${plainSignalText(item.source.query)}”`
+        : `來源 ${plainSignalText(item.source.provider)} · ${plainSignalText(item.source.dataset)} · 查詢「${plainSignalText(item.source.query)}」`;
+      const limit = item.limitation ? `\n   ${en ? "Limit" : "限制"} · ${plainSignalText(item.limitation)}` : "";
+      return `${index + 1}. **${signalKindLabel(item.kind, en)} · ${plainSignalText(item.label)}** · ${signalMeasureLabel(item.measure, en)}${direction}\n   ${source} · ${en ? "window" : "觀察期"} ${signalDate(item.windowStart)} → ${signalDate(item.windowEnd)}${sample} · ${en ? "observed" : "觀察於"} ${signalDate(item.observedAt)}${limit}`;
+    }).join("\n\n");
+    const boundary = overview.sample
+      ? (en ? "These are offline sample signals for reviewing the experience. They are not live market data, a representative Hong Kong survey or verified search demand." : "呢啲係用嚟檢視介面嘅離線示例訊號，唔係即時市場數據、全港代表樣本或已核實搜尋需求。")
+      : (en ? "These figures come from the named source and window. A topic or keyword appearing in the feed does not prove it will perform for your account." : "以上數字只來自所列來源同觀察期。內容出現在訊號來源，唔代表一定會為你帶來表現。");
+    signalsAnswer = en
+      ? `**Trends and keywords**\n\n${facts}\n\n**Why these fit you**\nFiltered to your stated creator interests, interface language and ${regionLabel} signals. Each figure keeps its source metric and unit. Mention counts are not search volume. A missing direction stays unknown.\n\n**Try one next step**\nPick one signal you can connect to something real you have seen or made. Answer the audience question in a short post using your own footage, then compare visible likes and comments with your usual posts. Do not promise results or turn a sample keyword into an endorsement claim.\n\n${boundary}`
+      : `**趨勢與關鍵字**\n\n${facts}\n\n**點解適合你**\n已按你設定嘅創作範疇、介面語言同${regionLabel}地區訊號篩選。每項數字保留來源自己嘅指標同單位：提及次數唔等於搜尋量，來源冇提供走勢方向就保持未知。\n\n**試一步**\n揀一個你真係見過或做得到嘅訊號，用自己拍嘅畫面回答入面嘅受眾提問，再同平時貼文嘅公開讚好及留言比較。唔好承諾成效，亦唔好將示例關鍵字當成品牌背書。\n\n${boundary}`;
+  } else {
+    signalsHeadline = en ? "No current source-qualified trend signals match your profile yet" : "暫時未有符合你創作範疇同地區嘅趨勢訊號";
+    signalsAnswer = en
+      ? "**Trends and keywords**\n\nNo fresh, source-qualified signals match your creator profile yet. I will not fill the gap with generic hashtags or invented search volumes."
+      : "**趨勢與關鍵字**\n\n暫時未有新鮮、附來源而且符合你創作範疇嘅訊號。我唔會用通用標籤或者虛構搜尋量填補空白。";
+  }
   return {
     performance: {
       label: en ? "Recent performance" : "最近內容表現", headline: performanceHeadline, answer: performanceAnswer,
@@ -333,6 +393,10 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
     sponsor: {
       label: en ? "Sponsor readiness" : "品牌合作準備", headline: sponsorHeadline, answer: sponsorAnswer,
       prompt: en ? "How ready am I for a brand sponsorship, and what should I do next?" : "我準備好接品牌贊助未？下一步應該做咩？",
+    },
+    signals: {
+      label: en ? "Trends & keywords" : "趨勢與關鍵字", headline: signalsHeadline, answer: signalsAnswer,
+      prompt: en ? "Which trends, topics and keywords are worth testing for me right now?" : "而家有咩趨勢、熱門話題同關鍵字值得我試？",
     },
   };
 }
