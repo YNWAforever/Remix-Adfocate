@@ -4,13 +4,14 @@ import type { StudioDetail } from "@/lib/studio/types";
 import { defaultBrand as approvedBrand, parseBrandProfile, type StudioBrand } from "@/lib/studio/brand";
 import { ApiError } from "@/lib/api";
 import * as api from "@/lib/api";
-import { briefDraftKey, composerDraftKey, readComposerDraft, writeBriefDraft } from "@/lib/studio/draftCache";
+import { briefDraftKey, composerDraftKey, readCachedBriefDraft, readComposerDraft, writeBriefDraft } from "@/lib/studio/draftCache";
+import { readLastWork, rememberLastWork, type StudioDraftScope } from "@/lib/studio/lastWork";
 import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
-vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string}})=><a href={to+(search?.c?"?c="+search.c:"")}>{children}</a>}));
+vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string;resume?:string}})=><a href={to+(search?.c?"?c="+search.c+(search.resume?"&resume="+search.resume:""):"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
@@ -1456,6 +1457,147 @@ it("searches all chats through the active brand and retains the query while pagi
   await waitFor(()=>expect(h.threadArgs.at(-1)?.[0]).toBe(1));
   expect(h.threadArgs.at(-1)?.[4]).toBe("咖啡");
   expect(search).toHaveValue("  咖啡  ");
+});
+
+describe("returning to last edited Studio work", () => {
+  const scope: StudioDraftScope = { workspace: api.getWorkspaceSlug(), owner: "creator-a", brandId: null };
+  const draftKey = () => briefDraftKey(scope.workspace, scope.owner, "thread");
+
+  it("records unsent chat, falls back to a dirty brief when chat clears, and retires accepted drafts", async () => {
+    render(<StudioWorkspace threadId="thread"/>);
+    const composer = screen.getByRole("textbox", { name: "繼續討論" });
+    fireEvent.change(composer, { target: { value: "Keep this thought" } });
+    expect(readLastWork(scope)).toMatchObject({ threadId: "thread", pane: "chat", brandId: null });
+    fireEvent.change(composer, { target: { value: "" } });
+    expect(readLastWork(scope)).toBeNull();
+
+    fireEvent.change(composer, { target: { value: "Keep this thought" } });
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "段落 2" }), { target: { value: "Revised direction" } });
+    expect(readLastWork(scope)).toMatchObject({ pane: "brief" });
+    fireEvent.click(screen.getByRole("button", { name: "放棄未保存的修改" }));
+    fireEvent.click(screen.getByRole("button", { name: "放棄修改" }));
+    expect(readLastWork(scope)).toMatchObject({ pane: "chat" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "討論" }));
+    h.chat.mockResolvedValue({ persistence: "saved", request_id: "sent-note", conversation_id: "conversation", answer: "Received" });
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    await waitFor(() => expect(readLastWork(scope)).toBeNull());
+    expect(h.chat).toHaveBeenCalledWith(expect.objectContaining({ message: "Keep this thought" }));
+  });
+
+  it("offers the older edited chat on return, opens its last pane, and preserves the other draft", () => {
+    const view = render(<StudioWorkspace threadId="thread"/>);
+    const composer = screen.getByRole("textbox", { name: "繼續討論" });
+    fireEvent.change(composer, { target: { value: "Keep my unsent note" } });
+    fireEvent.click(screen.getByRole("tab", { name: "簡報與成果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "段落 2" }), { target: { value: "My revised line" } });
+    view.unmount();
+    h.history = [{ id: "newer-thread", title: "Newer unrelated chat" }, { id: "thread", title: "Tea brief" }];
+    const home = render(<StudioWorkspace/>);
+    const recent = screen.getByRole("region", { name: "上次編輯的內容" });
+    expect(within(recent).getByText("未完成的簡報")).toBeVisible();
+    expect(within(recent).getByText("Tea brief")).toBeVisible();
+    expect(within(recent).getByRole("link", { name: "繼續編輯簡報" })).toHaveAttribute("href", "/creator?c=thread&resume=brief");
+    expect(within(recent).queryByText("Newer unrelated chat")).toBeNull();
+    home.unmount();
+
+    render(<StudioWorkspace threadId="thread"/>);
+    expect(screen.getByRole("tab", { name: "簡報與成果" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("textbox", { name: "段落 2" })).toHaveValue("My revised line");
+    fireEvent.click(screen.getByRole("tab", { name: "討論" }));
+    expect(screen.getByRole("textbox", { name: "繼續討論" })).toHaveValue("Keep my unsent note");
+  });
+
+  it("offers Continue chat for an unsent message and clears an invalid pointer on a missing thread", async () => {
+    const view = render(<StudioWorkspace threadId="thread"/>);
+    fireEvent.change(screen.getByRole("textbox", { name: "繼續討論" }), { target: { value: "Keep this until later" } });
+    view.unmount();
+    h.history = [{ id: "newer-thread", title: "Newer unrelated chat" }, { id: "thread", title: "Tea brief" }];
+    const home = render(<StudioWorkspace/>);
+    const recent = screen.getByRole("region", { name: "上次編輯的內容" });
+    expect(within(recent).getByText("未送出的訊息")).toBeVisible();
+    expect(within(recent).getByRole("link", { name: "繼續對話" })).toHaveAttribute("href", "/creator?c=thread&resume=chat");
+    home.unmount();
+    h.detail = null;
+    h.error = new ApiError(404, "not_found", "gone");
+    render(<StudioWorkspace/>);
+    await waitFor(() => expect(readLastWork(scope)).toBeNull());
+    expect(screen.getByRole("region", { name: "接著上次繼續" })).toBeVisible();
+  });
+
+  it("compares a stale draft with the newer saved brief and keeps the draft only as unsaved work", async () => {
+    const restoreDialog = mockStudioDialog();
+    try {
+      writeBriefDraft(draftKey(), 1, [{ id: "local", text: "My older unsaved direction", sourceIds: [] }]);
+      rememberLastWork(scope, "thread", "brief");
+      render(<StudioWorkspace threadId="thread" resumePane="brief"/>);
+      const dialog = screen.getByRole("dialog", { name: "簡報已有較新的保存版本" });
+      expect(within(dialog).getByRole("region", { name: "未保存的草稿" })).toHaveTextContent("My older unsaved direction");
+      expect(within(dialog).getByRole("region", { name: "最新保存版本" })).toHaveTextContent("Private observation");
+      expect(within(dialog).queryByRole("button", { name: "關閉" })).toBeNull();
+      expect(readCachedBriefDraft(draftKey())).toMatchObject({ revision: 1, sections: [{ text: "My older unsaved direction" }] });
+      expect(readLastWork(scope)).toMatchObject({ pane: "brief" });
+      fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+      expect(screen.getByRole("dialog", { name: "簡報已有較新的保存版本" })).toBeVisible();
+      expect(readCachedBriefDraft(draftKey())).toMatchObject({ revision: 1 });
+      fireEvent.click(within(dialog).getByRole("button", { name: "保留我的草稿" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("textbox", { name: "段落 1" })).toHaveValue("My older unsaved direction");
+      expect(screen.getByRole("button", { name: "保存私人簡報" })).toBeEnabled();
+      expect(readCachedBriefDraft(draftKey())).toMatchObject({ revision: 2, sections: [{ id: "local" }] });
+      expect(readLastWork(scope)).toMatchObject({ pane: "brief" });
+      const kept = readCachedBriefDraft(draftKey())!.sections;
+      h.mutate.mockResolvedValueOnce({ result: { ...h.detail!.briefs[0], id: "new", version: 2, sections: kept } });
+      fireEvent.click(screen.getByRole("button", { name: "保存私人簡報" }));
+      await waitFor(() => expect(readLastWork(scope)).toBeNull());
+      expect(readCachedBriefDraft(draftKey())).toBeUndefined();
+    } finally { restoreDialog(); }
+  });
+
+  it("allows choosing the newest saved brief and then offers the still-unsent chat", () => {
+    const restoreDialog = mockStudioDialog();
+    try {
+      writeBriefDraft(draftKey(), 1, [{ id: "local", text: "Abandoned local direction", sourceIds: [] }]);
+      const noteKey = composerDraftKey(scope.workspace, scope.owner, "thread");
+      sessionStorage.setItem(noteKey, "Keep my unsent note");
+      rememberLastWork(scope, "thread", "brief");
+      render(<StudioWorkspace threadId="thread" resumePane="brief"/>);
+      expect(readCachedBriefDraft(draftKey())).toMatchObject({ revision: 1 });
+      fireEvent.click(within(screen.getByRole("dialog", { name: "簡報已有較新的保存版本" }))
+        .getByRole("button", { name: "使用最新保存版本" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("textbox", { name: "段落 1" })).toHaveValue("Private observation");
+      expect(readCachedBriefDraft(draftKey())).toBeUndefined();
+      expect(readLastWork(scope)).toMatchObject({ pane: "chat", threadId: "thread" });
+      expect(readComposerDraft(noteKey)).toBe("Keep my unsent note");
+    } finally { restoreDialog(); }
+  });
+
+  it("hides only draft sections whose source was revoked since the previous visit", async () => {
+    h.detail!.sources[0].revoked_at = "2026-12-20T02:00:00Z";
+    writeBriefDraft(draftKey(), 2, [
+      { id: "revoked-copy", text: "Revoked derived idea", sourceIds: ["private"] },
+      { id: "manual", text: "My surviving idea", sourceIds: [] },
+    ]);
+    rememberLastWork(scope, "thread", "brief");
+    render(<StudioWorkspace threadId="thread"/>);
+    expect(screen.getByRole("textbox", { name: "段落 1" })).toHaveValue("My surviving idea");
+    expect(screen.queryByText("Revoked derived idea")).not.toBeInTheDocument();
+    expect(screen.getByText("部分草稿引用了已撤銷或不可用的來源，相關段落已隱藏。")).toBeVisible();
+    await waitFor(() => expect(readCachedBriefDraft(draftKey())?.sections).toEqual([{ id: "manual", text: "My surviving idea", sourceIds: [] }]));
+    expect(readLastWork(scope)).toMatchObject({ pane: "brief" });
+  });
+
+  it("leaves the pointer hidden behind sign-in after a 401 without deleting it", async () => {
+    rememberLastWork(scope, "thread", "chat");
+    h.detail = null;
+    h.error = new ApiError(401, "no_auth", "expired");
+    render(<StudioWorkspace/>);
+    expect(await screen.findByRole("link", { name: "前往登入" })).toBeVisible();
+    expect(readLastWork(scope)).toMatchObject({ threadId: "thread", pane: "chat" });
+    expect(screen.queryByText("Private observation")).not.toBeInTheDocument();
+  });
 });
 
 it("restores an unsaved brief for the current revision and clears it after save",async()=>{

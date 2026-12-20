@@ -5,6 +5,7 @@ import {
   clearComposerDraft,
   composerDraftKey,
   readBriefDraft,
+  readCachedBriefDraft,
   readComposerDraft,
   writeBriefDraft,
   writeComposerDraft,
@@ -33,6 +34,21 @@ describe("brief draft autosave", () => {
     expect(readBriefDraft(key, 2)).toBeUndefined();
     sessionStorage.setItem(key, "{");
     expect(readBriefDraft(key, 2)).toBeUndefined();
+  });
+
+  it("reads a well-formed older draft without authorizing it for the current revision", () => {
+    const key = briefDraftKey("space", "owner", "thread");
+    writeBriefDraft(key, 1, [{ id: "a", text: "Earlier draft", sourceIds: [] }]);
+    expect(readCachedBriefDraft(key)).toMatchObject({ revision: 1, sections: [{ id: "a", text: "Earlier draft" }] });
+    expect(readBriefDraft(key, 2)).toBeUndefined();
+    for (const invalid of [
+      { revision: 1.5, sections: [{ id: "a", text: "x", sourceIds: [] }] },
+      { revision: -1, sections: [{ id: "a", text: "x", sourceIds: [] }] },
+      { revision: 1, sections: [{ id: "a", text: "one", sourceIds: [] }, { id: "a", text: "two", sourceIds: [] }] },
+    ]) {
+      sessionStorage.setItem(key, JSON.stringify(invalid));
+      expect(readCachedBriefDraft(key)).toBeUndefined();
+    }
   });
 });
 

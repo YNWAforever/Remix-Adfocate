@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,7 +45,7 @@ import type { CampaignContext } from "@/lib/planning/campaignContext";
 import { buildCampaignBriefTemplates } from "@/lib/studio/campaignBrief";
 import { campaignPlanBriefSection, type CampaignPlan } from "@/lib/studio/campaignPlan";
 import { StudioFrame } from "./StudioFrame";
-import { StudioContextStrip, StudioContinueRecent } from "./StudioContext";
+import { StudioContextStrip, StudioResumeRecent } from "./StudioContext";
 import { StudioBrandSettings, StudioDialog } from "./StudioBrandSettings";
 import { MemoryHub } from "./MemoryHub";
 import { useMemoryHub, type MemoryHubController } from "./useMemoryHub";
@@ -61,26 +62,36 @@ import {
   briefDraftKey,
   clearBriefDraft,
   composerDraftKey,
-  readBriefDraft,
+  readCachedBriefDraft,
   readComposerDraft,
   writeBriefDraft,
   writeComposerDraft,
+  type CachedBriefDraft,
 } from "@/lib/studio/draftCache";
 import { shouldOfferDraftRescue, type ClearedDraft } from "@/lib/studio/draftRescue";
+import {
+  forgetLastWork,
+  lastWorkKey,
+  readLastWork,
+  recoverBriefDraft,
+  rememberLastWork,
+  type StudioDraftPane,
+  type StudioDraftScope,
+} from "@/lib/studio/lastWork";
 
 const previewPlanClient = STUDIO_SKILL_PLANNER_PREVIEW ? createStudioSkillPlanClient() : undefined;
 
-export function StudioWorkspace({ threadId, newBrandId, skill, autoSend }: {
-  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean;
+export function StudioWorkspace({ threadId, newBrandId, skill, autoSend, resumePane }: {
+  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; resumePane?: StudioDraftPane;
 }) {
   const review = useStudioReview();
   const me = useMe(review?.request);
   return <OwnerStudio key={`${getWorkspaceSlug()}:${me.data?.id}`} me={me} threadId={threadId}
-    newBrandId={newBrandId} skill={skill} autoSend={autoSend}/>;
+    newBrandId={newBrandId} skill={skill} autoSend={autoSend} resumePane={resumePane}/>;
 }
 
-function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
-  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; me: ReturnType<typeof useMe>;
+function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: {
+  threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; resumePane?: StudioDraftPane; me: ReturnType<typeof useMe>;
 }) {
   const tx = useStudioText(), client = useQueryClient(), navigate = useNavigate();
   const review = useStudioReview();
@@ -89,6 +100,10 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
   const detail = useStudioThread(threadId ?? "", owner);
   const titleMutation = useRefreshThreadTitle();
   const brandId = (threadId ? detail.data?.thread.brand_id : newBrandId) ?? null;
+  const resumeScope = useMemo<StudioDraftScope>(
+    () => ({ workspace: getWorkspaceSlug(), owner: owner ?? "pending", brandId: brandId ?? null }),
+    [owner, brandId],
+  );
   const [cursor, setCursor] = useState({ brandId, page: 0 });
   const page = cursor.brandId === brandId ? cursor.page : 0;
   const [historySearchInput, setHistorySearchInput] = useState("");
@@ -212,6 +227,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
       threadId && detail.isError ? readError :
       current ? <ThreadContent key={`${threadId}:${owner}`} detail={current} skill={skill}
         autoSend={autoSend || (created?.id === current.thread.id && created.owner === owner)}
+        resumePane={resumePane}
         onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
         brand={brand} reviewed={reviewed} skipSuggestion={finishSuggestion}
         remember={(value, messageId) => openSettings(false, value, messageId)}
@@ -223,13 +239,14 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, me }: {
         <Sprout/>
         <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
         <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
+        <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={history.data?.threads}
+          onLoginRequired={onLoginRequired}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
           onCreate={thread => {
             setHistorySearchInput(""); setHistoryQuery("");
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });
             void navigate({ to: "/creator", search: { c: thread.id } });
           }}/>
-        <StudioContinueRecent threads={history.data?.threads}/>
       </section>}
     {brandsAvailable && settings && <StudioBrandSettings {...settings} onLoginRequired={onLoginRequired} onClose={() => setSettings(null)}
       memoryHub={memoryHub.available && !settings.adding ? {
@@ -322,8 +339,49 @@ function briefSourcesAvailable(sections: StudioSection[], sources: StudioDetail[
   }));
 }
 
-function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
+type BriefConflict = Readonly<{
+  draft: CachedBriefDraft;
+  saved: StudioBrief;
+  withheld: number;
+}>;
+
+type InitialDraftRecovery = Readonly<{
+  pane: StudioDraftPane;
+  restored: CachedBriefDraft | null;
+  conflict: BriefConflict | null;
+  withheld: number;
+}>;
+
+/** Reads the tab pointer only for this verified owner and brand, then binds drafts to the server revision. */
+function initialDraftRecovery(
+  detail: StudioDetail, latest: StudioBrief | undefined, draftKey: string,
+  scope: StudioDraftScope, requestedPane?: StudioDraftPane,
+): InitialDraftRecovery {
+  const pointer = readLastWork(scope);
+  const last = pointer?.threadId === detail.thread.id ? pointer : undefined;
+  const cached = readCachedBriefDraft(draftKey);
+  const recovered = cached ? recoverBriefDraft(cached.sections, detail.sources, detail.thread.id) : null;
+  let restored: CachedBriefDraft | null = null;
+  let conflict: BriefConflict | null = null;
+  let withheld = 0;
+  if (cached && recovered?.sections.length) {
+    const safe = { ...cached, sections: recovered.sections };
+    if (cached.revision === detail.thread.revision) {
+      restored = safe;
+      withheld = recovered.withheld;
+    } else if (requestedPane === "brief" && last?.pane === "brief" && latest &&
+      cached.revision < detail.thread.revision) {
+      conflict = { draft: safe, saved: latest, withheld: recovered.withheld };
+    }
+  }
+  const pane: StudioDraftPane = last?.pane === "brief" && ((restored && !requestedPane) ||
+    ((restored || conflict) && requestedPane === "brief")) ? "brief" : "chat";
+  return { pane, restored, conflict, withheld };
+}
+
+function ThreadContent({ detail, skill, autoSend, resumePane, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
   detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
+  resumePane?: StudioDraftPane;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
   reviewed: ReadonlySet<string>; skipSuggestion: (messageId: string) => void;
   manageMemory: () => void;
@@ -365,8 +423,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setTooLong(false);
   }
   const tx = useStudioText(), client = useQueryClient();
-  const composerDraftCacheKey = composerDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
-  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill"|"notes">(skill ? "skill" : "chat");
+  const draftScope = useMemo<StudioDraftScope>(() => ({
+    workspace: getWorkspaceSlug(), owner: identityKey, brandId: detail.thread.brand_id ?? null,
+  }), [identityKey, detail.thread.brand_id]);
+  const composerDraftCacheKey = composerDraftKey(draftScope.workspace, identityKey, detail.thread.id);
+  const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
+  const draftCacheKey = briefDraftKey(draftScope.workspace, identityKey, detail.thread.id);
+  const [recovery] = useState(() => initialDraftRecovery(detail, latest, draftCacheKey, draftScope, resumePane));
+  const [tab, setTab] = useState<"chat"|"evidence"|"brief"|"skill"|"notes">(skill ? "skill" : recovery.pane);
   const [input, setInput] = useState(() =>
     readComposerDraft(composerDraftCacheKey) ?? (detail.messages.length ? "" : detail.thread.initial_prompt ?? ""));
   const notesCacheKey = chatNotesKey(getWorkspaceSlug(), identityKey, detail.thread.id);
@@ -391,7 +455,6 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const chatVisible = tab === "chat" || split;
   const [growthDirty, setGrowthDirty] = useState(false);
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
-  const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
   const [localRevision, setLocalRevision] = useState(detail.thread.revision);
   const sourceTrigger = useRef<HTMLButtonElement | null>(null);
   const [sourceChoice, setSourceChoice] = useState<string | null>(null);
@@ -407,10 +470,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const campaignReturnFocus = useRef<HTMLButtonElement | null>(null);
   const [campaignUndo, setCampaignUndo] = useState<CampaignUndoAction | null>(null);
   const campaignUndoFocus = useRef<HTMLButtonElement | null>(null);
-  const draftCacheKey = briefDraftKey(getWorkspaceSlug(), identityKey, detail.thread.id);
-  const [restored] = useState(() => readBriefDraft(draftCacheKey, detail.thread.revision));
+  const restored = recovery.restored;
   const [sections, setSections] = useState<StudioSection[]>(restored?.sections ?? latest?.sections ?? []);
   const [restoreNotice, setRestoreNotice] = useState(Boolean(restored));
+  const [withheldNotice, setWithheldNotice] = useState(Boolean(restored && recovery.withheld > 0));
+  const [briefConflict, setBriefConflict] = useState<BriefConflict | null>(recovery.conflict);
   const [appliedReply, setAppliedReply] = useState(0);
   const [replyChoice, setReplyChoice] = useState<{ parts: string[]; answer: string; revision: number } | null>(null);
   const focusAdded = useRef<string | null>(null);
@@ -532,18 +596,50 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const activeSources = detail.sources.filter(s => !s.revoked_at);
   const sectionFingerprint = JSON.stringify(sections);
   const dirty = sectionFingerprint !== (savedCopy && detail.thread.revision <= savedCopy.revision ? savedCopy.fingerprint : JSON.stringify(latest?.sections ?? []));
+  const previousComposerDraft = useRef(input);
+  const previousBriefWork = useRef({ fingerprint: sectionFingerprint, dirty });
   // Keep unsaved brief edits across a reload in this tab. A successful save
   // clears the cached draft; a stale revision is rejected on restore.
   useEffect(() => {
-    if (!dirty) { clearBriefDraft(draftCacheKey); return; }
+    if (!dirty) {
+      if (!briefConflict) clearBriefDraft(draftCacheKey);
+      return;
+    }
     writeBriefDraft(draftCacheKey, localRevision, sections);
-  }, [dirty, sections, draftCacheKey, localRevision]);
+  }, [dirty, sections, draftCacheKey, localRevision, briefConflict]);
   // Only an acknowledged local source action can carry a draft to its next revision.
   // A remote update must still go through the existing conflict review.
   function advanceSourceRevision() {
     setLocalRevision(current => current === detail.thread.revision ? current + 1 : current);
   }
   useEffect(() => { writeComposerDraft(composerDraftCacheKey, input); }, [input, composerDraftCacheKey]);
+  // Record only edits after mount. Restoring a draft or viewing a thread is not new work.
+  useEffect(() => {
+    if (previousComposerDraft.current === input) return;
+    previousComposerDraft.current = input;
+    if (input.trim() && input.length <= 4000) {
+      rememberLastWork(draftScope, detail.thread.id, "chat");
+      return;
+    }
+    const current = readLastWork(draftScope);
+    if (current?.threadId !== detail.thread.id || current.pane !== "chat") return;
+    if (dirty) rememberLastWork(draftScope, detail.thread.id, "brief");
+    else forgetLastWork(draftScope, { threadId: detail.thread.id, pane: "chat" });
+  }, [input, dirty, detail.thread.id, draftScope]);
+  useEffect(() => {
+    const previous = previousBriefWork.current;
+    if (previous.fingerprint === sectionFingerprint && previous.dirty === dirty) return;
+    previousBriefWork.current = { fingerprint: sectionFingerprint, dirty };
+    if (dirty) {
+      if (previous.fingerprint !== sectionFingerprint) rememberLastWork(draftScope, detail.thread.id, "brief");
+      return;
+    }
+    if (!previous.dirty) return;
+    const current = readLastWork(draftScope);
+    if (current?.threadId !== detail.thread.id || current.pane !== "brief") return;
+    if (readComposerDraft(composerDraftCacheKey)) rememberLastWork(draftScope, detail.thread.id, "chat");
+    else forgetLastWork(draftScope, { threadId: detail.thread.id, pane: "brief" });
+  }, [composerDraftCacheKey, detail.thread.id, dirty, draftScope, sectionFingerprint]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
   const undoDiscard = discardedDraft && discardedDraft.threadId === detail.thread.id &&
@@ -1138,6 +1234,36 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     setReceipt(null);
     setFeedback(tx("已復原未保存的修改，尚未保存。", "Restored your unsaved edits. Nothing has been saved yet."));
   }
+  function keepMyBriefDraft() {
+    if (!briefConflict || command.isPending || commandOutstanding || pendingCommand.current || proposalSaving !== null) return;
+    focusAdded.current = briefConflict.draft.sections[0]?.id ?? null;
+    setSections(cloneBriefSections(briefConflict.draft.sections));
+    setBriefConflict(null);
+    setRemovedSection(null);
+    setAcceptedEdit(null);
+    setCopiedFromVersion(null);
+    setRestoreNotice(true);
+    setWithheldNotice(briefConflict.withheld > 0);
+    setSelected([]);
+    setConfirmed(false);
+    confirmedKey.current = "";
+    setReceipt(null);
+    setFeedback(tx("已保留你的草稿，尚未保存。", "Kept your draft. Nothing has been saved yet."));
+  }
+  function useLatestSavedBrief() {
+    if (!briefConflict || command.isPending) return;
+    focusAdded.current = briefConflict.saved.sections[0]?.id ?? null;
+    clearBriefDraft(draftCacheKey);
+    setBriefConflict(null);
+    setRestoreNotice(false);
+    setWithheldNotice(false);
+    const current = readLastWork(draftScope);
+    if (current?.threadId === detail.thread.id && current.pane === "brief") {
+      if (readComposerDraft(composerDraftCacheKey)) rememberLastWork(draftScope, detail.thread.id, "chat");
+      else forgetLastWork(draftScope, { threadId: detail.thread.id, pane: "brief" });
+    }
+    setFeedback(tx("已保留最新保存的私人簡報。", "Kept the latest saved private brief."));
+  }
   async function copyBrief() {
     const text = sections.map(section => section.text.trim()).filter(Boolean).join("\n\n");
     if (!text) return;
@@ -1444,6 +1570,29 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       if (chatVisible) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
     }}>
       <div className="cs-column">
+        {briefConflict && createPortal(<StudioDialog className="cs-brief-conflict" title={tx("簡報已有較新的保存版本", "A newer brief is saved")}
+          onClose={() => undefined} dismissible={false}>
+          <div className="cs-brief-compare">
+            <p>{tx("選擇要保留的版本，保存前不會改動已存內容。", "Choose which version to keep. Nothing changes until you save.")}</p>
+            {briefConflict.withheld > 0 && <p role="status">{tx("部分草稿段落引用了不可用的來源，已隱藏。", "Some draft sections used unavailable sources and are hidden.")}</p>}
+            <div className="cs-brief-versions">
+              <section aria-label={tx("未保存的草稿", "Unsaved draft")}>
+                <h3>{tx("你的未保存草稿", "Your unsaved draft")}</h3>
+                <ol>{briefConflict.draft.sections.map(section =>
+                  <li key={section.id}>{section.text.trim() ? section.text : tx("空白段落", "Blank section")}</li>)}</ol>
+              </section>
+              <section aria-label={tx("最新保存版本", "Latest saved version")}>
+                <h3>{tx(`最新保存版本 · v${briefConflict.saved.version}`, `Latest saved · v${briefConflict.saved.version}`)}</h3>
+                <ol>{briefConflict.saved.sections.map(section =>
+                  <li key={section.id}>{section.text.trim() ? section.text : tx("空白段落", "Blank section")}</li>)}</ol>
+              </section>
+            </div>
+            <div className="cs-brief-compare-actions">
+              <button type="button" className="s-btn s-primary" onClick={keepMyBriefDraft}>{tx("保留我的草稿", "Keep my draft")}</button>
+              <button type="button" className="s-btn" onClick={useLatestSavedBrief}>{tx("使用最新保存版本", "Use latest saved")}</button>
+            </div>
+          </div>
+        </StudioDialog>, document.querySelector(".studio") ?? document.body)}
         {choosingSources && <StudioDialog className="cs-brief-choice" title={tx("如何更新簡報？", "How should we update your brief?")} onClose={() => setSourceChoice(null)}>
           <div className="cs-brief-options">
             {excerpts.length > 0 && <>
@@ -1633,6 +1782,10 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {restoreNotice && <div className="s-note s-row" role="status">
         <span>{tx("已還原上次未保存的簡報草稿。準備好就保存。", "Restored your unsaved brief draft. Save when you're ready.")}</span>
         <button type="button" className="cs-quiet" onClick={() => setRestoreNotice(false)}>{tx("知道了", "Got it")}</button>
+      </div>}
+      {withheldNotice && <div className="s-note s-row" role="status">
+        <span>{tx("部分草稿引用了已撤銷或不可用的來源，相關段落已隱藏。", "Some draft sections used revoked or unavailable sources and are hidden.")}</span>
+        <button type="button" className="cs-quiet" onClick={() => setWithheldNotice(false)}>{tx("知道了", "Got it")}</button>
       </div>}
       {sections.some(section => section.sourceIds.length > 0) && <p className="s-muted">
         {tx("來源標記會跟隨段落移動。移除來源後，請重建相關段落。", "Sources move with each section. If you remove a source, rebuild the affected sections.")}

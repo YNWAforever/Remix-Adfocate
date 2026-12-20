@@ -8,7 +8,7 @@ const dist = ".codex-tmp/studio-composer-sample";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["studio-composer.spec.ts", "studio-rewrite.spec.ts", "studio-regenerate.spec.ts", "studio-next-skill.spec.ts", "studio-copy-title.spec.ts", "studio-chat-title.spec.ts", "studio-readable-copy.spec.ts", "studio-find-focus.spec.ts", "studio-welcome-context.spec.ts", "studio-skill-planner.spec.ts", "studio-plan-continue.spec.ts", "studio-plan-recovery.spec.ts", "studio-history-search.spec.ts", "studio-library-search.spec.ts", "studio-brief-reuse.spec.ts", "studio-source-brief.spec.ts", "studio-thread-notes.spec.ts", "studio-brief-coach.spec.ts", "studio-memory-hub.spec.ts", "studio-campaign-context.spec.ts", "studio-campaign-plan.spec.ts", "studio-campaign-reply.spec.ts", "studio-campaign-plan-brief.spec.ts"],
+  testMatch: ["studio-composer.spec.ts", "studio-rewrite.spec.ts", "studio-regenerate.spec.ts", "studio-next-skill.spec.ts", "studio-copy-title.spec.ts", "studio-chat-title.spec.ts", "studio-readable-copy.spec.ts", "studio-find-focus.spec.ts", "studio-welcome-context.spec.ts", "studio-skill-planner.spec.ts", "studio-plan-continue.spec.ts", "studio-plan-recovery.spec.ts", "studio-history-search.spec.ts", "studio-library-search.spec.ts", "studio-brief-reuse.spec.ts", "studio-source-brief.spec.ts", "studio-resume-work.spec.ts", "studio-thread-notes.spec.ts", "studio-brief-coach.spec.ts", "studio-memory-hub.spec.ts", "studio-campaign-context.spec.ts", "studio-campaign-plan.spec.ts", "studio-campaign-reply.spec.ts", "studio-campaign-plan-brief.spec.ts"],
   outputDir: "../../.codex-tmp/studio-composer-results",
   workers: 1,
   timeout: 45000,
