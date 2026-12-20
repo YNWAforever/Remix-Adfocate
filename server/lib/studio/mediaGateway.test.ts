@@ -77,7 +77,7 @@ describe("guarded media job gateway", () => {
 
   it("reconciles running to succeeded once and exposes only bounded private asset metadata", async () => {
     const get = vi.fn().mockResolvedValueOnce({ state: "running", providerJobRef: "provider-job-1", usageCredits: 0, asset: null }).mockResolvedValueOnce(succeeded);
-    const { gateway, provider } = setup({ get });
+    const { gateway } = setup({ get });
     const queuedView = await gateway.confirm(scope, await prepared(gateway));
     expect(await gateway.refresh(scope, queuedView.id)).toMatchObject({ state: "running", asset: null });
     const completed = await gateway.refresh(scope, queuedView.id);
