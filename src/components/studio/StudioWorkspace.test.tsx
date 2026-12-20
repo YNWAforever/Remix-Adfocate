@@ -10,12 +10,12 @@ import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
-const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false}));
+const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false,growth:{data:undefined as unknown,isError:false,isPending:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string;resume?:string}})=><a href={to+(search?.c?"?c="+search.c+(search.resume?"&resume="+search.resume:""):"")}>{children}</a>}));
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>({data:undefined}),useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>h.growth,useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -102,6 +102,7 @@ beforeEach(()=>{
   h.blocker=null;
   h.error=null;h.refetch.mockReset();
   h.historyError=null;h.history=[];h.nextPage=null;h.threadArgs=[];
+  h.growth={data:undefined,isError:false,isPending:false,isFetching:false,refetch:vi.fn()};
   h.chat.mockReset();
   h.pending=false;h.mutate.mockReset();h.title.mockReset();h.titlePending=false;h.detail={thread:{id:"thread",title:"Tea brief",topic:"creation",mission_id:null,conversation_id:"conversation",revision:2,created_at:"2026-10-31"},sources:[{id:"private",thread_id:"thread",title:"Private note",content:"Private observation",kind:"private",shareable:false,question:"Question",platform:"manual",region:"HK",language:"zh-Hant",observed_at:"2026-10-31T00:00:00Z",url:null,revoked_at:null,status:"unverified"}],briefs:[{id:"brief",thread_id:"thread",version:1,created_at:"2026-10-31",sections:[{id:"private-section",text:"Private observation",sourceIds:["private"]},{id:"own",text:"My own idea",sourceIds:[]}]}],shares:[],messages:[]};
 });
@@ -2631,4 +2632,31 @@ it("carries the current campaign plan into a new shooting outline and leaves lat
   expect(field(6)).toHaveValue("自訂活動計劃\n保留我的下一步");
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
+});
+describe("growth coach query states", () => {
+  it("shows a loading snapshot while keeping the home composer usable", () => {
+    h.growth = { data: undefined, isError: false, isPending: true, isFetching: true, refetch: vi.fn() };
+    render(<StudioWorkspace/>);
+    const region = screen.getByRole("region", { name: "你的成長快照" });
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(within(region).getByRole("status")).toHaveTextContent("正在整理你最新的表現與回饋");
+    expect(screen.getByRole("textbox", { name: "想問甚麼？" })).toBeEnabled();
+  });
+
+  it("shows an unavailable snapshot, preserves the unsent draft and retries explicitly", () => {
+    const refetch = vi.fn().mockResolvedValue({});
+    h.growth = { data: undefined, isError: true, isPending: false, isFetching: false, refetch };
+    const view = render(<StudioWorkspace/>);
+    const field = screen.getByRole("textbox", { name: "想問甚麼？" });
+    fireEvent.change(field, { target: { value: "保留這個想法" } });
+    const region = screen.getByRole("region", { name: "你的成長快照" });
+    expect(within(region).getByRole("alert")).toHaveTextContent("其他工作室功能仍可正常使用");
+    fireEvent.click(within(region).getByRole("button", { name: "重試" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(field).toHaveValue("保留這個想法");
+    h.growth = { data: undefined, isError: true, isPending: false, isFetching: true, refetch };
+    view.rerender(<StudioWorkspace/>);
+    expect(within(screen.getByRole("region", { name: "你的成長快照" })).getByRole("button", { name: "重試中…" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "想問甚麼？" })).toHaveValue("保留這個想法");
+  });
 });

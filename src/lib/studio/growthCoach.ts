@@ -32,6 +32,8 @@ export type GrowthCoachRevisionChange = Readonly<{
   required: boolean;
   position: number;
 }>;
+export type GrowthRevisionDeadlineState = "overdue" | "due_today" | "due_tomorrow" | "upcoming" | "unknown";
+export type GrowthSnapshotFreshness = Readonly<{ state: "fresh" | "stale" | "unknown"; ageHours: number | null }>;
 export type GrowthCoachRevisionRequest = Readonly<{
   workItemTitle: string;
   roundNumber: number;
@@ -325,7 +327,8 @@ function revisionCategoryLabel(category: GrowthCoachRevisionCategory, en: boolea
     quality: ["內容品質", "Quality"], other: ["其他", "Other"],
   };
   return labels[category][en ? 1 : 0];
-}function signalMeasureLabel(measure: GrowthSignalMeasure, en: boolean): string {
+}
+function signalMeasureLabel(measure: GrowthSignalMeasure, en: boolean): string {
   const value = measure.value.toLocaleString(en ? "en-HK" : "zh-HK");
   if (measure.name === "search_volume") return en ? `${value} searches` : `${value} 次搜尋`;
   if (measure.name === "relative_interest") return en ? `${value}/100 relative interest` : `相對興趣 ${value}/100`;
@@ -333,13 +336,87 @@ function revisionCategoryLabel(category: GrowthCoachRevisionCategory, en: boolea
   return en ? `${value} mentions` : `${value} 次提及`;
 }
 
+const FRESH_SNAPSHOT_MS = 72 * 60 * 60 * 1000;
+
+/** Freshness is a product rule over the stored successful snapshot time, not a live provider check. */
+export function growthPerformanceFreshness(overview: Pick<CreatorGrowthOverview, "generatedAt" | "performance">): GrowthSnapshotFreshness {
+  const featured = overview.performance.featured;
+  if (!featured) return { state: "unknown", ageHours: null };
+  const generated = Date.parse(overview.generatedAt), synced = Date.parse(featured.syncedAt);
+  if (!Number.isFinite(generated) || !Number.isFinite(synced)) return { state: "stale", ageHours: null };
+  const delta = generated - synced;
+  const ageHours = Math.max(0, Math.floor(delta / (60 * 60 * 1000)));
+  const stale = featured.syncStatus !== "synced" || delta > FRESH_SNAPSHOT_MS || delta < -5 * 60 * 1000;
+  return { state: stale ? "stale" : "fresh", ageHours };
+}
+function hongKongDay(value: string): number | null {
+  if (!Number.isFinite(Date.parse(value))) return null;
+  const day = Date.parse(signalDate(value) + "T00:00:00.000Z");
+  return Number.isFinite(day) ? Math.floor(day / (24 * 60 * 60 * 1000)) : null;
+}
+/** Calendar urgency uses the Hong Kong date, while an already passed timestamp is overdue immediately. */
+export function growthRevisionDeadlineState(generatedAt: string, responseDeadline: string | null): GrowthRevisionDeadlineState {
+  if (!responseDeadline) return "unknown";
+  const generated = Date.parse(generatedAt), deadline = Date.parse(responseDeadline);
+  if (!Number.isFinite(generated) || !Number.isFinite(deadline)) return "unknown";
+  if (deadline < generated) return "overdue";
+  const today = hongKongDay(generatedAt), due = hongKongDay(responseDeadline);
+  if (today === null || due === null) return "unknown";
+  if (due <= today) return "due_today";
+  if (due === today + 1) return "due_tomorrow";
+  return "upcoming";
+}
+function revisionDeadlineLabel(responseDeadline: string | null, generatedAt: string, en: boolean): string {
+  if (!responseDeadline) return "";
+  const date = signalDate(responseDeadline);
+  const state = growthRevisionDeadlineState(generatedAt, responseDeadline);
+  if (en) {
+    if (state === "overdue") return ` · reply was due ${date} · overdue`;
+    if (state === "due_today") return ` · due today · ${date}`;
+    if (state === "due_tomorrow") return ` · due tomorrow · ${date}`;
+    return ` · reply by ${date}`;
+  }
+  if (state === "overdue") return ` · 回覆期限 ${date} · 已逾期`;
+  if (state === "due_today") return ` · 今日截止 · ${date}`;
+  if (state === "due_tomorrow") return ` · 明日截止 · ${date}`;
+  return ` · 回覆期限 ${date}`;
+}
+function snapshotAge(ageHours: number | null, en: boolean): string {
+  if (ageHours === null) return en ? "at an unknown age" : "時間不明";
+  if (ageHours < 1) return en ? "less than an hour old" : "不足 1 小時前";
+  if (ageHours < 72) return en ? `about ${ageHours} ${ageHours === 1 ? "hour" : "hours"} old` : `約 ${ageHours} 小時前`;
+  const days = Math.max(1, Math.round(ageHours / 24));
+  return en ? `about ${days} days old` : `約 ${days} 日前`;
+}
+function staleSyncGuidance(syncStatus: string, en: boolean, futureSync = false): string {
+  if (futureSync) return en ? "The stored sync time is later than this snapshot. Sync again before comparing new posts." : "儲存嘅同步時間遲過呢個快照，比較新貼文之前請再同步一次。";
+  if (en) {
+    if (syncStatus === "pending") return "A refresh is still pending. Check again once it finishes.";
+    if (syncStatus === "rate_limited") return "The latest refresh was rate limited. Wait for the limit to reset before retrying.";
+    if (syncStatus === "failed") return "The latest refresh failed. Retry the sync before comparing new posts.";
+    if (syncStatus === "stale") return "The platform data is marked stale. Sync again before comparing new posts.";
+    return "This snapshot is over three days old. Sync again before comparing new posts.";
+  }
+  if (syncStatus === "pending") return "最新一次更新仲喺處理中，完成之後再返嚟睇。";
+  if (syncStatus === "rate_limited") return "最新一次同步被限流，請等限流解除之後再試。";
+  if (syncStatus === "failed") return "最新一次同步失敗，比較新貼文之前請再試同步。";
+  if (syncStatus === "stale") return "平台資料顯示為過時，比較新貼文之前請再同步一次。";
+  return "呢個快照已經超過 3 日，想用最新數據比較，請再同步一次。";
+}
 /** One deterministic wording source for the welcome card and scripted preview replies. */
 export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthCoachLocale): GrowthCoachCopy {
   const en = locale === "en";
   const p = overview.performance, a = p.featured;
-  const staleNote = a && a.syncStatus !== "synced"
-    ? (en ? `\n\nThe last refresh state is ${a.syncStatus.replace(/_/g, " ")}. These figures come from the last successful snapshot at ${a.syncedAt.slice(0, 10)}.` : `\n\n最近一次更新狀態係 ${a.syncStatus}。以上數字來自 ${a.syncedAt.slice(0, 10)} 最後一次成功同步嘅快照。`)
-    : "";
+  const freshness = growthPerformanceFreshness(overview);
+  const snapshotDate = a ? signalDate(a.syncedAt) : "";
+  const snapshotStatus = a ? a.syncStatus.replace(/_/g, " ") : "";
+  const age = snapshotAge(freshness.ageHours, en);
+  const futureSync = Boolean(a && Date.parse(a.syncedAt) > Date.parse(overview.generatedAt) + 5 * 60 * 1000);
+  const freshnessNote = !a ? "" : freshness.state === "fresh"
+    ? (en ? `\n\n**Snapshot freshness**\nFresh. The last successful snapshot is from ${snapshotDate}, ${age}. Check again after your next post or in a few days.` : `\n\n**快照新鮮度**\n新鮮。最後成功同步：${snapshotDate}，${age}。發佈下一篇內容或者過幾日後再同步。`)
+    : (en
+      ? `\n\n**Snapshot freshness**\nStale. ${a.syncStatus !== "synced" ? `The last refresh state is ${snapshotStatus}. These figures come from the last successful snapshot at ${snapshotDate}, ${age}.` : `The last successful snapshot is from ${snapshotDate}, ${age}.`} ${staleSyncGuidance(a.syncStatus, true, futureSync)}`
+      : `\n\n**快照新鮮度**\n已過時。${a.syncStatus !== "synced" ? `最近一次更新狀態係 ${snapshotStatus}。以上數字來自 ${snapshotDate} 最後一次成功同步嘅快照，${age}。` : `最後一次成功同步嘅快照來自 ${snapshotDate}，${age}。`}${staleSyncGuidance(a.syncStatus, false, futureSync)}`);
   let performanceHeadline: string;
   let performanceAnswer: string;
   if (p.state === "pattern" && a) {
@@ -347,22 +424,22 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
       ? `Your top recent post had ${a.topPost.interactions} likes and comments combined`
       : `最近最高一篇有 ${a.topPost.interactions} 次讚好及留言`;
     performanceAnswer = en
-      ? `**Recent content performance**\n\nThe latest synced sample from @${a.handle} covers ${a.sampleSize} posts. Your highest post had ${a.topPost.likes} likes and ${a.topPost.comments} comments, or ${a.topPost.interactions} public interactions combined.\n\nYour typical post in this sample had ${a.medianInteractions} public interactions. These figures only include visible likes and comments. The snapshot does not include views, shares or saves.${staleNote}\n\n**Next step**\nLook back at the comments on your strongest post. Choose one question people actually asked there and test a follow-up that answers it. Change one element next time and compare the same visible interactions.`
-      : `**最近內容表現**\n\n@${a.handle} 最近同步的樣本有 ${a.sampleSize} 篇貼文。表現最高的一篇有 ${a.topPost.likes} 個讚好及 ${a.topPost.comments} 個留言，合共 ${a.topPost.interactions} 次公開互動。\n\n同一批樣本的中位數係 ${a.medianInteractions} 次公開互動。呢個數字只計公開讚好及留言，快照未提供觀看次數、分享或珍藏。${staleNote}\n\n**下一步**\n回看最高互動嗰篇嘅留言，揀一個觀眾真係問過嘅問題，試下下一篇直接回答。下次只改一個元素，再比較同類貼文嘅公開互動。`;
+      ? `**Recent content performance**\n\nThe latest synced sample from @${a.handle} covers ${a.sampleSize} posts. Your highest post had ${a.topPost.likes} likes and ${a.topPost.comments} comments, or ${a.topPost.interactions} public interactions combined.\n\nYour typical post in this sample had ${a.medianInteractions} public interactions. These figures only include visible likes and comments. The snapshot does not include views, shares or saves.${freshnessNote}\n\n**Next step**\nLook back at the comments on your strongest post. Choose one question people actually asked there and test a follow-up that answers it. Change one element next time and compare the same visible interactions.`
+      : `**最近內容表現**\n\n@${a.handle} 最近同步的樣本有 ${a.sampleSize} 篇貼文。表現最高的一篇有 ${a.topPost.likes} 個讚好及 ${a.topPost.comments} 個留言，合共 ${a.topPost.interactions} 次公開互動。\n\n同一批樣本的中位數係 ${a.medianInteractions} 次公開互動。呢個數字只計公開讚好及留言，快照未提供觀看次數、分享或珍藏。${freshnessNote}\n\n**下一步**\n回看最高互動嗰篇嘅留言，揀一個觀眾真係問過嘅問題，試下下一篇直接回答。下次只改一個元素，再比較同類貼文嘅公開互動。`;
   } else if (p.state === "steady" && a) {
     performanceHeadline = en
       ? `Your ${a.sampleSize} recent posts are performing similarly`
       : `最近 ${a.sampleSize} 篇貼文的互動表現接近`;
     performanceAnswer = en
-      ? `**Recent content performance**\n\nAcross the latest synced sample from @${a.handle}, the highest post had ${a.topPost.interactions} likes and comments combined. The median was ${a.medianInteractions}, so no single post stands clearly apart yet.\n\n**Next step**\nTry one small change in your next post, such as a clearer opening or a direct question. Compare visible likes and comments with this sample of ${a.sampleSize} posts.\n\nThese figures only include public likes and comments. The snapshot does not include views, shares or saves.${staleNote}`
-      : `**最近內容表現**\n\n@${a.handle} 最近同步的 ${a.sampleSize} 篇樣本中，最高一篇有 ${a.topPost.interactions} 次讚好及留言，中位數係 ${a.medianInteractions} 次，暫時未見單一貼文明顯拋離其他內容。\n\n**下一步**\n下一篇試一個小改動，例如更清楚的開場或直接問觀眾一個問題。再同呢 ${a.sampleSize} 篇樣本比較公開讚好及留言。\n\n呢個數字只計公開讚好及留言，快照未提供觀看次數、分享或珍藏。${staleNote}`;
+      ? `**Recent content performance**\n\nAcross the latest synced sample from @${a.handle}, the highest post had ${a.topPost.interactions} likes and comments combined. The median was ${a.medianInteractions}, so no single post stands clearly apart yet.\n\n**Next step**\nTry one small change in your next post, such as a clearer opening or a direct question. Compare visible likes and comments with this sample of ${a.sampleSize} posts.\n\nThese figures only include public likes and comments. The snapshot does not include views, shares or saves.${freshnessNote}`
+      : `**最近內容表現**\n\n@${a.handle} 最近同步的 ${a.sampleSize} 篇樣本中，最高一篇有 ${a.topPost.interactions} 次讚好及留言，中位數係 ${a.medianInteractions} 次，暫時未見單一貼文明顯拋離其他內容。\n\n**下一步**\n下一篇試一個小改動，例如更清楚的開場或直接問觀眾一個問題。再同呢 ${a.sampleSize} 篇樣本比較公開讚好及留言。\n\n呢個數字只計公開讚好及留言，快照未提供觀看次數、分享或珍藏。${freshnessNote}`;
   } else if (p.state === "limited" && a) {
     performanceHeadline = en
       ? `${a.sampleSize} recent ${a.sampleSize === 1 ? "post" : "posts"} with interactions. More data is needed to compare`
       : `暫時只有 ${a.sampleSize} 篇有互動數據的貼文，需要更多資料先可以比較`;
     performanceAnswer = en
-      ? `**Recent content performance**\n\nI found ${a.sampleSize} recent ${a.sampleSize === 1 ? "post" : "posts"} with visible likes and comments for @${a.handle}. That is too small a sample to identify a reliable pattern.${staleNote}\n\n**Next step**\nSync again after you publish more posts. A comparison needs at least three recent posts with visible interactions.`
-      : `**最近內容表現**\n\n@${a.handle} 暫時只有 ${a.sampleSize} 篇貼文有公開讚好及留言數據，樣本太少，未能判斷穩定嘅表現模式。${staleNote}\n\n**下一步**\n發佈多啲內容之後再同步。要比較表現，至少需要 3 篇有公開互動數據嘅近期貼文。`;
+      ? `**Recent content performance**\n\nI found ${a.sampleSize} recent ${a.sampleSize === 1 ? "post" : "posts"} with visible likes and comments for @${a.handle}. That is too small a sample to identify a reliable pattern.${freshnessNote}\n\n**Next step**\nSync again after you publish more posts. A comparison needs at least three recent posts with visible interactions.`
+      : `**最近內容表現**\n\n@${a.handle} 暫時只有 ${a.sampleSize} 篇貼文有公開讚好及留言數據，樣本太少，未能判斷穩定嘅表現模式。${freshnessNote}\n\n**下一步**\n發佈多啲內容之後再同步。要比較表現，至少需要 3 篇有公開互動數據嘅近期貼文。`;
   } else {
     performanceHeadline = en ? "Connect a social account to see what works" : "連接社群帳號，了解邊啲內容表現最好";
     performanceAnswer = en
@@ -370,10 +447,13 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
       : `**最近內容表現**\n\n${p.accountsConnected ? "你已連接社群帳號，但暫時未有足夠已同步的貼文數據可以檢討。" : "你仲未連接社群帳號。先連接並同步 Instagram 或 Threads。"}\n\n有資料之後，我會根據公開讚好及留言比較近期貼文，同時列明樣本數同同步時間。未提供嘅觸及、珍藏或觀看完成率，我唔會自行填上。`;
   }
 
+  if (a && freshness.state === "stale") performanceHeadline = (en ? "Stale snapshot · " : "快照已過時 · ") + performanceHeadline;
+
   const f = overview.feedback, latest = f.latest;
   const feedbackNote = latest?.note ? (overview.sample ? SAMPLE_FEEDBACK[latest.note]?.[locale] ?? latest.note : latest.note) : null;
   let feedbackHeadline: string;
   let feedbackAnswer: string;
+  let reviewedFeedbackSummary: string | null = null;
   const feedbackSummary = en
     ? `Reviewed ${f.totalReviewed} ${f.totalReviewed === 1 ? "submission" : "submissions"}, with ${f.approved} approved and ${f.rejected} not approved.`
     : `已審核 ${f.totalReviewed} 次提交，${f.approved} 次通過，${f.rejected} 次未通過。`;
@@ -383,9 +463,12 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
     feedbackHeadline = feedbackNote
       ? (en ? `Latest brand feedback: ${short(feedbackNote, 62)}` : `品牌最新評語：${short(feedbackNote, 34)}`)
       : (en ? `Latest brand rating: ${latest.rating}/5 on ${latest.missionTitle}` : `最近一次品牌評分：${latest.rating}/5，來自「${latest.missionTitle}」`);
+    reviewedFeedbackSummary = en
+      ? `Review from ${latest.missionTitle}, ${statusLabel(latest.status, true)}.${rating}${note}\n\n${feedbackSummary}${f.averageRating !== null ? ` Average approved rating: ${f.averageRating}/5.` : ""}`
+      : `審核紀錄來自「${latest.missionTitle}」，狀態係${statusLabel(latest.status, false)}。${rating}${note}\n\n${feedbackSummary}${f.averageRating !== null ? `已評分通過作品的平均分係 ${f.averageRating}/5。` : ""}`;
     feedbackAnswer = en
-      ? `**Brand mission feedback**\n\nLatest review: ${latest.missionTitle}, ${statusLabel(latest.status, true)}.${rating}${note}\n\n${feedbackSummary}${f.averageRating !== null ? ` Average approved rating: ${f.averageRating}/5.` : ""}\n\n**Next step**\nTurn the latest note into a short checklist for your next submission. Check each point before sending, and keep evidence for any claim you make.`
-      : `**品牌任務評語**\n\n最近一次評語來自「${latest.missionTitle}」，狀態係${statusLabel(latest.status, false)}。${rating}${note}\n\n${feedbackSummary}${f.averageRating !== null ? `已評分通過作品的平均分係 ${f.averageRating}/5。` : ""}\n\n**下一步**\n將最近呢段評語變成下一次提交前嘅檢查清單，逐項核對。內容提到嘅成效或資歷，只可以引用你核實到嘅證據。`;
+      ? `**Brand mission feedback**\n\n${reviewedFeedbackSummary}\n\n**Next step**\nTurn the latest note into a short checklist for your next submission. Check each point before sending, and keep evidence for any claim you make.`
+      : `**品牌任務評語**\n\n${reviewedFeedbackSummary}\n\n**下一步**\n將最近呢段評語變成下一次提交前嘅檢查清單，逐項核對。內容提到嘅成效或資歷，只可以引用你核實到嘅證據。`;
   } else {
     feedbackHeadline = en ? "No brand feedback yet. Complete a mission to get specific notes" : "未有品牌評語，完成任務後會整理具體回饋";
     feedbackAnswer = en
@@ -395,12 +478,13 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
 
   if (f.revisions.length) {
     const requestedCount = f.revisions.reduce((total, request) => total + request.changes.length, 0);
+    const workItemCount = f.revisions.length;
     const firstTitle = plainSignalText(f.revisions[0].workItemTitle);
-    feedbackHeadline = en
-      ? `${requestedCount} requested ${requestedCount === 1 ? "change" : "changes"} before resubmitting “${short(firstTitle, 42)}”`
-      : `再次提交前要先處理 ${requestedCount} 項修改 · ${short(firstTitle, 34)}`;
+    feedbackHeadline = workItemCount === 1
+      ? (en ? `${requestedCount} requested ${requestedCount === 1 ? "change" : "changes"} before resubmitting “${short(firstTitle, 42)}”` : `再次提交前要先處理 ${requestedCount} 項修改 · ${short(firstTitle, 34)}`)
+      : (en ? `${requestedCount} requested ${requestedCount === 1 ? "change" : "changes"} across ${workItemCount} work items` : `${requestedCount} 項修改 · 涉及 ${workItemCount} 個工作項目`);
     const requests = f.revisions.map((request, index) => {
-      const deadline = request.responseDeadline ? (en ? ` · reply by ${signalDate(request.responseDeadline)}` : ` · 回覆期限 ${signalDate(request.responseDeadline)}`) : "";
+      const deadline = revisionDeadlineLabel(request.responseDeadline, overview.generatedAt, en);
       const changes = request.changes.map(change => {
         const optional = change.required ? "" : (en ? " · optional" : " · 可選");
         const changeText = overview.sample ? SAMPLE_REVISION_TEXT[change.text]?.[locale] ?? change.text : change.text;
@@ -411,8 +495,8 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
     const revisionSection = en
       ? `**Changes requested before resubmission**\n\nThe reviewer requested ${requestedCount} ${requestedCount === 1 ? "change" : "changes"} on your current submission. These items come directly from the review record. I have not inferred extra themes or hidden requirements.\n\n${requests}\n\n**Next step**\nUpdate the draft against each item, keep evidence for any claim you make, and resubmit only when the listed changes are addressed.`
       : `**再次提交前要處理的修改**\n\n審稿人對你而家嘅提交提出 ${requestedCount} 項修改。以下內容直接來自審核紀錄，我冇自行推斷其他主題或隱藏要求。\n\n${requests}\n\n**下一步**\n逐項對照修改草稿，引用成效或資歷時保留證據。處理好清單入面嘅修改之後再重新提交。`;
-    const earlier = latest
-      ? `${en ? "**Earlier reviewed feedback**" : "**之前的已審核回饋**"}\n\n${feedbackAnswer.replace(/^\*\*(?:Brand mission feedback|品牌任務評語)\*\*\n\n/, "")}`
+    const earlier = reviewedFeedbackSummary
+      ? `${en ? "**Earlier reviewed feedback**" : "**之前的已審核回饋**"}\n\n${reviewedFeedbackSummary}`
       : (en ? "No earlier written review feedback is available yet." : "暫時未有其他已審核嘅文字回饋。");
     feedbackAnswer = `**${en ? "Brand mission feedback" : "品牌任務評語"}**\n\n${revisionSection}\n\n${earlier}`;
   }

@@ -121,7 +121,9 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistoryQuery("");
   }, [brandId]);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
-  const growthOverview = useStudioGrowthOverview(Boolean(owner) && !threadId, owner);
+  const growthVisible = Boolean(owner) && !threadId;
+  const growthOverview = useStudioGrowthOverview(growthVisible, owner);
+  const growthState = !growthVisible ? null : growthOverview.isError ? "unavailable" as const : growthOverview.data ? null : growthOverview.isPending ? "loading" as const : null;
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
   const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
     queryFn: () => apiFetch<{ available?: boolean; brands: StudioBrand[] }>("/studio/brands") });
@@ -242,7 +244,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
         <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
         <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={history.data?.threads}
           onLoginRequired={onLoginRequired}/>
-        <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired} growth={growthOverview.data}
+        <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired} growth={growthOverview.isError ? undefined : growthOverview.data} growthState={growthState} growthRetrying={growthOverview.isFetching === true} onRetryGrowth={typeof growthOverview.refetch === "function" ? () => { void growthOverview.refetch().catch(() => undefined); } : undefined}
           onCreate={thread => {
             setHistorySearchInput(""); setHistoryQuery("");
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });

@@ -1,4 +1,4 @@
-import { ChevronRight, Handshake, MessageSquare, Radar, Sparkles, TrendingUp } from "lucide-react";
+import { ChevronRight, Handshake, LoaderCircle, MessageSquare, Radar, RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { growthCoachCopy, type CreatorGrowthOverview, type GrowthCoachTopic } from "@/lib/studio/growthCoach";
 import { useStudioText } from "./StudioPrimitives";
@@ -39,5 +39,32 @@ export function GrowthCoachCard({ overview, onAsk }: {
         </button>;
       })}
     </div>
+  </section>;
+}
+export type GrowthCoachCardState = "loading" | "unavailable";
+
+/** Keeps the rest of Studio usable while the owner-scoped snapshot loads or needs a retry. */
+export function GrowthCoachStateCard({ state, onRetry, retrying = false }: {
+  state: GrowthCoachCardState;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
+  const tx = useStudioText();
+  const loading = state === "loading";
+  return <section className="cs-coach" aria-label={tx("你的成長快照", "Your growth snapshot")} aria-busy={loading || retrying}>
+    <header>
+      <span><Sparkles aria-hidden="true"/>{tx("你的成長快照", "Your growth snapshot")}</span>
+    </header>
+    {loading
+      ? <div className="cs-coach-state" data-state="loading" role="status" aria-live="polite">
+          <LoaderCircle aria-hidden="true"/>
+          <p>{tx("正在整理你最新的表現與回饋…", "Checking your latest performance and feedback…")}</p>
+        </div>
+      : <div className="cs-coach-state" data-state="unavailable" role="alert">
+          <p>{tx("暫時未能載入成長快照。其他工作室功能仍可正常使用。", "Growth snapshot is unavailable right now. Other Studio tools still work.")}</p>
+          {onRetry && <button type="button" className="cs-coach-retry" onClick={onRetry} disabled={retrying}>
+            <RefreshCw aria-hidden="true"/>{retrying ? tx("重試中…", "Trying again…") : tx("重試", "Try again")}
+          </button>}
+        </div>}
   </section>;
 }

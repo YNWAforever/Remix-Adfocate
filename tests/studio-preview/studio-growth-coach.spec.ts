@@ -51,6 +51,9 @@ for (const width of [320, 375, 768, 1280]) {
           await expect(answer).toContainText(en ? "186 public interactions" : "186 次公開互動");
           await expect(answer).toContainText(en ? "83 public interactions" : "83 次公開互動");
           await expect(answer).toContainText(en ? "does not include views, shares or saves" : "未提供觀看次數、分享或珍藏");
+          await expect(answer).toContainText(en ? "Snapshot freshness" : "快照新鮮度");
+          await expect(answer).toContainText(en ? "about 24 hours old" : "約 24 小時前");
+          await expect(answer).toContainText(en ? "Check again after your next post or in a few days." : "發佈下一篇內容或者過幾日後再同步");
         } else if (step === "feedback") {
           await expect(answer).toContainText(en ? "Changes requested before resubmission" : "再次提交前要處理的修改");
           await expect(answer).toContainText(en ? "Identify the paid partnership clearly." : "清楚標明付費合作關係。");
@@ -58,6 +61,9 @@ for (const width of [320, 375, 768, 1280]) {
           await expect(answer).toContainText(en ? "reply by 2026-12-22" : "回覆期限 2026-12-22");
           await expect(answer).toContainText(en ? "Add on-screen captions" : "加上字幕");
           await expect(answer).toContainText(en ? "Reviewed 3 submissions" : "已審核 3 次提交");
+          const feedbackText = await answer.innerText();
+          expect(feedbackText.match(en ? /Next step/g : /下一步/g) ?? []).toHaveLength(1);
+          expect(feedbackText).not.toContain(en ? "Turn the latest note into a short checklist" : "將最近呢段評語變成下一次提交前嘅檢查清單");
         } else if (step === "sponsor") {
           await expect(answer).toContainText(en ? "3 of 4 sponsorship readiness steps" : "已完成 3/4 項品牌合作準備");
           await expect(answer).toContainText(en ? "does not decide mission eligibility" : "唔保證品牌");

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import { buildCreatorGrowthOverview, growthCoachCopy } from "@/lib/studio/growthCoach";
 
 const state = vi.hoisted(() => ({ lang: "zh" }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: state.lang }) }));
-import { GrowthCoachCard } from "./GrowthCoachCard";
+import { GrowthCoachCard, GrowthCoachStateCard } from "./GrowthCoachCard";
 
 beforeEach(() => { cleanup(); state.lang = "zh"; });
 
@@ -52,5 +52,33 @@ describe("GrowthCoachCard", () => {
     expect(overview.signals).toEqual({ state: "unavailable" });
     expect(screen.queryByRole("button", { name: /趨勢與關鍵字/ })).toBeNull();
     expect(screen.getAllByRole("button")).toHaveLength(3);
+  });
+});
+describe("GrowthCoachStateCard", () => {
+  it("announces loading without showing actions or fabricated sample data", () => {
+    render(<GrowthCoachStateCard state="loading"/>);
+    const region = screen.getByRole("region", { name: "你的成長快照" });
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("正在整理你最新的表現與回饋");
+    expect(within(region).queryByRole("button")).toBeNull();
+    expect(region).not.toHaveTextContent("示例資料");
+  });
+
+  it("explains unavailability, keeps retry explicit and disables it while retrying", () => {
+    state.lang = "zh";
+    const retry = vi.fn();
+    const view = render(<GrowthCoachStateCard state="unavailable" onRetry={retry}/>);
+    const region = screen.getByRole("region", { name: "你的成長快照" });
+    expect(region).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByRole("alert")).toHaveTextContent("其他工作室功能仍可正常使用");
+    fireEvent.click(screen.getByRole("button", { name: "重試" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    view.rerender(<GrowthCoachStateCard state="unavailable" onRetry={retry} retrying/>);
+    expect(region).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("button", { name: "重試中…" })).toBeDisabled();
+    state.lang = "en";
+    view.rerender(<GrowthCoachStateCard state="unavailable" onRetry={retry}/>);
+    expect(screen.getByRole("region", { name: "Your growth snapshot" })).toHaveTextContent("Other Studio tools still work");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
 });
