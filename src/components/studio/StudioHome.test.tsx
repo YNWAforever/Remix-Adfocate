@@ -10,7 +10,7 @@ const LEVEL_LABELS: Record<string, string> = {
   "app.level.l5": "KOC 專業",
   "app.level.l6": "KOC 大師",
 };
-const h=vi.hoisted(()=>({displayName:"阿明" as string,meError:null as Error|null,balanceError:null as Error|null,historyError:null as Error|null,enabled:true,mutate:vi.fn(),navigate:vi.fn(),historyOptions:vi.fn(),lang:"zh",track:[] as Array<[string,unknown]>,
+const h=vi.hoisted(()=>({displayName:"阿明" as string,meError:null as Error|null,balanceError:null as Error|null,historyError:null as Error|null,enabled:true,pending:false,review:null as Record<string,unknown>|null,mutate:vi.fn(),navigate:vi.fn(),historyOptions:vi.fn(),lang:"zh",track:[] as Array<[string,unknown]>,
   balance:98765,
   gifts:[] as Array<Record<string,unknown>>,
   missions:[] as Array<Record<string,unknown>>,
@@ -28,9 +28,21 @@ vi.mock("@/lib/queries/kocmax",()=>({
   useGifts:()=>({data:h.gifts,isError:false,refetch:vi.fn()}),
   useMyMissions:()=>({data:h.myMissions,isError:false,refetch:vi.fn()}),
 }));
-vi.mock("@/lib/studio/queries",()=>({useStudioThreads:(...args:unknown[])=>{h.historyOptions(...args);return {data:{threads:[{id:"private",title:"PRIVATE_HISTORY_TITLE",topic:"creation",created_at:"2026-11-01T00:00:00.000Z"}],nextPage:null},isError:!!h.historyError,error:h.historyError,refetch:vi.fn()};},useStudioBadges:()=>({data:{badges:h.badges}}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false})}));
+vi.mock("@/lib/studio/queries",()=>({useStudioThreads:(...args:unknown[])=>{h.historyOptions(...args);return {data:{threads:[{id:"private",title:"PRIVATE_HISTORY_TITLE",topic:"creation",created_at:"2026-11-01T00:00:00.000Z"}],nextPage:null},isError:!!h.historyError,error:h.historyError,refetch:vi.fn()};},useStudioBadges:()=>({data:{badges:h.badges}}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:h.pending})}));
+vi.mock("@/lib/studio/review",()=>({useStudioReview:()=>h.review}));
 import { StudioHome, StudioStarter } from "./StudioHome";
-beforeEach(()=>{h.displayName="阿明";h.meError=null;h.balanceError=null;h.historyError=null;h.enabled=true;h.mutate.mockReset();h.navigate.mockReset();h.historyOptions.mockReset();h.lang="zh";h.track.length=0;h.balance=98765;h.gifts=[];h.missions=[];h.myMissions=[];h.badges=[];});
+import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
+import { createReviewGrowthExperimentClient } from "@/studio-review/growthExperiment";
+beforeEach(()=>{h.displayName="阿明";h.meError=null;h.balanceError=null;h.historyError=null;h.enabled=true;h.pending=false;h.review=null;h.mutate.mockReset();h.navigate.mockReset();h.historyOptions.mockReset();h.lang="zh";h.track.length=0;h.balance=98765;h.gifts=[];h.missions=[];h.myMissions=[];h.badges=[];});
+async function openExperimentForHandoff() {
+  h.review={growthExperiment:createReviewGrowthExperimentClient()};
+  render(<StudioStarter growth={createSampleGrowthOverview()}/>);
+  const toggle=await screen.findByRole("button",{name:/下一個小實驗/});
+  fireEvent.click(toggle);
+  fireEvent.click(await screen.findByRole("button",{name:"確認實驗"}));
+  await screen.findByText("追蹤中");
+  return toggle;
+}
 it.each(["meError","balanceError","historyError"] as const)("hides cached home data and actions after %s 401",key=>{
   h[key]=new ApiError(401,"no_auth","PRIVATE_SERVER_TEXT");
   render(<StudioHome/>);
@@ -288,6 +300,51 @@ it("rejects overflowing additions without truncating, sending or tracking a sele
   expect(h.track).toHaveLength(1);
 });
 
+it("inserts a confirmed experiment into unsent text once and restores the draft with Undo", async () => {
+  const toggle = await openExperimentForHandoff();
+  const box = screen.getByRole("textbox",{name:"想問甚麼？"});
+  fireEvent.change(box,{target:{value:"我的草稿"}});
+  fireEvent.click(screen.getByRole("button",{name:"請 Studio 幫我"}));
+  const added = (box as HTMLTextAreaElement).value;
+  expect(added).toMatch(/^我的草稿\n請幫我執行呢個成長實驗/);
+  expect(added).toContain("實驗：");
+  expect(added).toContain("比較方法：");
+  expect(screen.getByRole("button",{name:"還原"})).toBeInTheDocument();
+  const activeToggle = screen.getByRole("button",{name:/進行中的實驗/});
+  expect(activeToggle).toHaveAttribute("aria-expanded","false");
+  fireEvent.click(activeToggle);
+  expect(activeToggle).toHaveAttribute("aria-expanded","true");
+  fireEvent.click(screen.getByRole("button",{name:"請 Studio 幫我"}));
+  expect(box).toHaveValue(added);
+  expect(activeToggle).toHaveAttribute("aria-expanded","false");
+  fireEvent.click(screen.getByRole("button",{name:"還原"}));
+  expect(box).toHaveValue("我的草稿");
+  expect(h.mutate).not.toHaveBeenCalled();
+  expect(toggle).toBeInTheDocument();
+});
+it("keeps the experiment card open when the composer is full", async () => {
+  await openExperimentForHandoff();
+  const box = screen.getByRole("textbox",{name:"想問甚麼？"});
+  const full = "字".repeat(3999);
+  fireEvent.change(box,{target:{value:full}});
+  fireEvent.click(screen.getByRole("button",{name:"請 Studio 幫我"}));
+  expect(box).toHaveValue(full);
+  expect(screen.getByRole("alert")).toHaveTextContent(/縮短草稿/);
+  const activeToggle = screen.getByRole("button",{name:/進行中的實驗/});
+  expect(activeToggle).toHaveAttribute("aria-expanded","true");
+  expect(screen.getByText("追蹤中")).toBeVisible();
+});
+it("does not hand off while a create command is pending", async () => {
+  h.pending = true;
+  await openExperimentForHandoff();
+  const box = screen.getByRole("textbox",{name:"想問甚麼？"});
+  expect(box).toBeDisabled();
+  fireEvent.click(screen.getByRole("button",{name:"請 Studio 幫我"}));
+  expect(box).toHaveValue("");
+  const activeToggle = screen.getByRole("button",{name:/進行中的實驗/});
+  expect(activeToggle).toHaveAttribute("aria-expanded","true");
+  expect(screen.getByText("追蹤中")).toBeVisible();
+});
 it("keeps edits, mission and language context when starting a mixed request",async()=>{
   h.lang="en";
   h.missions=[{id:"mission-a",title:"Coffee week"}];

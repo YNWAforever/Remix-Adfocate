@@ -30,11 +30,12 @@
 .cs-exp-edit textarea:focus-visible, .cs-exp-toggle:focus-visible, .cs-exp-actions button:focus-visible, .cs-exp-outcome button:focus-visible, .cs-exp-options button:focus-visible { outline: 2px solid #5b3d91; outline-offset: 2px; }
 .cs-exp-count { justify-self: end; margin-top: -7px; color: var(--s-muted); font-size: 11px; }
 .cs-exp-actions, .cs-exp-outcome-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.cs-exp-primary, .cs-exp-quiet, .cs-exp-outcome-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.cs-exp-primary, .cs-exp-secondary, .cs-exp-quiet, .cs-exp-outcome-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .cs-exp-primary { border: 1px solid #5b3d91; background: #5b3d91; color: #fff; }
 .cs-exp-quiet { border: 0; background: transparent; color: var(--s-muted); }
 .cs-exp-quiet svg { width: 14px; height: 14px; }
-.cs-exp-primary:disabled, .cs-exp-quiet:disabled, .cs-exp-outcome-buttons button:disabled { cursor: not-allowed; opacity: .55; }
+.cs-exp-secondary { border: 1px solid var(--s-line); background: #fff; color: var(--s-ink); }
+.cs-exp-primary:disabled, .cs-exp-secondary:disabled, .cs-exp-quiet:disabled, .cs-exp-outcome-buttons button:disabled { cursor: not-allowed; opacity: .55; }
 .cs-exp-outcome { display: grid; gap: 8px; padding-top: 2px; }
 .cs-exp-outcome p { margin: 0; font-size: 13px; line-height: 1.45; }
 .cs-exp-outcome-buttons button { border: 1px solid var(--s-line); background: #fff; color: var(--s-ink); }

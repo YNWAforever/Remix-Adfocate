@@ -14,9 +14,11 @@ bilingual **Next small experiment** preview is merged and records the creator's
 manual outcome in tab-local history. This branch adds a preview-only **Sponsor
 kit** that builds an editable brand introduction from verified profile, approved
 mission and fresh performance facts, marks missing or stale evidence and supports
-copy, text download and reset. Official Muse entitlement, a live adapter, private
-asset storage and a production review UI remain unverified or unimplemented. No
-external provider is enabled or called.
+copy, text download and reset. A confirmed experiment can also hand off an
+editable request to the same chat composer while preserving any unsent draft.
+Official Muse entitlement, a live adapter, private asset storage and a production
+review UI remain unverified or unimplemented. No external provider is enabled or
+called.
 
 ## Product direction
 
@@ -188,9 +190,22 @@ It stores one active experiment per preview brand and up to five completed recor
 in tab-local memory. A fresh document resets it. Confirmation uses an idempotency
 request ID so an unchanged retry returns the same active record, while a changed
 retry or a second active experiment conflicts. After confirmation the card shows
-the action, comparison measure, starting point and check guidance. **Record result**
-asks the creator to choose **Better**, **About the same** or **Not sure** manually,
-moves the record into history and allows another experiment.
+the action, comparison measure, starting point and check guidance. **Ask Studio
+for help / 請 Studio 幫我** appends a structured editable request to the existing
+composer without sending it. The handoff preserves any unsent draft and its Undo
+action, keeps the same confirmed experiment available, and collapses the card
+only when insertion succeeds. A pending create command or the 4,000-character
+composer limit leaves the card open and the draft unchanged. Repeating the same
+handoff while its text is already present does not add a duplicate. **Record
+result** remains a separate action and asks the creator to choose **Better**,
+**About the same** or **Not sure** manually, moves the record into history and
+allows another experiment.
+
+In the preview only, an explicit send of the generated handoff marker produces a
+deterministic reply grounded in the confirmed active experiment for that brand.
+It repeats the creator-edited action, comparison measure, starting point and check
+guidance. Extra composer text is never treated as instructions, and the reply adds
+no promotion, price, unconfirmed result or causal claim.
 
 This is an interaction prototype. Outcomes are creator-reported, not measured from
 a synced post or mission review. It has no production persistence, route, migration,
