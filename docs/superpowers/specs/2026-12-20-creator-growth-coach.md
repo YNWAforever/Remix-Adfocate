@@ -11,14 +11,14 @@ explicit fresh or stale snapshot status and age, accurate multi-work-item revisi
 headlines, Hong Kong-aware deadline urgency, compact historical feedback, and
 accessible loading or unavailable states with explicit retry. The disconnected
 bilingual **Next small experiment** preview is merged and records the creator's
-manual outcome in tab-local history. This branch adds a preview-only **Sponsor
-kit** that builds an editable brand introduction from verified profile, approved
-mission and fresh performance facts, marks missing or stale evidence and supports
-copy, text download and reset. A confirmed experiment can also hand off an
-editable request to the same chat composer while preserving any unsent draft.
-Official Muse entitlement, a live adapter, private asset storage and a production
-review UI remain unverified or unimplemented. No external provider is enabled or
-called.
+manual outcome in tab-local history. The merged preview slices also include a
+**Sponsor kit** for editable brand introductions from verified profile, approved
+mission and fresh performance facts, plus a confirmed-experiment handoff to the
+same chat composer that preserves unsent text. This branch adds a preview-only
+**Before you resubmit** checklist for active reviewer-requested changes, with
+per-item Studio help that keeps unsent composer text. Official Muse entitlement,
+a live adapter, private asset storage and a production review UI remain
+unverified or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -213,6 +213,44 @@ scheduler, write tool or provider call. Production Studio has no growth-experime
 client, so the capsule is absent there. A durable release still needs owner-scoped
 storage, revision and replay protection, cross-device recovery, explicit publication
 evidence, and careful causal language before automatic outcome comparisons.
+
+## Revision checklist preview
+
+The merged Growth Coach answer already uses structured active review requests.
+This branch projects the same bounded `feedback.revisions` data into
+`RevisionChecklistCapsule`, another collapsed row in the Growth Coach footer that
+appears only when at least one reviewer-requested change exists.
+
+- Changes are grouped by work item and round, ordered by reviewer position and
+  localized only when they match the fixed preview strings. Real reviewer text
+  stays unchanged.
+- Each row shows the exact change and **Required / 必須** or **Optional / 可選**.
+  The group shows the Hong Kong response date when one exists, including overdue
+  and due-today wording.
+- Checking a row updates the progress count. Preview state is held per brand in
+  tab-local memory and filtered to the current active item IDs, so a new review
+  round does not inherit old checks. A fresh document resets it. Unchecking is
+  always available.
+- Checking is a personal reminder in the preview. It does not resubmit work,
+  change mission state, alter rewards or imply reviewer approval.
+- Each row offers **Ask Studio for help / 請 Studio 幫我**. It appends an editable
+  request for that one change to the existing composer, preserving unsent text
+  and Undo, and collapses only when insertion succeeds. The request asks Studio
+  for missing details, limits work to the selected change and forbids invented
+  promotions, prices, qualifications or results.
+- In the preview only, sending that generated request produces a deterministic
+  reply that quotes the matching sample review change and asks for the platform,
+  current draft text and one confirmed detail needed for creative help. Extra
+  composer text is never treated as instructions. The reply says the creator must
+  check the item and resubmit in Missions themselves.
+
+Production Studio supplies no `revisionChecklist` client, so this row is absent.
+The preview client and deterministic reply markers are excluded from the
+production bundle. This slice adds no route, migration, storage, write tool,
+provider call or real submission path. Durable checklist storage still needs
+owner-scoped access, review-round revision matching, replay safety and staging
+validation.
+
 ## Sponsor Kit preview
 
 `src/lib/studio/sponsorKit.ts` creates an editable brand introduction from four

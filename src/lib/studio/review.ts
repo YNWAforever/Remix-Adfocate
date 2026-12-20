@@ -7,6 +7,7 @@ import type { SkillPlanClient } from "./skillPlan";
 import type { CampaignContextClient } from "./campaignContext";
 import type { CampaignPlanClient } from "./campaignPlan";
 import type { GrowthExperimentClient } from "./growthExperiment";
+import type { RevisionChecklistClient } from "./revisionChecklist";
 
 // Only the independent review router supplies this client. It has no session,
 // access token, platform accounts, or access to the application query cache.
@@ -18,6 +19,7 @@ export type StudioReviewClient = {
   campaign?: CampaignContextClient;
   campaignPlan?: CampaignPlanClient;
   growthExperiment?: GrowthExperimentClient;
+  revisionChecklist?: RevisionChecklistClient;
   sponsorKit?: boolean;
   // Isolated, read-only examples for destinations that require a real account.
   examples?: Record<string, {
