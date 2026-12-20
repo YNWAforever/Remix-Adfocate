@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { StudioReview } from "@/lib/studio/review";
@@ -57,6 +57,34 @@ it("pre-fills the composer from a saved brief handed to the new chat", async () 
   const textbox = await screen.findByRole("textbox", { name: "想問甚麼？" });
   await waitFor(() => expect(textbox).toHaveValue("Reuse this brief\n\n1. First section"));
   expect(sessionStorage.getItem("studio.reuseBrief")).toBeNull();
+});
+
+it("keeps a quickly opened library brief expanded when the search has not changed", async () => {
+  const client = createReviewClient();
+  const post = (action: string, payload: object) => ({ method: "POST", body: JSON.stringify({action,payload}) });
+  const {result} = await client.request<{result:StudioThread}>("/studio/commands", post("create_thread", {title:"Weekend café",topic:"creation"}));
+  await client.request("/studio/commands", post("save_brief", {threadId:result.id,revision:0,sections:[{id:"a",text:"Keep open",sourceIds:[]}]}));
+  mount(client);
+  await screen.findByRole("textbox", {name:"想問甚麼？"});
+  vi.useFakeTimers();
+  try {
+    open("作品庫");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30); });
+    const brief = panel().getByRole("button", {name:/Weekend café/});
+    fireEvent.click(brief);
+    expect(brief).toHaveAttribute("aria-expanded", "true");
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(brief).toHaveAttribute("aria-expanded", "true");
+    const search = panel().getByRole("searchbox", {name:"搜尋已存簡報"});
+    fireEvent.change(search, {target:{value:"  "}});
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(panel().getByText("Keep open")).toBeVisible();
+    fireEvent.change(search, {target:{value:"Weekend"}});
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(brief).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("writes a saved brief into the new-chat handoff from the library", async () => {

@@ -9,6 +9,8 @@ export type StudioLibraryEntry = { id: string; title: string; version: number; s
 export type StudioLibraryPage = { entries: StudioLibraryEntry[]; nextPage: number | null };
 export type StudioShare = { id: string; brief_id: string; submission_id: string; work_item_id: string; section_ids: string[]; draft_revision: number; created_at: string };
 export type StudioToolDetail = { tool: string; server: string | null; outcome: string | null; duration_ms: number | null };
-export type StudioMessage = { id: string; role: "user" | "assistant"; content: string; created_at: string; tools?: string[]; tool_details?: StudioToolDetail[]; plan?: StudioPlanReceipt };
+// Local preview only. An explicit null preserves a creator's decision to unlink a turn.
+export type ReviewStepLink = { planId: string; campaignVersion: string; stepId: string; stepText: string };
+export type StudioMessage = { reviewStep?: ReviewStepLink | null; id: string; role: "user" | "assistant"; content: string; created_at: string; tools?: string[]; tool_details?: StudioToolDetail[]; plan?: StudioPlanReceipt };
 export type StudioDetail = { thread: StudioThread; sources: StudioSource[]; briefs: StudioBrief[]; shares: StudioShare[]; messages: StudioMessage[] };
 export type PublicMission = { slug: string; title: string; points: number; level: string; deadline: string | null };

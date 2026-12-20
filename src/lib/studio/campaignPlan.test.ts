@@ -256,6 +256,26 @@ describe("linking plan-step requests to replies", () => {
     })).toBeNull();
   });
 
+  it.each([
+    ["zh", "準備「Window card」"],
+    ["zh", "準備「店內「週末」海報」"],
+    ["en", "Prepare “Window card” for the door"],
+    ["en", 'Prepare "Weekend" card'],
+  ] as const)("matches the entire quoted %s step when a thread is reopened: %s", (locale, text) => {
+    const step = { id: "card", text, done: false };
+    const message = suggestCampaignNextRequest(step, locale, null, "At the window", "The first cup.");
+    expect(campaignPlanStepForRequest(message + " Then ask about “timing”.", { ...plan, steps: [step] })).toEqual(step);
+  });
+
+  it("does not guess a step from an incomplete or ambiguous marker", () => {
+    const step = { id: "card", text: "準備「Window card", done: false };
+    expect(campaignPlanStepForRequest("請協助我完成下一個活動步驟：「準備「Window card」。", { ...plan, steps: [step] })).toBeNull();
+    const repeated = { ...plan.steps[1], id: "another-shot-list" };
+    expect(campaignPlanStepForRequest(suggestCampaignNextRequest(repeated, "en", null), {
+      ...plan, steps: [plan.steps[1], repeated],
+    })).toBeNull();
+  });
+
   it("matches Traditional Chinese requests and ignores edited step wording", () => {
     const chinesePlan = { ...plan, steps: [
       { id: "caption", text: "撰寫文案", done: true },

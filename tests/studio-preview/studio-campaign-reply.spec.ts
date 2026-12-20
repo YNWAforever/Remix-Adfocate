@@ -72,6 +72,14 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(page.locator(".cs-answer").last()).toContainText(en ? "Shot list" : "拍攝清單");
       await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
       await expect(draft).toHaveValue("");
+      // The rewritten text no longer has a generated marker. The sent link must
+      // still name the chosen unfinished step when this chat is opened again.
+      await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
+      await expect(start).toBeVisible();
+      await page.goBack();
+      await expect(replyPrompt).toContainText(en ? "Finished “Create the shot list”?" : "完成「建立拍攝清單」？");
+      await expect(plan).toContainText(en ? "1 of 4 done" : "1 / 4 已完成");
+      expect(page.url()).toBe(thread);
       await replyPrompt.getByRole("button", { name: en ? "Mark step done" : "標記為完成", exact: true }).click();
       await expect(replyPrompt).toHaveCount(0);
       await expect(plan).toContainText(en ? "2 of 4 done" : "2 / 4 已完成");

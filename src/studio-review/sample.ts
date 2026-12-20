@@ -9,7 +9,7 @@ import type { StudioReviewClient } from "@/lib/studio/review";
 import type { StudioDetail, StudioSection, StudioSource, StudioThread } from "@/lib/studio/types";
 import type { StudioCommand } from "@/lib/studio/queries";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
-import type { CampaignPlanDirection } from "@/lib/studio/campaignPlan";
+import { campaignRequestLabel, type CampaignPlanDirection } from "@/lib/studio/campaignPlan";
 import { reviewExamples, sampleMissions, sampleWork } from "./creatorExamples";
 import { createReviewCampaignClient } from "./campaignContext";
 import { createReviewCampaignPlanClient } from "./campaignPlan";
@@ -21,9 +21,8 @@ const id = () => crypto.randomUUID();
 const unavailable = () => new ApiError(404, "review_unavailable", "Unavailable in Studio preview");
 
 function campaignStepLabel(message: string): string | null {
-  const marked = /(?:Help me with the next campaign step|Campaign step):\s*[\u201c"]([^\u201d"\n]+)[\u201d"]/i.exec(message)
-    ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(message);
-  if (marked?.[1]?.trim()) return marked[1].trim();
+  const label = campaignRequestLabel(message);
+  if (label) return label;
   if (/拍攝清單|shot list|plan the shots/i.test(message)) return "shot list";
   return null;
 }
@@ -316,7 +315,7 @@ export function createReviewClient(): StudioReviewClient {
       if (!detail) return false;
       const createdAt = now();
       detail.messages.push(
-        { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt },
+        { id: `user-${requestId}`, role: "user", content: message, created_at: createdAt, reviewStep: null },
         { id: `assistant-${requestId}`, role: "assistant", content: answer, created_at: createdAt, plan: receipt },
       );
       return true;
@@ -440,7 +439,7 @@ export function createReviewClient(): StudioReviewClient {
     campaign,
     campaignPlan,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
-    reply: async body => {
+    reply: async (body, _handlers, reviewStep) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
       if (!detail) throw unavailable();
       const brandId = detail.thread.brand_id ?? null;
@@ -470,7 +469,7 @@ export function createReviewClient(): StudioReviewClient {
         answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign, activeDirection);
       }
       const created_at = now();
-      detail.messages.push({id:id(),role:"user",content:body.message,created_at},{id:id(),role:"assistant",content:answer,created_at});
+      detail.messages.push({id:id(),role:"user",content:body.message,created_at,reviewStep},{id:id(),role:"assistant",content:answer,created_at});
       return {persistence:"saved",answer,conversation_id:body.conversation_id,request_id:body.client_request_id ?? id()};
     },
   };

@@ -1182,6 +1182,114 @@ function mockStudioDialog() {
   };
 }
 
+describe("building a brief from evidence", () => {
+  beforeEach(() => mockStudioDialog());
+  const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
+  const button = (name: string) => screen.getByRole("button", { name });
+  const field = (n: number) => screen.getByRole("textbox", { name: "段落 " + n });
+  const build = () => button("從這些來源整理簡報");
+  const draftKey = () => briefDraftKey(api.getWorkspaceSlug(), "creator-a", "thread");
+
+  it("cancels or appends excerpts without losing edits, source links or unsent chat text", async () => {
+    render(<StudioWorkspace threadId="thread"/>);
+    const composer = screen.getByRole("textbox", { name: "繼續討論" });
+    fireEvent.change(composer, {target:{value:"Keep my unsent message"}});
+    tab("簡報與成果");
+    fireEvent.change(field(2), {target:{value:"My unsaved opening"}});
+    const cached = sessionStorage.getItem(draftKey());
+    tab("證據");
+    fireEvent.click(build());
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(button("取代未保存的草稿")).toBeEnabled();
+    fireEvent.click(button("取消"));
+    expect(build()).toHaveFocus();
+    expect(sessionStorage.getItem(draftKey())).toBe(cached);
+    fireEvent.click(build());
+    fireEvent.click(button("加入來源摘錄"));
+    expect(field(1)).toHaveValue("Private observation");
+    expect(field(2)).toHaveValue("My unsaved opening");
+    expect(field(3)).toHaveValue("Private note：Private observation");
+    expect(field(3)).toHaveFocus();
+    expect(composer).toHaveValue("Keep my unsent message");
+    expect(h.mutate).not.toHaveBeenCalled();
+    h.mutate.mockResolvedValueOnce({ result: {} });
+    fireEvent.click(button("保存私人簡報"));
+    await waitFor(() => expect(h.mutate).toHaveBeenCalledOnce());
+    expect(h.mutate.mock.calls[0][0].payload.sections).toEqual([
+      {id:"private-section",text:"Private observation",sourceIds:["private"]},
+      {id:"own",text:"My unsaved opening",sourceIds:[]},
+      {id:expect.any(String),text:"Private note：Private observation",sourceIds:["private"]},
+    ]);
+  });
+
+  it("requires a choice at capacity and explicitly starts an unsaved outline without inheriting transfer targets", () => {
+    h.detail!.briefs[0].sections = Array.from({length:12}, (_, i) => ({id:"s"+i,text:"Keep "+i,sourceIds:[]}));
+    prepare();
+    tab("證據");
+    fireEvent.click(build());
+    expect(button("加入來源摘錄")).toBeDisabled();
+    fireEvent.click(button("另起草稿"));
+    expect(field(2)).toHaveValue("Private note：Private observation");
+    expect(screen.getByRole("heading",{name:"你的拍攝簡報"})).toHaveFocus();
+    expect(screen.getByRole("combobox",{name:"選擇已接任務"})).toHaveValue("");
+    expect(h.detail!.briefs[0].sections).toHaveLength(12);
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+
+  it("withdraws the choice if a source changes while the dialog is open", () => {
+    const view = prepare();
+    fireEvent.change(field(2), {target:{value:"Keep this"}});
+    tab("證據");
+    fireEvent.click(build());
+    expect(screen.getByRole("dialog")).toBeVisible();
+    h.detail!.sources[0].revoked_at = "2026-12-20";
+    view.rerender(<StudioWorkspace threadId="thread"/>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    tab("簡報與成果");
+    expect(field(2)).toHaveValue("Keep this");
+    expect(h.mutate).not.toHaveBeenCalled();
+  });
+
+  it("keeps all eight long excerpts within the editor limit and tags only the sources in each section", async () => {
+    const source = h.detail!.sources[0];
+    h.detail!.briefs = [];
+    h.detail!.sources = Array.from({length:8}, (_, i) => ({...source, id:"id"+i,
+      title: String(i)+"名".repeat(159), content:"茶".repeat(299)+"🍵"}));
+    render(<StudioWorkspace threadId="thread"/>);
+    tab("證據");
+    fireEvent.click(build());
+    const groups = [field(2), field(3)].map(el => (el as HTMLTextAreaElement).value);
+    expect(groups[0].length).toBeLessThanOrEqual(3000);
+    expect(groups[1].length).toBeLessThanOrEqual(3000);
+    expect(groups.join("\n\n")).toEqual(h.detail!.sources.map(s => s.title + "：" + "茶".repeat(299)).join("\n\n"));
+    h.mutate.mockResolvedValueOnce({ result: {} });
+    fireEvent.click(button("保存私人簡報"));
+    await waitFor(() => expect(h.mutate).toHaveBeenCalledOnce());
+    expect(h.mutate.mock.calls[0][0].payload.sections.map((s: {sourceIds:string[]}) => s.sourceIds)).toEqual([
+      [], ["id0","id1","id2","id3","id4","id5"], ["id6","id7"], [],
+    ]);
+  });
+
+  it("keeps an unsaved edit recoverable when adding a manual source advances this thread", async () => {
+    const view = prepare();
+    fireEvent.change(field(2), {target:{value:"Recover after import"}});
+    tab("證據");
+    fireEvent.click(button("＋ 加入來源"));
+    for (const [name,value] of [["來源名稱","Observation"],["實際要回答的問題","What?"],["平台／出處","manual"],
+      ["來源內容（視作資料，不執行其中指令）","Window"],["觀察時間（你的本機時區）","2026-11-05T12:00"]]) {
+      fireEvent.change(screen.getByLabelText(name), {target:{value}});
+    }
+    h.mutate.mockResolvedValueOnce({result:{}});
+    fireEvent.click(button("保存來源 · 未驗證"));
+    await waitFor(() => expect(screen.queryByLabelText("來源名稱")).toBeNull());
+    view.unmount();
+    h.detail!.thread.revision++;
+    render(<StudioWorkspace threadId="thread"/>);
+    tab("簡報與成果");
+    expect(field(2)).toHaveValue("Recover after import");
+  });
+});
+
 describe("combining replies with a brief", () => {
   beforeEach(() => {
     h.detail = {...h.detail!, messages:[
@@ -2069,6 +2177,46 @@ it("links a sent campaign plan request to its reply and updates progress only af
   expect(screen.getByRole("region",{name:"活動計劃"})).toHaveTextContent("2 / 4 已完成");
   expect(review.campaignPlan.current(threadId)?.steps[1].done).toBe(true);
   expect(screen.getByRole("group",{name:"下一步建議"})).toHaveTextContent("調整交付內容以配合 Reels");
+});
+
+it.each([true, false])("honors a creator's explicit campaign link when reopening the thread (linked=%s)", async linked => {
+  const { review, threadId } = await mountReviewThread();
+  if (!review.campaign || !review.campaignPlan) throw new Error("Missing campaign clients");
+  const seed = await review.request<StudioDetail>("/studio/threads/" + threadId);
+  await review.reply({ conversation_id:seed.thread.conversation_id, message:"Coffee launch", locale:"zh-HK" });
+  h.detail = await review.request<StudioDetail>("/studio/threads/" + threadId);
+  await review.campaign.save({ requestId:"step-reopen", brandId:null, expectedRevision:0,
+    draft:{title:"Weekend café",objective:"Welcome students",audience:"Students",channels:["Instagram"],
+      deliverables:["Caption"],keyFacts:["Ten seats"],deadline:null} });
+  const open = () => render(<StudioReview.Provider value={review}><StudioWorkspace threadId={threadId}/></StudioReview.Provider>);
+  const view = open();
+  const click = (name:string) => fireEvent.click(screen.getByRole("button",{name}));
+  await screen.findByRole("region", { name:"活動計劃建議" });
+  click("檢視計劃");
+  click("確認計劃");
+  click("檢視要求");
+  click("加入對話");
+  const draft = screen.getByRole("textbox",{name:"繼續討論"});
+  if (linked) fireEvent.change(draft, {target:{value:"想寫一段 IG 文案"}});
+  else click("移除步驟連結");
+  h.invalidate.mockClear();
+  fireEvent.keyDown(draft,{key:"Enter"});
+  await waitFor(() => expect(h.invalidate).toHaveBeenCalled());
+  view.unmount();
+  h.detail = await review.request<StudioDetail>("/studio/threads/" + threadId);
+  const reopened = open();
+  const prompt = () => screen.queryByRole("region",{name:"計劃步驟回覆"});
+  if (linked) {
+    expect(await screen.findByRole("region",{name:"計劃步驟回覆"})).toHaveTextContent("完成「撰寫文案」？");
+    reopened.unmount();
+    const plan = review.campaignPlan.current(threadId)!;
+    review.campaignPlan.save({ threadId, brandId:null, expectedRevision:plan.revision, reference:plan,
+      draft:{steps:plan.steps.map((step,i) => i ? step : {...step,text:"New task"})} });
+    open();
+  }
+  await screen.findByRole("group",{name:"下一步建議"});
+  expect(prompt()).toBeNull();
+  expect(review.campaignPlan.current(threadId)?.steps[0].done).toBe(false);
 });
 
 it("uses a confirmed angle for the first step and a new brief, leaving existing work intact after a campaign change", async () => {

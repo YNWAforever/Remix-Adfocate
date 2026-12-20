@@ -215,14 +215,31 @@ export function campaignPlanBriefSection(plan: CampaignPlan, locale: CampaignPla
   return [locale === "zh" ? "活動計劃" : "Campaign plan", ...lines].join("\n");
 }
 
-/** Links only an explicit generated plan-step request back to its unfinished step. */
+/** A custom deliverable can already contain the same quotes as the request. */
+export function campaignRequestLabel(message: string): string | null {
+  const marker = /(?:Help me with the next campaign step|Campaign step):[ \t]*([“"])|請協助我完成下一個活動步驟：(「)/i.exec(message);
+  if (!marker) return null;
+  const open = marker[1] ?? marker[2];
+  const close = open === "「" ? "」" : open === "“" ? "”" : '"';
+  const start = marker.index + marker[0].length;
+  let depth = 1;
+  for (let i = start; i < message.length; i++) {
+    const char = message[i];
+    if (char === "\n" || char === "\r") return null;
+    if (char === close) {
+      if (--depth === 0) return message.slice(start, i).trim() || null;
+    } else if (char === open) depth++;
+  }
+  return null;
+}
+
+/** Older messages without a stored link must identify one unambiguous unfinished step. */
 export function campaignPlanStepForRequest(message: string, plan: CampaignPlan): CampaignPlanStep | null {
-  const text = message.normalize("NFC");
-  const match = /(?:Help me with the next campaign step|Campaign step):\s*[“"]([^”"\n]+)[”"]/i.exec(text)
-    ?? /請協助我完成下一個活動步驟：「([^」\n]+)」/.exec(text);
-  if (!match) return null;
-  const requested = cleanPlanText(match[1]).toLocaleLowerCase();
-  return plan.steps.find(step => !step.done && step.text.toLocaleLowerCase() === requested) ?? null;
+  const label = campaignRequestLabel(message);
+  if (!label) return null;
+  const requested = cleanPlanText(label).toLocaleLowerCase();
+  const matches = plan.steps.filter(step => step.text.toLocaleLowerCase() === requested);
+  return matches.length === 1 && !matches[0].done ? matches[0] : null;
 }
 
 /** Builds an editable request draft from one confirmed plan step and any confirmed direction. */

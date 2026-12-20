@@ -182,6 +182,27 @@ it("uses the current campaign context in replies and planned creative work witho
     .not.toContain("Weekend brunch and tasting");
 });
 
+it.each([
+  ["zh", "準備「Window card」", "展示窗邊座位。"],
+  ["en", "Prepare “Window card” by the door", "Show the window seat."],
+] as const)("keeps the complete custom step in %s campaign replies and follow-ups", async (locale, text, note) => {
+  const { campaign, request, reply } = createReviewClient();
+  if (!campaign) throw new Error("Missing review campaign client");
+  await campaign.save({ requestId: "window-card", brandId: null, expectedRevision: 0,
+    draft: { title: "Weekend café", objective: "Welcome students", audience: "Students", channels: [],
+      deliverables: ["Window card"], keyFacts: [], deadline: null } });
+  const { result } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: result.conversation_id, locale: locale === "en" ? "en" : "zh-HK" };
+  const message = suggestCampaignNextRequest({ id: "card", text, done: false }, locale, null);
+  const heading = "**" + text + " · Weekend café**";
+  expect((await reply({ ...body, message })).answer).toContain(heading);
+  const followUp = (await reply({ ...body, message: note })).answer;
+  expect(followUp).toContain(heading);
+  expect(followUp).toContain(note);
+});
+
 it("grounds a rewritten campaign step in confirmed fields and asks for the missing detail", async () => {
   const { campaign, request, reply } = createReviewClient();
   if (!campaign) throw new Error("Missing review campaign client");
