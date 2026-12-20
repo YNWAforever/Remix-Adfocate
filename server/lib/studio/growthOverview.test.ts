@@ -77,7 +77,7 @@ describe("owner-scoped growth overview", () => {
       sample: false, generatedAt: "2026-12-20T09:00:00.000Z",
       performance: { state: "pattern", featured: { handle: "islandcoffee.hk", sampleSize: 3, topPost: { likes: 145, comments: 41, interactions: 186 }, medianInteractions: 114 } },
       feedback: { state: "revision", totalReviewed: 1, approved: 1, averageRating: 5, latest: { missionTitle: "Weekend café reel", note: "Clear opening." }, revisions: [{ workItemTitle: "Reel · Instagram", roundNumber: 2, responseDeadline: "2026-12-22T10:00:00.000Z", changes: [{ category: "compliance", text: "Identify the paid partnership clearly.", required: true, position: 0 }, { category: "quality", text: "Show the full product before the final call to action.", required: true, position: 1 }] }] },
-      sponsor: { completed: 4, total: 4, focus: null },
+      sponsor: { categories: ["咖啡"], completed: 4, total: 4, focus: null },
       signals: { state: "unavailable" },
     });
     const accountCall = calls.find(call => call.table === "creator_social_accounts")!;

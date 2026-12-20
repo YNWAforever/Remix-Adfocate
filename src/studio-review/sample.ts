@@ -446,6 +446,7 @@ export function createReviewClient(): StudioReviewClient {
     campaign,
     campaignPlan,
     growthExperiment,
+    sponsorKit: true,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async (body, _handlers, reviewStep) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);

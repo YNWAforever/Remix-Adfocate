@@ -16,6 +16,7 @@ import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
 import { GrowthCoachCard, GrowthCoachStateCard, type GrowthCoachCardState } from "./GrowthCoachCard";
 import { GrowthExperimentCapsule } from "./GrowthExperimentCapsule";
+import { SponsorKitCapsule } from "./SponsorKitCapsule";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioRecentThreads } from "./StudioRecentThreads";
@@ -223,7 +224,10 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
   }
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
-    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.growthExperiment ? <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null}/> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
+    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.growthExperiment || review?.sponsorKit ? <>
+      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null}/>}
+      {review.sponsorKit && <SponsorKitCapsule overview={growth}/>}
+    </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}
       <textarea id="studio-question" ref={questionRef} rows={3}

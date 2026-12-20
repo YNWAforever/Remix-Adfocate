@@ -47,7 +47,7 @@ describe("creator growth overview", () => {
         topPost: { likes: 145, comments: 41, interactions: 186 }, medianInteractions: 83,
       },
     });
-    expect(overview.sponsor).toMatchObject({ completed: 4, total: 4, focus: null });
+    expect(overview.sponsor).toMatchObject({ categories: ["Coffee", "Lifestyle"], completed: 4, total: 4, focus: null });
     expect(overview.signals).toEqual({ state: "unavailable" });
     const zh = growthCoachCopy(overview, "zh-HK").performance;
     expect(zh.headline).toContain("186");
