@@ -1,0 +1,49 @@
+.cs-exp { border-top: 1px solid var(--s-line); background: #fff; }
+.cs-exp-compact { display: flex; align-items: center; gap: 8px; padding: 11px 14px; color: var(--s-muted); font-size: 13px; }
+.cs-exp-compact svg { width: 16px; height: 16px; color: #94045f; }
+.cs-exp-toggle { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; align-items: center; gap: 9px; width: 100%; min-height: 50px; padding: 8px 13px; border: 0; background: #fcf8ff; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; }
+.cs-exp-toggle:hover { background: #fff6fb; }
+.cs-exp-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: #efe7ff; color: #5b3d91; }
+.cs-exp-icon svg { width: 16px; height: 16px; }
+.cs-exp-summary { display: grid; gap: 1px; min-width: 0; }
+.cs-exp-summary small { color: var(--s-muted); font-size: 11px; line-height: 1.4; }
+.cs-exp-summary strong { font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-exp-chevron { width: 16px; height: 16px; color: var(--s-muted); transition: transform .18s ease; }
+.cs-exp-chevron.open { transform: rotate(180deg); }
+.cs-exp-body { display: grid; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--s-line); }
+.cs-exp-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 14px; }
+.cs-exp-badge { padding: 1px 8px; border-radius: 999px; background: #efe7ff; color: #5b3d91; font-size: 11px; font-weight: 700; }
+.cs-exp-action { margin: 0; color: var(--s-ink); font-size: 14px; line-height: 1.55; }
+.cs-exp-why, .cs-exp-check { margin: 0; color: var(--s-muted); font-size: 12px; line-height: 1.55; }
+.cs-exp-facts { display: grid; gap: 7px; margin: 0; padding: 9px 10px; border-radius: 12px; background: #f8f6fb; }
+.cs-exp-facts div { display: grid; gap: 2px; }
+.cs-exp-facts dt { color: var(--s-muted); font-size: 11px; font-weight: 650; }
+.cs-exp-facts dd { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.cs-exp-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cs-exp-options button { display: grid; align-content: start; gap: 2px; min-height: 48px; padding: 7px 8px; border: 1px solid var(--s-line); border-radius: 11px; background: #fff; color: var(--s-ink); font: inherit; font-size: 12px; line-height: 1.35; text-align: left; cursor: pointer; }
+.cs-exp-options button[aria-checked="true"] { border-color: #9b76cc; background: #f8f2ff; box-shadow: 0 0 0 1px #9b76cc inset; }
+.cs-exp-options small { color: #5b3d91; font-size: 10px; font-weight: 700; }
+.cs-exp-options span { overflow-wrap: anywhere; }
+.cs-exp-edit { display: grid; gap: 5px; }
+.cs-exp-edit > span { color: var(--s-muted); font-size: 12px; font-weight: 650; }
+.cs-exp-edit textarea { width: 100%; resize: vertical; min-height: 76px; padding: 9px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; color: var(--s-ink); font: inherit; font-size: 14px; line-height: 1.5; box-sizing: border-box; }
+.cs-exp-edit textarea:focus-visible, .cs-exp-toggle:focus-visible, .cs-exp-actions button:focus-visible, .cs-exp-outcome button:focus-visible, .cs-exp-options button:focus-visible { outline: 2px solid #5b3d91; outline-offset: 2px; }
+.cs-exp-count { justify-self: end; margin-top: -7px; color: var(--s-muted); font-size: 11px; }
+.cs-exp-actions, .cs-exp-outcome-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.cs-exp-primary, .cs-exp-quiet, .cs-exp-outcome-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.cs-exp-primary { border: 1px solid #5b3d91; background: #5b3d91; color: #fff; }
+.cs-exp-quiet { border: 0; background: transparent; color: var(--s-muted); }
+.cs-exp-quiet svg { width: 14px; height: 14px; }
+.cs-exp-primary:disabled, .cs-exp-quiet:disabled, .cs-exp-outcome-buttons button:disabled { cursor: not-allowed; opacity: .55; }
+.cs-exp-outcome { display: grid; gap: 8px; padding-top: 2px; }
+.cs-exp-outcome p { margin: 0; font-size: 13px; line-height: 1.45; }
+.cs-exp-outcome-buttons button { border: 1px solid var(--s-line); background: #fff; color: var(--s-ink); }
+.cs-exp-recorded { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 9px; border-radius: 10px; background: #f0f5e4; color: #4b6428; font-size: 12px; line-height: 1.4; }
+.cs-exp-recorded svg { width: 14px; height: 14px; flex: none; }
+.cs-exp-error { margin: 0; color: #a4262c; font-size: 12px; line-height: 1.45; }
+@media (max-width: 360px) {
+  .cs-exp-body { padding-inline: 11px; }
+  .cs-exp-options { grid-template-columns: 1fr; }
+  .cs-exp-options button { min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) { .cs-exp-chevron { transition: none; } }

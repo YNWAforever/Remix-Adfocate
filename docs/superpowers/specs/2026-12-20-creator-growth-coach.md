@@ -6,12 +6,15 @@ Status: read-only performance, sponsor readiness, structured active-review
 feedback, and the provider-neutral trends and keywords normalizer are merged.
 The preview row uses offline sample evidence because no live trend feed is
 connected. The guarded mock-only media gateway and editable brief contract for
-future Meta Muse work are merged. This branch adds Growth Coach trust and action
-hardening: explicit fresh or stale snapshot status and age, accurate multi-work-item
-revision headlines, Hong Kong-aware deadline urgency, compact historical feedback,
-and accessible loading or unavailable states with explicit retry. Official Muse
-entitlement, a live adapter, private asset storage and a production review UI
-remain unverified or unimplemented. No external provider is enabled or called.
+future Meta Muse work are merged. Growth Coach trust hardening is also merged:
+explicit fresh or stale snapshot status and age, accurate multi-work-item revision
+headlines, Hong Kong-aware deadline urgency, compact historical feedback, and
+accessible loading or unavailable states with explicit retry. This branch adds a
+disconnected bilingual **Next small experiment** preview that turns an overview
+into at most three editable, confirmable actions and records the creator's manual
+outcome in tab-local history. Official Muse entitlement, a live adapter, private
+asset storage and a production review UI remain unverified or unimplemented. No
+external provider is enabled or called.
 
 ## Product direction
 
@@ -152,6 +155,47 @@ offers its existing account tools. Trend and keyword evidence will be added as
 separate read-only tools when an approved provider is connected. Existing
 planning and tool-loop safeguards apply.
 
+## Growth experiment preview
+
+`src/lib/studio/growthExperiment.ts` derives at most three deterministic small
+actions from the current overview and interface language. It never invents a
+metric or predicts that an action will cause a result. Suggestions are ordered
+by the first current gap or opportunity: active reviewer change, missing social
+verification, creator categories, approved mission proof, limited performance
+baseline, unavailable connected performance, an applicable written reviewer note,
+then a standout or steady performance experiment.
+
+Every suggestion includes an editable action of at most 280 characters, what the
+creator will compare, the current starting value, check-back guidance and why the
+overview supports it. A reviewer-change suggestion quotes only the recorded
+reviewer text and treats the response deadline as process guidance. Performance
+suggestions compare visible likes and comments with the account's own recent
+median and explicitly say that a higher or lower result does not prove the action
+caused the change. New creators without a usable profile are offered a small
+verification or baseline step instead of an ungrounded performance claim.
+
+`GrowthExperimentCapsule` sits beneath the existing growth rows inside the same
+snapshot card and stays collapsed as one line until requested. Expanding it shows
+the direction choices. Choosing another direction updates the editable action.
+The creator can edit the action and must press **Confirm experiment / 確認實驗**
+before anything is stored. Cancelling or leaving the preview keeps the unsent chat
+composer unchanged.
+
+The disconnected Studio review client supplies `createReviewGrowthExperimentClient`.
+It stores one active experiment per preview brand and up to five completed records
+in tab-local memory. A fresh document resets it. Confirmation uses an idempotency
+request ID so an unchanged retry returns the same active record, while a changed
+retry or a second active experiment conflicts. After confirmation the card shows
+the action, comparison measure, starting point and check guidance. **Record result**
+asks the creator to choose **Better**, **About the same** or **Not sure** manually,
+moves the record into history and allows another experiment.
+
+This is an interaction prototype. Outcomes are creator-reported, not measured from
+a synced post or mission review. It has no production persistence, route, migration,
+scheduler, write tool or provider call. Production Studio has no growth-experiment
+client, so the capsule is absent there. A durable release still needs owner-scoped
+storage, revision and replay protection, cross-device recovery, explicit publication
+evidence, and careful causal language before automatic outcome comparisons.
 ## Trends and keyword provider contract
 
 An approved trend or keyword source supplies normalized observations. Platform
@@ -337,6 +381,7 @@ hand an asset to the social publisher. Saving an accepted result to a private
 brief, the production asset store, live Muse adapter, job persistence and the
 creator review surface remain later rollout work behind entitlement, licensing,
 cost and staging approval.
+
 ## Suggested delivery order after this slice
 
 1. Validate the real owner-scoped overview against synthetic staging accounts
@@ -345,14 +390,18 @@ cost and staging approval.
    mission staging cases, including a newer round clearing an older request, and
    improve performance only when higher quality first-party metrics are
    available.
-3. Continue the normalized contract above by evaluating one approved live
+3. Design durable owner-scoped Growth Experiment storage and replay protection
+   before production exposure. If automatic outcome comparison is added, bind it
+   to a specific post, published time, metric window and approved first-party
+   evidence, and keep causal wording conservative.
+4. Continue the normalized contract above by evaluating one approved live
    trends/keywords source. Assess Hong Kong coverage, freshness, quota, licensing
    and whether source-provided topic tags align with creator categories. Keep
    the live adapter read-only and server-side. No sample value is a substitute
    for provider evidence.
-4. Use the mock-safe brief and gateway ports for a live Muse capability check
+5. Use the mock-safe brief and gateway ports for a live Muse capability check
    only after approved credentials and references are available. Compare official
    entitlement and supported image/video/edit operations with the provider port.
-5. Add a durable job store, approved live adapter, private binary asset storage,
+6. Add a durable job store, approved live adapter, private binary asset storage,
    creator review surface and separate private-brief handoff once access, costs,
    cancellation, reconciliation and staging tests pass.

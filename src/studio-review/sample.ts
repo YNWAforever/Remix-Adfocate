@@ -16,6 +16,7 @@ import { createReviewCampaignPlanClient } from "./campaignPlan";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 import { createSampleGrowthOverview } from "./growthCoach";
+import { createReviewGrowthExperimentClient } from "./growthExperiment";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
 
 const now = () => new Date().toISOString();
@@ -308,6 +309,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
+  const growthExperiment = createReviewGrowthExperimentClient();
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
@@ -443,6 +445,7 @@ export function createReviewClient(): StudioReviewClient {
     plan,
     campaign,
     campaignPlan,
+    growthExperiment,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async (body, _handlers, reviewStep) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);

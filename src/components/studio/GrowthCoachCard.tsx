@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ChevronRight, Handshake, LoaderCircle, MessageSquare, Radar, RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { growthCoachCopy, type CreatorGrowthOverview, type GrowthCoachTopic } from "@/lib/studio/growthCoach";
@@ -12,9 +13,10 @@ const ICONS: Record<GrowthCoachTopic, typeof TrendingUp> = {
 };
 const BASE_TOPICS: readonly GrowthCoachTopic[] = ["performance", "feedback", "sponsor"];
 
-export function GrowthCoachCard({ overview, onAsk }: {
+export function GrowthCoachCard({ overview, onAsk, footer }: {
   overview: CreatorGrowthOverview;
   onAsk: (prompt: string) => void;
+  footer?: ReactNode;
 }) {
   const tx = useStudioText();
   const { lang } = useI18n();
@@ -39,6 +41,7 @@ export function GrowthCoachCard({ overview, onAsk }: {
         </button>;
       })}
     </div>
+    {footer}
   </section>;
 }
 export type GrowthCoachCardState = "loading" | "unavailable";

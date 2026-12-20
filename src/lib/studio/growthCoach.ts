@@ -275,6 +275,10 @@ const SAMPLE_REVISION_TEXT: Readonly<Record<string, Readonly<Record<GrowthCoachL
     "zh-HK": "在最後行動邀請前展示完整產品。", en: "Show the full product before the final call to action.",
   },
 };
+/** Localizes only the fixed preview samples. Real reviewer text is always returned unchanged. */
+export function growthRevisionChangeText(value: string, sample: boolean, locale: GrowthCoachLocale): string {
+  return sample ? SAMPLE_REVISION_TEXT[value]?.[locale] ?? value : value;
+}
 function short(value: string, limit: number): string {
   const chars = Array.from(value);
   return chars.length > limit ? chars.slice(0, limit).join("").trimEnd() + "…" : value;
@@ -487,7 +491,7 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
       const deadline = revisionDeadlineLabel(request.responseDeadline, overview.generatedAt, en);
       const changes = request.changes.map(change => {
         const optional = change.required ? "" : (en ? " · optional" : " · 可選");
-        const changeText = overview.sample ? SAMPLE_REVISION_TEXT[change.text]?.[locale] ?? change.text : change.text;
+        const changeText = growthRevisionChangeText(change.text, overview.sample, locale);
         return `   - **${revisionCategoryLabel(change.category, en)}** · ${plainSignalText(changeText)}${optional}`;
       }).join("\n");
       return `${index + 1}. **${plainSignalText(request.workItemTitle)}** · ${en ? `round ${request.roundNumber}` : `第 ${request.roundNumber} 輪`}${deadline}\n${changes}`;
