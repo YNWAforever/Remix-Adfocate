@@ -1,0 +1,41 @@
+.cs-kit { border-top: 1px solid var(--s-line); background: #fff; }
+.cs-kit-toggle { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; align-items: center; gap: 9px; width: 100%; min-height: 50px; padding: 8px 13px; border: 0; background: #f7fbf9; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; }
+.cs-kit-toggle:hover { background: #f0f8f5; }
+.cs-kit-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: #e2f2ec; color: #24634f; }
+.cs-kit-icon svg { width: 16px; height: 16px; }
+.cs-kit-summary { display: grid; gap: 1px; min-width: 0; }
+.cs-kit-summary small { color: var(--s-muted); font-size: 11px; line-height: 1.4; }
+.cs-kit-summary strong { font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-kit-chevron { width: 16px; height: 16px; color: var(--s-muted); transition: transform .18s ease; }
+.cs-kit-chevron.open { transform: rotate(180deg); }
+.cs-kit-body { display: grid; gap: 10px; padding: 12px 14px 14px; border-top: 1px solid var(--s-line); }
+.cs-kit-warning { margin: 0; padding: 8px 10px; border-radius: 10px; background: #fff5df; color: #734b13; font-size: 12px; line-height: 1.5; }
+.cs-kit-edit { display: grid; gap: 5px; }
+.cs-kit-edit > span { color: var(--s-muted); font-size: 12px; font-weight: 650; }
+.cs-kit-edit textarea { width: 100%; min-height: 136px; resize: vertical; padding: 9px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; color: var(--s-ink); font: inherit; font-size: 14px; line-height: 1.55; box-sizing: border-box; }
+.cs-kit-edit textarea:focus-visible, .cs-kit-toggle:focus-visible, .cs-kit-actions button:focus-visible, .cs-kit-actions a:focus-visible { outline: 2px solid #24634f; outline-offset: 2px; }
+.cs-kit-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: -6px; color: var(--s-muted); font-size: 11px; }
+.cs-kit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.cs-kit-primary, .cs-kit-secondary, .cs-kit-quiet { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 11px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; }
+.cs-kit-primary { border: 1px solid #24634f; background: #24634f; color: #fff; }
+.cs-kit-secondary { border: 1px solid var(--s-line); background: #fff; color: var(--s-ink); }
+.cs-kit-quiet { border: 0; background: transparent; color: var(--s-muted); }
+.cs-kit-primary svg, .cs-kit-secondary svg, .cs-kit-quiet svg { width: 14px; height: 14px; }
+.cs-kit-primary:disabled { cursor: not-allowed; opacity: .55; }
+.cs-kit-copied { display: flex; align-items: center; gap: 5px; margin: 0; color: #24634f; font-size: 12px; font-weight: 650; }
+.cs-kit-copied svg { width: 14px; height: 14px; }
+.cs-kit-error { margin: 0; color: #a4262c; font-size: 12px; line-height: 1.45; }
+.cs-kit-evidence { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.cs-kit-evidence li { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 7px; padding: 8px 9px; border: 1px solid var(--s-line); border-radius: 11px; background: #fff; }
+.cs-kit-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: #e2f2ec; color: #24634f; font-size: 13px; font-weight: 800; }
+.cs-kit-mark svg { width: 13px; height: 13px; }
+.cs-kit-evidence li[data-state="missing"] .cs-kit-mark { background: #fff0df; color: #82532d; }
+.cs-kit-evidence li[data-state="stale"] .cs-kit-mark { background: #ffe9e9; color: #9c2c32; }
+.cs-kit-evidence li > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.cs-kit-evidence-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cs-kit-evidence-title strong { font-size: 13px; }
+.cs-kit-evidence-title small { flex: none; color: var(--s-muted); font-size: 10px; font-weight: 700; }
+.cs-kit-detail { color: var(--s-muted); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.cs-kit-disclaimer { margin: 0; color: var(--s-muted); font-size: 11px; line-height: 1.5; }
+@media (max-width: 360px) { .cs-kit-body { padding-inline: 11px; } }
+@media (prefers-reduced-motion: reduce) { .cs-kit-chevron { transition: none; } }

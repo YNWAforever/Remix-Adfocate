@@ -85,6 +85,7 @@ export type GrowthCoachFeedback = Readonly<{
 }>;
 export type GrowthReadinessId = "social" | "profile" | "proof" | "performance";
 export type GrowthCoachSponsor = Readonly<{
+  categories: readonly string[];
   checks: readonly Readonly<{ id: GrowthReadinessId; done: boolean }>[];
   completed: number;
   total: number;
@@ -217,13 +218,22 @@ function feedbackFrom(reviews: readonly GrowthCoachReview[], revisions: readonly
 
 function sponsorFrom(accounts: readonly GrowthCoachAccount[], categories: readonly string[],
   feedback: GrowthCoachFeedback, performance: GrowthCoachPerformance): GrowthCoachSponsor {
+  const normalizedCategories: string[] = [];
+  const seenCategories = new Set<string>();
+  for (const value of categories) {
+    const category = clean(value, 60);
+    const key = category.toLocaleLowerCase("en");
+    if (!category || seenCategories.has(key)) continue;
+    seenCategories.add(key); normalizedCategories.push(category);
+    if (normalizedCategories.length === 12) break;
+  }
   const checks = [
     { id: "social" as const, done: accounts.some(account => account.ownerVerified === true) },
-    { id: "profile" as const, done: categories.some(value => clean(value, 60).length > 0) },
+    { id: "profile" as const, done: normalizedCategories.length > 0 },
     { id: "proof" as const, done: feedback.approved > 0 },
     { id: "performance" as const, done: performance.featured !== null && performance.featured.sampleSize >= 3 },
   ];
-  return { checks, completed: checks.filter(check => check.done).length, total: checks.length, focus: checks.find(check => !check.done)?.id ?? null };
+  return { categories: normalizedCategories, checks, completed: checks.filter(check => check.done).length, total: checks.length, focus: checks.find(check => !check.done)?.id ?? null };
 }
 
 export function buildCreatorGrowthOverview(input: GrowthCoachInput): CreatorGrowthOverview {

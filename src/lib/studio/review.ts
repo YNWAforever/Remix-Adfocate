@@ -18,6 +18,7 @@ export type StudioReviewClient = {
   campaign?: CampaignContextClient;
   campaignPlan?: CampaignPlanClient;
   growthExperiment?: GrowthExperimentClient;
+  sponsorKit?: boolean;
   // Isolated, read-only examples for destinations that require a real account.
   examples?: Record<string, {
     items: { title: [string,string]; body: [string,string] }[];

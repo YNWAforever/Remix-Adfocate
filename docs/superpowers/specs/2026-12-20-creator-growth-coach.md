@@ -9,10 +9,12 @@ connected. The guarded mock-only media gateway and editable brief contract for
 future Meta Muse work are merged. Growth Coach trust hardening is also merged:
 explicit fresh or stale snapshot status and age, accurate multi-work-item revision
 headlines, Hong Kong-aware deadline urgency, compact historical feedback, and
-accessible loading or unavailable states with explicit retry. This branch adds a
-disconnected bilingual **Next small experiment** preview that turns an overview
-into at most three editable, confirmable actions and records the creator's manual
-outcome in tab-local history. Official Muse entitlement, a live adapter, private
+accessible loading or unavailable states with explicit retry. The disconnected
+bilingual **Next small experiment** preview is merged and records the creator's
+manual outcome in tab-local history. This branch adds a preview-only **Sponsor
+kit** that builds an editable brand introduction from verified profile, approved
+mission and fresh performance facts, marks missing or stale evidence and supports
+copy, text download and reset. Official Muse entitlement, a live adapter, private
 asset storage and a production review UI remain unverified or unimplemented. No
 external provider is enabled or called.
 
@@ -196,6 +198,50 @@ scheduler, write tool or provider call. Production Studio has no growth-experime
 client, so the capsule is absent there. A durable release still needs owner-scoped
 storage, revision and replay protection, cross-device recovery, explicit publication
 evidence, and careful causal language before automatic outcome comparisons.
+## Sponsor Kit preview
+
+`src/lib/studio/sponsorKit.ts` creates an editable brand introduction from four
+evidence groups in the owner-scoped overview. Only ready facts enter the draft.
+
+- **Verified social account** contributes the verified handle and platform when
+  available, or a generic verified-account statement when no current handle is
+  attached. An unverified handle is omitted completely.
+- **Creator categories** contribute the creator's own normalized, deduplicated
+  category names. The overview now exposes up to twelve cleaned category labels
+  to the signed-in creator for this purpose. They remain user-authored text and
+  are not translated or expanded.
+- **Approved brand missions** contribute only the count of approved missions and
+  the average valid approved quality rating when available. Private reviewer
+  notes, rejected submissions, mission requirements and reviewer identities are
+  excluded.
+- **Recent visible performance** contributes the fresh sample size, median visible
+  likes-plus-comments value and highest visible-interaction count. Failed,
+  pending, rate-limited, stale, future-skewed or otherwise stale snapshots are
+  marked **Update** and their figures are omitted. Samples below three complete
+  posts are marked **To add** and their comparisons are omitted.
+
+Every kit includes a four-row evidence list with **Ready / 已齊備**, **To add /
+待補** or **Update / 需更新** status and the exact fact or gap. The introduction
+cites only visible likes and comments, never reach, saves, views, revenue or
+funnel results. It states that brands still decide invitations and sponsorship
+and that the kit does not guarantee selection. A creator with no ready facts gets
+an honest profile-building draft instead of invented experience.
+
+`SponsorKitCapsule` is another collapsed row inside the preview Growth Coach card.
+Expanding it shows the editable introduction capped at 1,200 characters, ready
+and missing evidence, and a draft-only warning whenever any evidence needs work.
+The creator can edit the wording, copy the trimmed text to the clipboard, download
+it as `creator-sponsor-introduction.txt` through a local data URL, or reset the
+draft to the grounded suggestion. Copy failure is announced without discarding
+edits. Editing changes only local text. No message is sent, no public link is
+created and no brand or mission record is changed.
+
+The disconnected review context supplies `sponsorKit: true`. Production supplies
+no such capability, so both preview footer rows remain absent there. This slice
+adds no production storage, route, migration, scheduler, write tool or provider
+call. Before enabling the kit broadly, validate its copy with creators and brand
+review, add appropriate analytics and export accessibility, and confirm the new
+category labels are safe in populated staging.
 ## Trends and keyword provider contract
 
 An approved trend or keyword source supplies normalized observations. Platform
@@ -390,18 +436,22 @@ cost and staging approval.
    mission staging cases, including a newer round clearing an older request, and
    improve performance only when higher quality first-party metrics are
    available.
-3. Design durable owner-scoped Growth Experiment storage and replay protection
+3. Pilot the Sponsor Kit with creators and brand reviewers, validate category
+   display and export accessibility in isolated staging, then explicitly enable
+   its production capability when approved. Keep every generated claim tied to
+   the current evidence list.
+4. Design durable owner-scoped Growth Experiment storage and replay protection
    before production exposure. If automatic outcome comparison is added, bind it
    to a specific post, published time, metric window and approved first-party
    evidence, and keep causal wording conservative.
-4. Continue the normalized contract above by evaluating one approved live
+5. Continue the normalized contract above by evaluating one approved live
    trends/keywords source. Assess Hong Kong coverage, freshness, quota, licensing
    and whether source-provided topic tags align with creator categories. Keep
    the live adapter read-only and server-side. No sample value is a substitute
    for provider evidence.
-5. Use the mock-safe brief and gateway ports for a live Muse capability check
+6. Use the mock-safe brief and gateway ports for a live Muse capability check
    only after approved credentials and references are available. Compare official
    entitlement and supported image/video/edit operations with the provider port.
-6. Add a durable job store, approved live adapter, private binary asset storage,
+7. Add a durable job store, approved live adapter, private binary asset storage,
    creator review surface and separate private-brief handoff once access, costs,
    cancellation, reconciliation and staging tests pass.
