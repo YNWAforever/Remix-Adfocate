@@ -54,6 +54,7 @@ describe("owner-scoped growth overview", () => {
       performance: { state: "pattern", featured: { handle: "islandcoffee.hk", sampleSize: 3, topPost: { likes: 145, comments: 41, interactions: 186 }, medianInteractions: 114 } },
       feedback: { totalReviewed: 1, approved: 1, averageRating: 5, latest: { missionTitle: "Weekend café reel", note: "Clear opening." } },
       sponsor: { completed: 4, total: 4, focus: null },
+      signals: { state: "unavailable" },
     });
     const accountCall = calls.find(call => call.table === "creator_social_accounts")!;
     expect(calls.find(call => call.table === "creators")!.filters).toContainEqual(["id", "creator-a"]);
@@ -64,6 +65,7 @@ describe("owner-scoped growth overview", () => {
     expect(calls.find(call => call.table === "mission_submissions")!.filters).toContainEqual(["workspace_id", "workspace-a"]);
     expect(JSON.stringify(overview)).not.toContain("post-1");
     expect(JSON.stringify(overview)).not.toContain("Not reviewed");
+    expect(JSON.stringify(overview)).not.toContain("Adfocate offline sample");
   });
 
   it("reports empty creator data without substituting sample metrics", async () => {

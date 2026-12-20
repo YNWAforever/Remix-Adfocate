@@ -3,8 +3,9 @@
 Date: 20 December 2026
 
 Status: read-only performance, mission feedback and sponsor readiness are
-implemented locally. Trends, keywords and Meta Muse have contracts and
-readiness gates below. No external provider is enabled or called.
+merged. The provider-neutral trends and keywords normalizer and its disconnected
+bilingual Studio preview row are implemented on this branch. Meta Muse has a
+contract and readiness gates only. No external provider is enabled or called.
 
 ## Product direction
 
@@ -123,6 +124,51 @@ English queries with acceptable licensing and quota. The repository's
 market data. Before enabling a real feed, run schema, stale-data, prompt
 injection, duplicate and coverage tests against the normalized contract.
 
+### Implemented offline normalization and preview slice
+
+`src/lib/studio/growthSignals.ts` accepts untrusted provider-shaped observations
+and returns a bounded `CreatorGrowthSignals` value. One normalized item contains
+`kind`, `label`, `locale`, `region`, window start/end and observation time,
+source provider/dataset/query and optional public HTTPS URL, metric name/value/unit,
+optional source-provided direction, sample size, limitation and a stale flag.
+It also accepts bounded `topics` tags for matching against the creator's stated
+interests. Matching is exact after case and whitespace normalization. This slice
+does not infer relevance, translate provider labels or add a taxonomy model.
+
+The first normalized units are deliberately narrow so unlike metrics cannot be
+mixed. `search_volume` uses integer `queries`, `mention_count` uses integer
+`mentions`, `rank` uses integer `position` and `relative_interest` uses a 0–100
+`index`. Unknown names or mismatched units discard the observation. Missing or
+unrecognised direction stays `null`. The normalizer also rejects inverted or
+unbounded windows, observations materially in the future, invalid sample sizes
+and missing source/interest metadata. Observations older than seven days are
+flagged stale. Text is length-bounded and stripped of control and format
+characters. Public source URLs must be HTTPS without credentials, and query
+strings and fragments are removed.
+
+At most 100 observations are inspected and at most three matches are kept
+for each requested locale, region and interest set. Provider order is preserved
+because values such as a mention count, search volume and rank are not
+comparable. Observations older than seven days remain flagged stale, and the UI renders only fresh `zh-HK` evidence for Traditional Chinese
+and `en-HK` evidence for English. Each answer keeps the source dataset/query,
+Hong Kong-local observation window, sample size when supplied, limitation and
+unit. Mention counts are explicitly distinguished from search volume and a UI
+measurement without a source direction shows none.
+
+The production overview loader does not pass observations and always returns
+`signals: { state: "unavailable" }`. The fourth **Trends & keywords / 趨勢與關鍵字**
+row is therefore hidden in production until an approved server-side source is
+connected. The disconnected Studio preview uses `SAMPLE_GROWTH_SIGNALS` with
+clearly illustrative values for a sample Hong Kong coffee creator. Those six
+bilingual observations are labelled offline sample data in the card headline,
+scripted answer, every item's limitation and the preview banner. They are not a
+trend feed, search result, survey or claim about real market demand.
+
+This slice does not add an external call, scheduler, cache, database table,
+secret, write tool or production feature flag. Connecting a live source still
+requires the provider review, licensing, freshness, quota and staging checks in
+the following contract.
+
 ## Meta Muse media provider contract
 
 [Official Meta documentation](https://ai.meta.com/blog/introducing-muse-meta-model-api-and-muse-code/)
@@ -171,8 +217,11 @@ social publisher without the existing approval path.
 2. Add structured active-review feedback to the mission feedback projection and
    improve performance only when higher quality first-party metrics are
    available.
-3. Spike one approved trends/keywords source. Evaluate coverage, freshness,
-   volume definitions and licensing before adding a UI. Keep it read-only.
+3. Continue the normalized contract above by evaluating one approved live
+   trends/keywords source. Assess Hong Kong coverage, freshness, quota, licensing
+   and whether source-provided topic tags align with creator categories. Keep
+   the live adapter read-only and server-side. No sample value is a substitute
+   for provider evidence.
 4. Complete a Muse capability check with approved credentials and synthetic
    references. Prototype generate-image and a short job lifecycle through the
    provider interface with no production enrollment.

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
-import { growthCoachCopy } from "@/lib/studio/growthCoach";
+import { buildCreatorGrowthOverview, growthCoachCopy } from "@/lib/studio/growthCoach";
 
 const state = vi.hoisted(() => ({ lang: "zh" }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: state.lang }) }));
@@ -10,7 +10,7 @@ import { GrowthCoachCard } from "./GrowthCoachCard";
 beforeEach(() => { cleanup(); state.lang = "zh"; });
 
 describe("GrowthCoachCard", () => {
-  it("shows the three evidence-backed results and asks the matching editable question", () => {
+  it("shows the evidence-backed results and asks the matching editable question", () => {
     const overview = createSampleGrowthOverview();
     const ask = vi.fn();
     render(<GrowthCoachCard overview={overview} onAsk={ask}/>);
@@ -22,11 +22,14 @@ describe("GrowthCoachCard", () => {
     expect(region).toHaveTextContent("品牌最新評語：節奏自然。請加上字幕");
     expect(region).toHaveTextContent("品牌合作準備");
     expect(region).toHaveTextContent("已完成 3/4 項品牌合作準備");
+    expect(region).toHaveTextContent("趨勢與關鍵字");
+    expect(region).toHaveTextContent("香港有 3 個相符訊號");
     const copy = growthCoachCopy(overview, "zh-HK");
     fireEvent.click(screen.getByRole("button", { name: /最近內容表現/ }));
     fireEvent.click(screen.getByRole("button", { name: /品牌任務評語/ }));
     fireEvent.click(screen.getByRole("button", { name: /品牌合作準備/ }));
-    expect(ask.mock.calls.map(call => call[0])).toEqual([copy.performance.prompt, copy.feedback.prompt, copy.sponsor.prompt]);
+    fireEvent.click(screen.getByRole("button", { name: /趨勢與關鍵字/ }));
+    expect(ask.mock.calls.map(call => call[0])).toEqual([copy.performance.prompt, copy.feedback.prompt, copy.sponsor.prompt, copy.signals.prompt]);
   });
 
   it("uses English labels and actions when the interface is English", () => {
@@ -36,6 +39,16 @@ describe("GrowthCoachCard", () => {
     render(<GrowthCoachCard overview={overview} onAsk={ask}/>);
     expect(screen.getByRole("region", { name: "Your growth snapshot" })).toHaveTextContent("Sample data");
     fireEvent.click(screen.getByRole("button", { name: /Recent performance/ }));
-    expect(ask).toHaveBeenCalledWith("What's working in my recent content?");
+    expect(ask).toHaveBeenLastCalledWith("What's working in my recent content?");
+    fireEvent.click(screen.getByRole("button", { name: /Trends & keywords/ }));
+    expect(ask).toHaveBeenLastCalledWith("Which trends, topics and keywords are worth testing for me right now?");
+  });
+
+  it("keeps the fourth row out of production when no approved source is connected", () => {
+    const overview = buildCreatorGrowthOverview({ sample: false, generatedAt: "2026-12-20T09:10:00.000Z", level: "L1", categories: [], accounts: [], reviews: [] });
+    render(<GrowthCoachCard overview={overview} onAsk={vi.fn()}/>);
+    expect(overview.signals).toEqual({ state: "unavailable" });
+    expect(screen.queryByRole("button", { name: /趨勢與關鍵字/ })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(3);
   });
 });

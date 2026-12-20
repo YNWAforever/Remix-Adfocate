@@ -61,6 +61,7 @@
 .cs-coach-icon svg { width: 17px; height: 17px; }
 .cs-coach-rows > button:nth-child(2) .cs-coach-icon { background: #f0f5e4; color: #4b6428; }
 .cs-coach-rows > button:nth-child(3) .cs-coach-icon { background: #fff0df; color: #82532d; }
+.cs-coach-rows > button:nth-child(4) .cs-coach-icon { background: #e8edff; color: #354c9b; }
 .cs-coach-copy { display: grid; gap: 1px; min-width: 0; }
 .cs-coach-copy small { color: var(--s-muted); font-size: 11px; line-height: 1.4; }
 .cs-coach-copy strong { font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
