@@ -96,26 +96,31 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
     setTooLong(false);
   }
   function askCoach(text: string) {
-    if (!prompt.trim()) {
-      edit(text);
-    } else {
-      const next = extendDraft(prompt, text);
-      if (next === null) {
-        setTooLong(true);
-        questionRef.current?.focus();
-        return;
-      }
-      setBeforeAddition({ draft, picks, priorMission: missionId });
-      setDraft(next);
-      setPicks([]);
+    if (command.isPending) return false;
+    const alreadyAdded = prompt === text || prompt.startsWith(text + "\n")
+      || prompt.endsWith("\n" + text) || prompt.includes("\n" + text + "\n");
+    if (alreadyAdded) {
       setTooLong(false);
+      questionRef.current?.focus();
+      return true;
     }
+    const next = extendDraft(prompt, text);
+    if (next === null) {
+      setTooLong(true);
+      questionRef.current?.focus();
+      return false;
+    }
+    setBeforeAddition({ draft, picks, priorMission: missionId });
+    setDraft(next);
+    setPicks([]);
+    setTooLong(false);
     requestAnimationFrame(() => {
       const field = questionRef.current;
       if (!field) return;
       field.focus();
       field.setSelectionRange(field.value.length, field.value.length);
     });
+    return true;
   }
   const command = useStudioCommand<StudioThread>();
   const intent = useRef<{ fingerprint: string; id: string } | null>(null);
@@ -225,7 +230,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
     {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.growthExperiment || review?.sponsorKit ? <>
-      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null}/>}
+      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach}/>}
       {review.sponsorKit && <SponsorKitCapsule overview={growth}/>}
     </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>

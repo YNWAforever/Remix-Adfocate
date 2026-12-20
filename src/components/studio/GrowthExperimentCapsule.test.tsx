@@ -10,16 +10,17 @@ beforeEach(() => { cleanup(); state.lang = "zh"; });
 
 async function openCapsule(client = createReviewGrowthExperimentClient(), brandId: string | null = null) {
   const overview = createSampleGrowthOverview();
-  render(<GrowthExperimentCapsule overview={overview} client={client} brandId={brandId}/>);
+  const ask = vi.fn();
+  render(<GrowthExperimentCapsule overview={overview} client={client} brandId={brandId} onAsk={ask}/>);
   const toggle = await screen.findByRole("button", { name: /下一個小實驗/ });
   fireEvent.click(toggle);
-  return { client, toggle, overview };
+  return { client, toggle, overview, ask };
 }
 
 describe("GrowthExperimentCapsule", () => {
   it("starts as one compact suggestion and reveals editable details only on request", async () => {
     const overview = createSampleGrowthOverview();
-    render(<GrowthExperimentCapsule overview={overview} client={createReviewGrowthExperimentClient()} brandId={null}/>);
+    render(<GrowthExperimentCapsule overview={overview} client={createReviewGrowthExperimentClient()} brandId={null} onAsk={vi.fn()}/>);
     expect(screen.getByRole("status")).toHaveTextContent("正在整理下一個小實驗");
     const toggle = await screen.findByRole("button", { name: /先處理一項審核修改/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -50,6 +51,40 @@ describe("GrowthExperimentCapsule", () => {
     expect(screen.getByText("用自己拍嘅片段回答其中一條真實問題。")).toBeVisible();
     expect((await client.read(null)).active).toMatchObject({ goal: "answer_question", action: "用自己拍嘅片段回答其中一條真實問題。" });
     expect(screen.queryByRole("textbox", { name: "實驗內容" })).toBeNull();
+  });
+
+  it("hands a confirmed experiment to Studio as an editable request and collapses without recording an outcome", async () => {
+    const { client, ask, toggle } = await openCapsule();
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "請 Studio 幫我" }));
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "false"));
+    expect(ask).toHaveBeenCalledTimes(1);
+    const prompt = String(ask.mock.calls[0][0]);
+    expect(prompt).toContain("建議我而家可以做嘅一個小步驟");
+    expect(prompt).toContain("實驗：更新「New drink opening · Reel」");
+    expect(prompt).toContain("比較方法：下一次提交已逐項處理");
+    expect(prompt).toContain("起點：第 2 輪有 2 項修改");
+    expect(prompt).toContain("檢查提示：");
+    const state = await client.read(null);
+    expect(state.active).toMatchObject({ goal: "reviewer_change", status: "active" });
+    expect(state.history).toEqual([]);
+  });
+
+  it("keeps the confirmed experiment open when the composer refuses the handoff", async () => {
+    const client = createReviewGrowthExperimentClient();
+    const ask = vi.fn(() => false);
+    render(<GrowthExperimentCapsule overview={createSampleGrowthOverview()} client={client} brandId={null} onAsk={ask}/>);
+    fireEvent.click(await screen.findByRole("button", { name: /下一個小實驗/ }));
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    await screen.findByText("追蹤中");
+    const activeToggle = screen.getByRole("button", { name: /進行中的實驗/ });
+    expect(activeToggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "請 Studio 幫我" }));
+    expect(activeToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("追蹤中")).toBeVisible();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(await client.read(null)).toMatchObject({ active: { status: "active" }, history: [] });
   });
 
   it("records an explicit outcome, keeps it in history and offers a new experiment", async () => {
@@ -91,7 +126,7 @@ describe("GrowthExperimentCapsule", () => {
   it("supports English labels and outcome wording", async () => {
     state.lang = "en";
     const client = createReviewGrowthExperimentClient();
-    render(<GrowthExperimentCapsule overview={createSampleGrowthOverview()} client={client} brandId="brand-a"/>);
+    render(<GrowthExperimentCapsule overview={createSampleGrowthOverview()} client={client} brandId="brand-a" onAsk={vi.fn()}/>);
     const toggle = await screen.findByRole("button", { name: /Next small experiment/ });
     fireEvent.click(toggle);
     expect(screen.getByRole("radio", { name: /Address one requested change/ })).toHaveAttribute("aria-checked", "true");

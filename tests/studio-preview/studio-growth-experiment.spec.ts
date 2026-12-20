@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [320, 375, 768, 1280]) {
   for (const en of [false, true]) {
-    test(`${en ? "English" : "Chinese"} growth experiment chooses, edits, confirms and records an outcome at ${width}px`, async ({ page, baseURL }) => {
+    test(`${en ? "English" : "Chinese"} growth experiment chooses, edits, confirms, hands off to Studio and records an outcome at ${width}px`, async ({ page, baseURL }) => {
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("dialog", dialog => void dialog.accept());
@@ -14,8 +14,9 @@ for (const width of [320, 375, 768, 1280]) {
       await page.goto("/creator");
       const button = (name: string) => page.getByRole("button", { name, exact: true });
       if (en) await button("切換語言").click();
+      const ownDraft = en ? "Keep my unsent idea" : "保留我未送出的想法";
       const start = page.getByRole("textbox", { name: en ? "What would you like to ask?" : "想問甚麼？", exact: true });
-      await start.fill(en ? "Keep my unsent idea" : "保留我未送出的想法");
+      await start.fill(ownDraft);
       const snapshot = page.getByRole("region", { name: en ? "Your growth snapshot" : "你的成長快照" });
       const toggle = snapshot.getByRole("button", { name: new RegExp(en ? "Next small experiment" : "下一個小實驗") });
       await expect(toggle).toBeVisible();
@@ -28,11 +29,47 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(editor).toHaveValue(en ? /Open the comments on your strongest recent post/ : /打開最高互動近期貼文嘅留言/);
       const ownAction = en ? "Use my own café clip to answer one real viewer question this week." : "用我自己拍嘅咖啡片段，今週回答一條真實觀眾問題。";
       await editor.fill(ownAction);
-      await expect(start).toHaveValue(en ? "Keep my unsent idea" : "保留我未送出的想法");
+      await expect(start).toHaveValue(ownDraft);
       await snapshot.getByRole("button", { name: en ? "Confirm experiment" : "確認實驗", exact: true }).click();
       await expect(snapshot).toContainText(en ? "Tracking" : "追蹤中");
       await expect(snapshot).toContainText(ownAction);
-      await expect(start).toHaveValue(en ? "Keep my unsent idea" : "保留我未送出的想法");
+      await expect(start).toHaveValue(ownDraft);
+
+      await snapshot.getByRole("button", { name: en ? "Ask Studio for help" : "請 Studio 幫我", exact: true }).click();
+      const activeToggle = snapshot.getByRole("button", { name: new RegExp(en ? "Experiment in progress" : "進行中的實驗") });
+      await expect(activeToggle).toHaveAttribute("aria-expanded", "false");
+      const experimentPrompt = await start.inputValue();
+      const newline = String.fromCharCode(10);
+      expect(experimentPrompt).toMatch(en ? new RegExp("^Keep my unsent idea" + newline + "Help me carry out this growth experiment") : new RegExp("^保留我未送出的想法" + newline + "請幫我執行呢個成長實驗"));
+      expect(experimentPrompt).toContain(ownAction);
+      expect(experimentPrompt).toContain(en ? "What to compare:" : "比較方法：");
+      await button(en ? "Undo" : "還原").click();
+      await expect(start).toHaveValue(ownDraft);
+      await activeToggle.click();
+      await expect(activeToggle).toHaveAttribute("aria-expanded", "true");
+      await expect(snapshot).toContainText(en ? "Tracking" : "追蹤中");
+      await expect(snapshot).toContainText(ownAction);
+      await snapshot.getByRole("button", { name: en ? "Ask Studio for help" : "請 Studio 幫我", exact: true }).click();
+      await expect(activeToggle).toHaveAttribute("aria-expanded", "false");
+      await expect(start).toHaveValue(experimentPrompt);
+
+      const startUrl = page.url();
+      await start.press("Enter");
+      const answer = page.locator(".cs-answer").last();
+      await expect(answer).toBeVisible({ timeout: 15000 });
+      await expect(answer).toContainText(en ? "Next small step" : "下一個小步驟");
+      await expect(answer).toContainText(ownAction);
+      await expect(answer).toContainText(en ? "Then compare:" : "之後比較：");
+      expect(page.url()).not.toBe(startUrl);
+      expect(page.url()).toContain("?c=");
+
+      await page.getByRole("link", { name: en ? "New chat" : "新對話", exact: true }).click();
+      await expect(snapshot).toBeVisible();
+      await expect(activeToggle).toBeVisible();
+      await expect(activeToggle).toHaveAttribute("aria-expanded", "false");
+      await activeToggle.click();
+      await expect(snapshot).toContainText(en ? "Tracking" : "追蹤中");
+      await expect(snapshot).toContainText(ownAction);
       await snapshot.getByRole("button", { name: en ? "Record result" : "記錄結果", exact: true }).click();
       await snapshot.getByRole("button", { name: en ? "Better" : "好咗", exact: true }).click();
       await expect(snapshot.getByRole("status")).toContainText(en ? "Result recorded · Better" : "已記錄結果 · 好咗");

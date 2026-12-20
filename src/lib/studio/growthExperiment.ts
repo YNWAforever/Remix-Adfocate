@@ -60,6 +60,12 @@ export function isGrowthExperimentOutcome(value: unknown): value is GrowthExperi
   return typeof value === "string" && OUTCOMES.includes(value as GrowthExperimentOutcome);
 }
 
+/** Builds an editable natural-language request. It never sends the message itself. */
+export function growthExperimentStudioPrompt(experiment: Pick<GrowthExperimentRecord, "action" | "measure" | "baseline" | "checkGuidance">, locale: GrowthCoachLocale): string {
+  return locale === "en"
+    ? `Help me carry out this growth experiment in Creator Studio. Suggest one small next step I can take now. If a creative deliverable would help, ask for only the missing details before drafting.\n\nExperiment: ${experiment.action}\nWhat to compare: ${experiment.measure}\nStarting point: ${experiment.baseline}\nCheck guidance: ${experiment.checkGuidance}`
+    : `請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。如果需要有創作成果，先問我缺少嘅資料再開始。\n\n實驗：${experiment.action}\n比較方法：${experiment.measure}\n起點：${experiment.baseline}\n檢查提示：${experiment.checkGuidance}`;
+}
 /**
  * Suggests at most three small, measurable actions from the current overview.
  * These are deterministic coaching proposals. They never predict a result or

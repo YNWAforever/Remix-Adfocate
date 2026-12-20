@@ -18,6 +18,7 @@ import { createReviewPlanClient } from "./plan";
 import { createSampleGrowthOverview } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
+import type { GrowthExperimentRecord } from "@/lib/studio/growthExperiment";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -34,6 +35,33 @@ function chosenDirection(message: string) {
   const angle = /(?:^|\n)(?:活動角度：|Campaign angle: |Angle: )([^\n]+)/.exec(message)?.[1]?.trim() || null;
   const hook = /(?:^|\n)(?:開場：|Opening: )([^\n]+)/.exec(message)?.[1]?.trim() || null;
   return { angle, hook };
+}
+
+/** Deterministic preview reply grounded only in the confirmed local experiment record. */
+function groundedGrowthExperimentReply(experiment: GrowthExperimentRecord, en: boolean): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  return tx(
+    `**下一個小步驟 · ${experiment.title}**
+
+已確認行動：${experiment.action}
+
+而家先開始第一部分，之後同我講你做咗乜或者卡喺邊。如果想我幫你寫文案、腳本或拍攝清單，話我知平台同一個你想展示嘅真實細節。我只會用已確認資料，唔會加未確認嘅優惠或效果承諾。
+
+之後比較：${experiment.measure}
+起點：${experiment.baseline}
+
+${experiment.checkGuidance}`,
+    `**Next small step · ${experiment.title}**
+
+Confirmed action: ${experiment.action}
+
+Start with just the first part now, then tell me what you completed or where you got stuck. If you want help with a caption, script or shot list, share the platform and one real detail you want to show. I will use only confirmed details and will not add unconfirmed promotions or promises of results.
+
+Then compare: ${experiment.measure}
+Starting point: ${experiment.baseline}
+
+${experiment.checkGuidance}`,
+  );
 }
 
 /** Deterministic preview reply. It repeats confirmed campaign fields and asks for anything missing. */
@@ -148,8 +176,11 @@ function groundedFollowUp(step: string, message: string, campaign: CampaignConte
 
 function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand | undefined, en: boolean,
   activeMemories: readonly string[] | undefined, campaign: CampaignContext | null,
-  confirmedDirection: CampaignPlanDirection | null = null) {
+  confirmedDirection: CampaignPlanDirection | null = null, activeExperiment: GrowthExperimentRecord | null = null) {
   const tx = (zh: string, english: string) => en ? english : zh;
+  if (activeExperiment && /(?:^|\n)(?:Help me carry out this growth experiment in Creator Studio\.|請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。)/.test(message)) {
+    return groundedGrowthExperimentReply(activeExperiment, en);
+  }
   const growthTopic = detectGrowthCoachTopic(message);
   if (growthTopic) return growthCoachCopy(createSampleGrowthOverview(), en ? "en" : "zh-HK")[growthTopic].answer;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
@@ -457,6 +488,7 @@ export function createReviewClient(): StudioReviewClient {
       const activeCampaign = campaign.current(brandId);
       const savedDirection = campaignPlan.currentDirection(detail.thread.id);
       const activePlan = campaignPlan.current(detail.thread.id);
+      const activeExperiment = (await growthExperiment.read(brandId)).active;
       const activeDirection = activeCampaign && savedDirection && activePlan
         && activePlan.id === savedDirection.planId && activePlan.campaignVersion === activeCampaign.contextVersion
         && savedDirection.campaignVersion === activeCampaign.contextVersion ? savedDirection : null;
@@ -467,7 +499,7 @@ export function createReviewClient(): StudioReviewClient {
         const en = body.locale === "en";
         if (source && edit.mode === "regenerate") {
           const prompt = (en ? "Revise the previous reply. Please " : "請調整上一則回覆，") + edit.instruction;
-          answer = sampleReply(detail, prompt, brand, en, activeMemories, activeCampaign, activeDirection);
+          answer = sampleReply(detail, prompt, brand, en, activeMemories, activeCampaign, activeDirection, activeExperiment);
         } else {
           const short = /short|簡短|精簡/i.test(edit.instruction);
           const replacement = short ? (en ? "What stands out?" : "哪個細節最突出？")
@@ -475,7 +507,7 @@ export function createReviewClient(): StudioReviewClient {
           answer = (source && applyEdit(source,replacement)) || (en ? "Select the passage again." : "請重新選取。");
         }
       } else {
-        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign, activeDirection);
+        answer = sampleReply(detail, body.message, brand, body.locale === "en", activeMemories, activeCampaign, activeDirection, activeExperiment);
       }
       const created_at = now();
       detail.messages.push({id:id(),role:"user",content:body.message,created_at,reviewStep},{id:id(),role:"assistant",content:answer,created_at});

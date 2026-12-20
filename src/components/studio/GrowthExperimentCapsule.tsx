@@ -3,6 +3,7 @@ import { Check, ChevronDown, FlaskConical, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import {
+  growthExperimentStudioPrompt,
   isGrowthExperimentOutcome,
   suggestGrowthExperiments,
   type GrowthExperimentClient,
@@ -21,10 +22,11 @@ function outcomeLabel(outcome: GrowthExperimentOutcome, en: boolean): string {
 }
 
 /** Disconnected preview capability. Production renders nothing unless an approved experiment client is supplied. */
-export function GrowthExperimentCapsule({ overview, client, brandId }: {
+export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
   overview: CreatorGrowthOverview;
   client: GrowthExperimentClient;
   brandId: string | null;
+  onAsk: (prompt: string) => boolean | void;
 }) {
   const tx = useStudioText();
   const { lang } = useI18n();
@@ -112,7 +114,11 @@ export function GrowthExperimentCapsule({ overview, client, brandId }: {
         </dl>
         <p className="cs-exp-check">{active.checkGuidance}</p>
         {!outcomeMode ? <div className="cs-exp-actions">
-          <button type="button" className="cs-exp-primary" disabled={busy} onClick={() => setOutcomeMode(true)}>{tx("記錄結果", "Record result")}</button>
+          <button type="button" className="cs-exp-primary" disabled={busy} onClick={() => {
+            const accepted = onAsk(growthExperimentStudioPrompt(active, locale));
+            if (accepted !== false) setOpen(false);
+          }}>{tx("請 Studio 幫我", "Ask Studio for help")}</button>
+          <button type="button" className="cs-exp-secondary" disabled={busy} onClick={() => setOutcomeMode(true)}>{tx("記錄結果", "Record result")}</button>
           <button type="button" className="cs-exp-quiet" disabled={busy} onClick={() => setOpen(false)}>{tx("稍後再睇", "Close for now")}</button>
         </div> : <div className="cs-exp-outcome">
           <p>{tx("試完之後，結果同之前點比？", "After you try it, how did it compare?")}</p>
