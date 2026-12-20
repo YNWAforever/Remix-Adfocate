@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ToolDef } from "../llm.js";
+import { loadCreatorGrowthOverview } from "../studio/growthOverview.js";
 
 export const TOOL_DEFS: ToolDef[] = [
   {
@@ -127,11 +128,19 @@ export const STUDIO_TOOL_DEFS: ToolDef[] = [
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "get_my_growth_overview",
+      description: "Read the creator's own growth overview: recent public likes and comments compared with their typical post, reviewed mission feedback, and a sponsorship readiness checklist. Missing data stays unavailable.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
 ];
 
 // Only the owner-scoped thread read sets brandId. Undefined is a legacy thread,
 // null is the personal brand on a database with brand profiles installed.
-export type ToolScope = Readonly<{ workspaceId?: string | null; brandId?: string | null }>;
+export type ToolScope = Readonly<{ creatorId?: string; workspaceId?: string | null; brandId?: string | null }>;
 
 type Client = Pick<SupabaseClient, "from">;
 
@@ -290,6 +299,15 @@ export async function runTool(name: string, argsJson: string, client: Client, sc
     ];
     rows.sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
     return compact(JSON.stringify({ entries: rows.slice(0, 20) }));
+  }
+
+  if (name === "get_my_growth_overview") {
+    if (!scope?.creatorId) return JSON.stringify({ error: "growth_overview_unavailable" });
+    try {
+      return compact(JSON.stringify(await loadCreatorGrowthOverview(client, { creatorId: scope.creatorId, workspaceId: scope.workspaceId })));
+    } catch {
+      return JSON.stringify({ error: "growth_overview_unavailable" });
+    }
   }
 
   if (name === "get_my_recent_threads") {

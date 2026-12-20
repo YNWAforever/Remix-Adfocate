@@ -10,6 +10,7 @@ import { parseBrandProfile } from "../../src/lib/studio/brand.js";
 import { missingBrandColumn, missingBrandTable, readOwnedThread } from "../lib/studio/brandSchema.js";
 import { loadStudioContext } from "../lib/studio/assistantContext.js";
 import { parseStoredPlanReceipt, toStudioPlanReceipt } from "../lib/studio/planReceipt.js";
+import { GrowthOverviewUnavailableError, loadCreatorGrowthOverview } from "../lib/studio/growthOverview.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const studioRoutes = new Hono<Env>();
@@ -233,6 +234,15 @@ studioRoutes.get("/badges", async c => {
     .eq("creator_id", c.get("userId")).eq("workspace_id", c.get("workspaceId")).order("created_at", { ascending: false });
   if (result.error) return dbError(c, result.error, "studio_unavailable", 503);
   return c.json({ badges: result.data });
+});
+// Read-only creator guidance. The user-scoped client keeps snapshots and reviews owner-bound.
+studioRoutes.get("/growth-overview", async c => {
+  try {
+    return c.json(await loadCreatorGrowthOverview(makeUserClient(c.get("jwt")), { creatorId: c.get("userId"), workspaceId: c.get("workspaceId") }));
+  } catch (error) {
+    if (error instanceof GrowthOverviewUnavailableError) return c.json({ code: "growth_overview_unavailable" }, 503);
+    throw error;
+  }
 });
 studioRoutes.post("/commands", async c => {
   const raw = await c.req.text();

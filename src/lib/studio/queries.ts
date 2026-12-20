@@ -1,8 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, getWorkspaceSlug } from "@/lib/api";
 import type { StudioDetail, StudioThread } from "./types";
+import type { CreatorGrowthOverview } from "./growthCoach";
 import { useStudioReview } from "./review";
-export const studioKeys = { threads: ["studio", "threads"] as const, badges: ["studio", "badges"] as const, detail: (id: string) => ["studio", "thread", id] as const };
+export const studioKeys = { threads: ["studio", "threads"] as const, badges: ["studio", "badges"] as const, growth: ["studio", "growth-overview"] as const, detail: (id: string) => ["studio", "thread", id] as const };
+export function useStudioGrowthOverview(enabled: boolean, owner?: string) {
+  const request = useStudioReview()?.request ?? apiFetch;
+  return useQuery({
+    queryKey: [...studioKeys.growth, getWorkspaceSlug(), owner],
+    queryFn: () => request<CreatorGrowthOverview>("/studio/growth-overview"),
+    enabled: enabled && Boolean(owner), staleTime: 30_000, retry: false,
+  });
+}
 export function useStudioThreads(page = 0, enabled = true, brandId?: string | null, owner?: string, search = "") {
   const request = useStudioReview()?.request ?? apiFetch;
   const query = search.trim();

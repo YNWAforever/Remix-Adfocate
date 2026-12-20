@@ -14,6 +14,7 @@ vi.mock("../lib/supabase.js", () => ({
 import { assistantRoutes, type AssistantRouteClients } from "../routes/assistant.js";
 import { loadStudioContext } from "../lib/studio/assistantContext.js";
 import { verifyPlanToken } from "../lib/assistant/planToken.js";
+import { STUDIO_TOOL_DEFS } from "../lib/assistant/tools.js";
 
 const KEY = Buffer.alloc(32, 14).toString("base64");
 const CREATOR = "11111111-1111-4111-8111-111111111111";
@@ -1072,7 +1073,7 @@ describe("signed Skill Planner routes", () => {
     expect(body.answer).toBe("Ordinary reply");
     expect(body.plan_results).toBeUndefined();
     expect(planProvider.chat).not.toHaveBeenCalled();
-    expect(executor.chat.mock.calls[0][0].tools?.length).toBe(13);
+    expect(executor.chat.mock.calls[0][0].tools?.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(STUDIO_TOOL_DEFS.map(tool => tool.function.name));
     expect(fixture.rpcCalls.map(call => call.name)).toEqual(["reserve_assistant_request", "claim_assistant_request", "save_assistant_turn"]);
   });
 });

@@ -98,4 +98,14 @@ describe("read-only studio tools", () => {
     expect(JSON.parse(await runTool("get_my_notifications", "{}", notifications.client)).notifications).toHaveLength(1);
     expect(notifications.calls[0].select).toContain("read_at");
   });
+  it("requires owner scope for growth and returns only an unavailable placeholder rather than sample figures", async () => {
+    const unscoped = fakeClient({});
+    expect(JSON.parse(await runTool("get_my_growth_overview", "{}", unscoped.client, { workspaceId: "workspace" })).error).toBe("growth_overview_unavailable");
+    expect(unscoped.calls).toEqual([]);
+    const scoped = fakeClient({ creators: [{ level: "L1", categories: ["Coffee"] }] });
+    const overview = JSON.parse(await runTool("get_my_growth_overview", "{}", scoped.client, { creatorId: "creator-a", workspaceId: "workspace" }));
+    expect(overview).toMatchObject({ sample: false, performance: { state: "unavailable", accountsConnected: 0 }, feedback: { state: "empty" } });
+    expect(scoped.calls.map(call => call.table)).toEqual(["creators", "creator_social_accounts", "mission_submissions"]);
+    expect(scoped.calls.every(call => ["creators", "creator_social_accounts", "mission_submissions"].includes(call.table))).toBe(true);
+  });
 });

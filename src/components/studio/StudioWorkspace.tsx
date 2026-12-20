@@ -16,7 +16,7 @@ import { buildSharedCaption } from "@/lib/studio/policy";
 import { copySavedBrief } from "@/lib/studio/savedOutputs";
 import { CHAT_NOTE_LIMIT, CHAT_NOTES_MAX, chatNotesKey, readChatNotes, writeChatNotes, type StudioChatNote } from "@/lib/studio/chatNotes";
 import { SavedOutputCards } from "./SavedOutputCards";
-import { useStudioCommand, useRefreshThreadTitle, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
+import { useStudioCommand, useStudioGrowthOverview, useRefreshThreadTitle, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
 import type { ReviewStepLink, StudioBrief, StudioDetail, StudioSection, StudioShare } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { IntegrationSourcePanel } from "../integrations/IntegrationSourcePanel";
@@ -121,6 +121,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistoryQuery("");
   }, [brandId]);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
+  const growthOverview = useStudioGrowthOverview(Boolean(owner) && !threadId, owner);
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
   const profiles = useQuery({ queryKey: brandKey, enabled: !!owner, retry: false,
     queryFn: () => apiFetch<{ available?: boolean; brands: StudioBrand[] }>("/studio/brands") });
@@ -241,7 +242,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
         <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
         <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={history.data?.threads}
           onLoginRequired={onLoginRequired}/>
-        <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired}
+        <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired} growth={growthOverview.data}
           onCreate={thread => {
             setHistorySearchInput(""); setHistoryQuery("");
             setCreated({ id: thread.id, owner }); setCursor({ brandId, page: 0 });

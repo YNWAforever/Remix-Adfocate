@@ -573,6 +573,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
             query: input.message,
             locale: input.locale,
             workspace: workspaceId,
+            creatorId: c.get("userId"),
             history,
             studioContext: studio?.context,
             studioBrandId: studio?.brandId,

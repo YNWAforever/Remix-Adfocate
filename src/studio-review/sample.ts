@@ -15,6 +15,8 @@ import { createReviewCampaignClient } from "./campaignContext";
 import { createReviewCampaignPlanClient } from "./campaignPlan";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
+import { createSampleGrowthOverview } from "./growthCoach";
+import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
 
 const now = () => new Date().toISOString();
 const id = () => crypto.randomUUID();
@@ -147,6 +149,8 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   activeMemories: readonly string[] | undefined, campaign: CampaignContext | null,
   confirmedDirection: CampaignPlanDirection | null = null) {
   const tx = (zh: string, english: string) => en ? english : zh;
+  const growthTopic = detectGrowthCoachTopic(message);
+  if (growthTopic) return growthCoachCopy(createSampleGrowthOverview(), en ? "en" : "zh-HK")[growthTopic].answer;
   const name = brand?.profile.name || tx("你的品牌", "your brand");
   const subject = campaign?.title ?? conversationSubject(detail.thread.title) ?? tx("這個主題", "this idea");
   const notes = detail.sources.filter(s => !s.revoked_at);
@@ -373,6 +377,7 @@ export function createReviewClient(): StudioReviewClient {
         case "/missions/my": return { submissions:sampleWork };
         case "/wallet/points": return {balance:200,available_to:null};
         case "/studio/badges": return {badges:[{id:"first-mission"}]};
+        case "/studio/growth-overview": return createSampleGrowthOverview();
         case "/redemption/gifts": return {gifts:[
           {id:"pastry",name:"甜品券 · Dessert voucher",points_cost:150,stock_remaining:2,status:"available"},
           {id:"coffee",name:"咖啡禮券 · Coffee voucher",points_cost:350,stock_remaining:5,status:"available"},

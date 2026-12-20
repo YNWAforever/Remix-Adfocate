@@ -34,6 +34,7 @@ vi.mock("@/lib/queries/kocmax", () => ({
 }));
 vi.mock("@/lib/studio/queries", () => ({
   studioKeys: { detail: (id: string) => [id] },
+  useStudioGrowthOverview: () => ({ data: undefined }),
   useStudioThreads: () => ({ data: { threads: [], nextPage: null }, error: null, isError: false }),
   useStudioThread: () => ({ data: h.detail, error: null, isError: false, refetch: vi.fn() }),
   useStudioCommand: () => ({ mutateAsync: vi.fn(), isPending: false }),
