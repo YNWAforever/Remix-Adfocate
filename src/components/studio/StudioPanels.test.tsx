@@ -12,9 +12,9 @@ import { extendDraft } from "./studioActions";
 const h=vi.hoisted(()=>({navigate:vi.fn(), lang:"zh"}));
 vi.mock("@tanstack/react-router",()=>({
   useBlocker:()=>{},useNavigate:()=>h.navigate,
-  Link:({children,to,search,onClick,...props}:{children:ReactNode;to:string;search?:{c?:string};onClick?:()=>void;activeOptions?:unknown})=>{
+  Link:({children,to,search,onClick,...props}:{children:ReactNode;to:string;search?:{c?:string;resume?:string};onClick?:()=>void;activeOptions?:unknown})=>{
     delete props.activeOptions;
-    return <a {...props} href={to+(search?.c?"?c="+search.c:"")} onClick={onClick}>{children}</a>;
+    return <a {...props} href={to+(search?.c?"?c="+search.c+(search.resume?"&resume="+search.resume:""):"")} onClick={onClick}>{children}</a>;
   },
 }));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:h.lang,t:(key:string)=>key})}));

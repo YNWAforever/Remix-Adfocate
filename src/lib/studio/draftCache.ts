@@ -48,16 +48,24 @@ function validSection(value: unknown): value is StudioSection {
     (section.sourceIds as unknown[]).every(id => typeof id === "string");
 }
 
-/** Tab-scoped so a draft cannot outlive a closed tab or reach another user. */
-export function readBriefDraft(key: string, revision: number): CachedBriefDraft | undefined {
+/** Validates cached shape only. Callers decide whether this revision is safe to restore. */
+export function readCachedBriefDraft(key: string): CachedBriefDraft | undefined {
   try {
     const raw = sessionStorage.getItem(key);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<CachedBriefDraft>;
-    if (parsed?.revision !== revision || !Array.isArray(parsed.sections) ||
-      parsed.sections.length > MAX_SECTIONS || !parsed.sections.every(validSection)) return;
-    return { revision, sections: parsed.sections, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "" };
+    if (!parsed || typeof parsed !== "object" || !Number.isInteger(parsed.revision) ||
+      parsed.revision! < 0 || parsed.revision! > 1_000_000 || !Array.isArray(parsed.sections) ||
+      parsed.sections.length > MAX_SECTIONS || !parsed.sections.every(validSection) ||
+      new Set(parsed.sections.map(section => section.id)).size !== parsed.sections.length) return;
+    return { revision: parsed.revision!, sections: parsed.sections, savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : "" };
   } catch { return; }
+}
+
+/** Tab-scoped so an older draft cannot silently overwrite a newer saved revision. */
+export function readBriefDraft(key: string, revision: number): CachedBriefDraft | undefined {
+  const draft = readCachedBriefDraft(key);
+  return draft?.revision === revision ? draft : undefined;
 }
 
 export function writeBriefDraft(key: string, revision: number, sections: StudioSection[]) {

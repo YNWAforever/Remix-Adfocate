@@ -6,8 +6,8 @@ import type { StudioThread } from "@/lib/studio/types";
 
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: "zh" }) }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, search, ...props }: { children: ReactNode; to: string; search?: { c?: string } }) => {
-    const href = to + (search?.c ? "?c=" + search.c : "");
+  Link: ({ children, to, search, ...props }: { children: ReactNode; to: string; search?: { c?: string; resume?: string } }) => {
+    const href = to + (search?.c ? "?c=" + search.c + (search.resume ? "&resume=" + search.resume : "") : "");
     return <a href={href} {...props}>{children}</a>;
   },
 }));

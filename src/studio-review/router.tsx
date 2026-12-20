@@ -24,13 +24,14 @@ export function mountReview() {
   const creator = createRoute({
     getParentRoute: () => root,
     path: "/creator",
-    validateSearch: (search): { c?: string; brand?: string } => ({
+    validateSearch: (search): { c?: string; brand?: string; resume?: "chat" | "brief" } => ({
       c: typeof search.c === "string" ? search.c : undefined,
       brand: typeof search.brand === "string" ? search.brand : undefined,
+      resume: search.resume === "chat" || search.resume === "brief" ? search.resume : undefined,
     }),
     component: function ConversationReview() {
-      const { c, brand } = creator.useSearch();
-      return <div className="studio conversation"><StudioWorkspace threadId={c} newBrandId={brand}/></div>;
+      const { c, brand, resume } = creator.useSearch();
+      return <div className="studio conversation"><StudioWorkspace threadId={c} newBrandId={brand} resumePane={resume}/></div>;
     },
   });
   const welcome = createRoute({getParentRoute: () => root, path: "/creator/login", component: StudioSampleWelcome});
