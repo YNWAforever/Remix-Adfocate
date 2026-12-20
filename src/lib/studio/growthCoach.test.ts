@@ -4,6 +4,8 @@ import {
   buildCreatorGrowthOverview,
   detectGrowthCoachTopic,
   growthCoachCopy,
+  growthPerformanceFreshness,
+  growthRevisionDeadlineState,
   type GrowthCoachAccount,
   type GrowthCoachInput,
   type GrowthCoachReview,
@@ -68,11 +70,45 @@ describe("creator growth overview", () => {
     expect(steady.performance).toMatchObject({ state: "steady", featured: { topPost: { interactions: 12 }, medianInteractions: 12 } });
     expect(growthCoachCopy(steady, "zh-HK").performance.headline).toContain("互動表現接近");
   });
-  it("states when figures come from an earlier successful snapshot after a failed refresh", () => {
-    const stale = buildCreatorGrowthOverview(input({ accounts: [{ ...account, syncStatus: "failed" }] }));
-    expect(growthCoachCopy(stale, "en").performance.answer).toContain("last refresh state is failed");
-    expect(growthCoachCopy(stale, "en").performance.answer).toContain("2026-12-19");
-    expect(growthCoachCopy(stale, "zh-HK").performance.answer).toContain("最後一次成功同步");
+  it("labels fresh snapshots with their age and a calm next-sync reminder", () => {
+    const fresh = buildCreatorGrowthOverview(input());
+    expect(growthPerformanceFreshness(fresh)).toEqual({ state: "fresh", ageHours: 24 });
+    const en = growthCoachCopy(fresh, "en").performance;
+    expect(en.headline).not.toMatch(/^Stale snapshot/);
+    expect(en.answer).toContain("**Snapshot freshness**\nFresh.");
+    expect(en.answer).toContain("2026-12-19, about 24 hours old");
+    expect(en.answer).toContain("Check again after your next post or in a few days.");
+    const zh = growthCoachCopy(fresh, "zh-HK").performance;
+    expect(zh.answer).toContain("**快照新鮮度**\n新鮮。");
+    expect(zh.answer).toContain("約 24 小時前");
+    expect(zh.answer).toContain("發佈下一篇內容或者過幾日後再同步");
+  });
+
+  it("marks failed, rate-limited, pending and old snapshots stale with specific sync guidance", () => {
+    const failed = buildCreatorGrowthOverview(input({ accounts: [{ ...account, syncStatus: "failed" }] }));
+    expect(growthPerformanceFreshness(failed)).toEqual({ state: "stale", ageHours: 24 });
+    const en = growthCoachCopy(failed, "en").performance;
+    expect(en.headline).toMatch(/^Stale snapshot · /);
+    expect(en.answer).toContain("The last refresh state is failed");
+    expect(en.answer).toContain("2026-12-19, about 24 hours old");
+    expect(en.answer).toContain("Retry the sync before comparing new posts.");
+    const zh = growthCoachCopy(failed, "zh-HK").performance;
+    expect(zh.headline).toMatch(/^快照已過時 · /);
+    expect(zh.answer).toContain("最後一次成功同步");
+    expect(zh.answer).toContain("最新一次同步失敗");
+    const limited = buildCreatorGrowthOverview(input({ accounts: [{ ...account, syncStatus: "rate_limited" }] }));
+    expect(growthCoachCopy(limited, "en").performance.answer).toContain("Wait for the limit to reset before retrying.");
+    const pending = buildCreatorGrowthOverview(input({ accounts: [{ ...account, syncStatus: "pending" }] }));
+    expect(growthCoachCopy(pending, "zh-HK").performance.answer).toContain("最新一次更新仲喺處理中");
+    const old = buildCreatorGrowthOverview(input({ generatedAt: "2026-12-24T09:00:00.000Z" }));
+    expect(growthPerformanceFreshness(old)).toEqual({ state: "stale", ageHours: 120 });
+    expect(growthCoachCopy(old, "en").performance.answer).toContain("This snapshot is over three days old. Sync again before comparing new posts.");
+    expect(growthCoachCopy(old, "zh-HK").performance.headline).toMatch(/^快照已過時 · /);
+    const futureSync = buildCreatorGrowthOverview(input({ generatedAt: "2026-12-19T08:50:00.000Z" }));
+    expect(growthPerformanceFreshness(futureSync)).toEqual({ state: "stale", ageHours: 0 });
+    expect(growthCoachCopy(futureSync, "en").performance.answer).toContain("stored sync time is later than this snapshot");
+    expect(growthCoachCopy(futureSync, "en").performance.answer).not.toContain("over three days old");
+    expect(growthCoachCopy(futureSync, "zh-HK").performance.answer).toContain("同步時間遲過呢個快照");
   });
 
   it("keeps missing metrics unknown and distinguishes no account from unsynced data", () => {
@@ -135,14 +171,42 @@ describe("creator growth overview", () => {
     expect(en.answer).toContain("reply by 2026-12-22");
     expect(en.answer).toContain("I have not inferred extra themes or hidden requirements");
     expect(en.answer).toContain("Earlier reviewed feedback");
+    expect(en.answer.match(/\*\*Next step\*\*/g)).toHaveLength(1);
+    expect(en.answer).not.toContain("Turn the latest note into a short checklist");
     const zh = growthCoachCopy(overview, "zh-HK").feedback;
     expect(zh.headline).toContain("再次提交前要先處理 3 項修改");
     expect(zh.answer).toContain("合規與披露");
     expect(zh.answer).toContain("Add captions before export · 可選");
     expect(zh.answer).toContain("回覆期限 2026-12-22");
+    expect(zh.answer.match(/\*\*下一步\*\*/g)).toHaveLength(1);
     const onlyRevision = buildCreatorGrowthOverview(input({ reviews: [], revisions }));
     expect(onlyRevision.feedback.state).toBe("revision");
     expect(growthCoachCopy(onlyRevision, "en").feedback.answer).toContain("No earlier written review feedback is available yet.");
+  });
+  it("classifies overdue, today and tomorrow deadlines in Hong Kong time and summarizes across work items", () => {
+    const generatedAt = "2026-12-20T09:00:00.000Z";
+    expect(growthRevisionDeadlineState(generatedAt, "2026-12-20T08:59:59.000Z")).toBe("overdue");
+    expect(growthRevisionDeadlineState(generatedAt, "2026-12-20T10:00:00.000Z")).toBe("due_today");
+    expect(growthRevisionDeadlineState(generatedAt, "2026-12-20T16:30:00.000Z")).toBe("due_tomorrow");
+    expect(growthRevisionDeadlineState(generatedAt, "2026-12-22T10:00:00.000Z")).toBe("upcoming");
+    expect(growthRevisionDeadlineState(generatedAt, null)).toBe("unknown");
+    const revision = (workItemTitle: string, responseDeadline: string) => ({
+      workItemTitle, roundNumber: 1, decisionAt: "2026-12-19T04:00:00.000Z", responseDeadline,
+      changes: [{ category: "format" as const, text: "Use the required format.", required: true, position: 0 }],
+    });
+    const overview = buildCreatorGrowthOverview(input({ generatedAt, revisions: [
+      revision("Late reel", "2026-12-20T08:00:00.000Z"), revision("Today carousel", "2026-12-20T10:00:00.000Z"), revision("Tomorrow story", "2026-12-20T16:30:00.000Z"),
+    ] }));
+    const en = growthCoachCopy(overview, "en").feedback;
+    expect(en.headline).toBe("3 requested changes across 3 work items");
+    expect(en.answer).toContain("reply was due 2026-12-20 · overdue");
+    expect(en.answer).toContain("due today · 2026-12-20");
+    expect(en.answer).toContain("due tomorrow · 2026-12-21");
+    const zh = growthCoachCopy(overview, "zh-HK").feedback;
+    expect(zh.headline).toBe("3 項修改 · 涉及 3 個工作項目");
+    expect(zh.answer).toContain("回覆期限 2026-12-20 · 已逾期");
+    expect(zh.answer).toContain("今日截止 · 2026-12-20");
+    expect(zh.answer).toContain("明日截止 · 2026-12-21");
   });
   it("derives readiness from identity, categories, approved work and sample size without claiming eligibility", () => {
     const notVerified = buildCreatorGrowthOverview(input({ accounts: [{ ...account, ownerVerified: false }] }));

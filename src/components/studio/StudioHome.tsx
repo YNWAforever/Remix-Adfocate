@@ -14,7 +14,7 @@ import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
 import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
-import { GrowthCoachCard } from "./GrowthCoachCard";
+import { GrowthCoachCard, GrowthCoachStateCard, type GrowthCoachCardState } from "./GrowthCoachCard";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioRecentThreads } from "./StudioRecentThreads";
@@ -69,8 +69,9 @@ export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } 
   </div>;
 }
 
-export function StudioStarter({ onLoginRequired, brandId, onCreate, growth }: {
+export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, growthState, growthRetrying, onRetryGrowth }: {
   onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void; growth?: CreatorGrowthOverview | null;
+  growthState?: GrowthCoachCardState | null; growthRetrying?: boolean; onRetryGrowth?: () => void;
 } = {}) {
   const review = useStudioReview();
   const actions = useStudioActions();
@@ -221,7 +222,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth }: {
   }
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
-    {growth && <GrowthCoachCard overview={growth} onAsk={askCoach}/>}
+    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}
       <textarea id="studio-question" ref={questionRef} rows={3}

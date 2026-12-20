@@ -5,10 +5,13 @@ Date: 20 December 2026
 Status: read-only performance, sponsor readiness, structured active-review
 feedback, and the provider-neutral trends and keywords normalizer are merged.
 The preview row uses offline sample evidence because no live trend feed is
-connected. This branch adds a mock-only guarded media gateway foundation and
-editable brief contract for future Meta Muse work. Official Muse entitlement,
-a live adapter, private asset storage and a production review UI remain
-unverified or unimplemented. No external provider is enabled or called.
+connected. The guarded mock-only media gateway and editable brief contract for
+future Meta Muse work are merged. This branch adds Growth Coach trust and action
+hardening: explicit fresh or stale snapshot status and age, accurate multi-work-item
+revision headlines, Hong Kong-aware deadline urgency, compact historical feedback,
+and accessible loading or unavailable states with explicit retry. Official Muse
+entitlement, a live adapter, private asset storage and a production review UI
+remain unverified or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -48,14 +51,26 @@ with `postedAt`, `likeCount` and `commentCount`. The overview:
   One or two posts are labelled too limited.
 - Reports a top post above the median, similar performance, a limited sample or
   unavailable data. Missing counts stay unknown.
-- Uses the last successful snapshot when a refresh fails and includes a
-  plain-language freshness/state note in the detailed answer.
+- Uses the last successful snapshot when a refresh fails, visibly marks a stale
+  headline and explains the age and latest refresh state in the detailed answer.
 
 The snapshot does not provide views, shares, saves, retention, profile visits,
 revenue or audience demographics. Those stay absent. The feature does not claim
 why a post performed well. It suggests looking at the actual comments and
 testing a follow-up. A synced public snapshot is not the same thing as a
 first-party Instagram Insights connection.
+The snapshot freshness product rule is deterministic over the stored successful
+sync time and overview generation time. It is not a live provider check or a
+promise about platform crawl cadence. A successful snapshot less than 72 hours
+old with `syncStatus = synced` is **Fresh** and says to check again after the
+next post or in a few days. `failed`, `rate_limited`, `pending`, `stale`, any
+other non-synced refresh state, a snapshot older than 72 hours or a materially
+future sync time is **Stale**. Stale headlines receive a visible prefix, and the
+answer states the snapshot date and age plus guidance specific to the refresh
+state. Failed or stale data asks the creator to sync again before comparing new
+posts. Rate-limited data asks them to wait for the limit to reset. Pending data
+explains that the refresh is still processing. Missing synced evidence stays
+unknown rather than being called fresh or stale.
 
 ### Mission feedback
 
@@ -85,15 +100,35 @@ request are kept. Requested text is length-bounded and stripped of control
 characters. Unknown categories become `other`, and items are ordered by their
 reviewer-supplied position. Real feedback text is never translated or rewritten.
 
-`feedback.state` becomes `revision` while requests are active. The growth row
-then leads with the number of requested changes and the work item instead of an
-older approved comment. The detailed answer shows the required categories,
-optional markers when an item is not required, the creator's response deadline
-in Hong Kong time, and an explicit statement that only reviewer-recorded items
-are listed. Earlier reviewed feedback remains below as history. A failure to
-read the review rounds fails the overview closed like the other core reads. This
-uses existing tables and adds no migration, write tool or reviewer identity to
-the API response.
+`feedback.state` becomes `revision` while requests are active. With one work
+item, the growth row leads with the requested-change count and that work item.
+With multiple work items, it reports the total requested changes across the
+number of work items so the headline cannot attribute every change to only the
+first item. The detailed answer shows the required categories, optional markers
+when an item is not required and an explicit statement that only
+reviewer-recorded items are listed.
+
+Response deadlines use a Hong Kong calendar date and exact timestamp comparison.
+A deadline already passed is **overdue** immediately. A later timestamp today
+is **due today**, a later timestamp on the next Hong Kong date is **due
+tomorrow**, and later dates show the reply date. Both languages expose these
+states in the reviewer-item line. Earlier reviewed feedback is compact history
+that retains the prior note and rating summary without repeating a second
+**Next step** block after the active-revision action. A failure to read the
+review rounds fails the overview closed like the other core reads. This uses
+existing tables and adds no migration, write tool or reviewer identity to the
+API response.
+
+### Loading and recovery states
+
+Studio renders a compact Growth Coach loading card with an accessible status
+message while the owner-scoped query is pending. On failure it keeps the home
+composer and other Studio tools available and shows a short unavailable message
+plus an explicit **Try again / 重試** button. Retrying disables the button and
+announces that it is trying again. A failed request hides previously cached
+growth data rather than presenting it as current. Unsent composer text remains
+untouched throughout loading, failure and retry. Existing standalone usage that
+does not enable the growth query continues to render no extra placeholder.
 
 ### Sponsor readiness
 

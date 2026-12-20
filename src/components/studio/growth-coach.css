@@ -70,3 +70,44 @@
   .cs-coach-rows > button { gap: 8px; padding-inline: 10px; }
   .cs-coach-copy strong { font-size: 13px; }
 }
+.cs-coach-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 58px;
+  padding: 11px 14px 12px;
+  border-top: 1px solid var(--s-line);
+}
+.cs-coach-state[data-state="loading"] { justify-content: flex-start; }
+.cs-coach-state > svg { width: 18px; height: 18px; flex: none; color: #94045f; }
+.cs-coach-state[data-state="loading"] > svg { animation: cs-coach-rotate 1s linear infinite; }
+.cs-coach-state p { min-width: 0; margin: 0; color: var(--s-muted); font-size: 13px; line-height: 1.5; }
+.cs-coach-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--s-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--s-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cs-coach-retry:hover:not(:disabled) { background: #fff8fc; }
+.cs-coach-retry:disabled { cursor: wait; opacity: .65; }
+.cs-coach-retry svg { width: 15px; height: 15px; }
+.cs-coach-retry:disabled svg { animation: cs-coach-rotate 1s linear infinite; }
+@keyframes cs-coach-rotate { to { transform: rotate(360deg); } }
+@media (max-width: 360px) {
+  .cs-coach-state { align-items: flex-start; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-coach-state[data-state="loading"] > svg, .cs-coach-retry:disabled svg { animation: none; }
+}
