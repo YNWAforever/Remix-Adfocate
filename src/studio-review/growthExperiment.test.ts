@@ -16,7 +16,7 @@ describe("review growth experiment client", () => {
     const client = createReviewGrowthExperimentClient();
     expect(await client.read(null)).toEqual({ active: null, history: [] });
     const confirmed = await client.confirm({ brandId: null, requestId: "request-0001", draft: draft() });
-    expect(confirmed.active).toMatchObject({ status: "active", goal: "answer_question", outcome: null, completedAt: null });
+    expect(confirmed.active).toMatchObject({ status: "active", goal: "answer_question", outcome: null, completedAt: null, reflection: null });
     expect(confirmed.history).toEqual([]);
     expect(await codeOf(client.confirm({ brandId: null, requestId: "request-0002", draft: draft("Another action for my audience.") }))).toBe("ACTIVE_GROWTH_EXPERIMENT");
     expect((await client.read("brand-b")).active).toBeNull();
@@ -39,7 +39,7 @@ describe("review growth experiment client", () => {
     const completed = await client.complete({ brandId: "brand-a", id: active.id, outcome: "better" });
     expect(completed.active).toBeNull();
     expect(completed.history).toHaveLength(1);
-    expect(completed.history[0]).toMatchObject({ id: active.id, status: "completed", outcome: "better", action: draft().action });
+    expect(completed.history[0]).toMatchObject({ id: active.id, status: "completed", outcome: "better", action: draft().action, reflection: null });
     expect(completed.history[0].completedAt).toBeTruthy();
     for (let index = 0; index < 6; index += 1) {
       const next = (await client.confirm({ brandId: "brand-a", requestId: `request-next-${index}`, draft: draft(`Action number ${index} for my audience.`) })).active!;
@@ -50,6 +50,22 @@ describe("review growth experiment client", () => {
     expect(bounded.history[0].action).toBe("Action number 5 for my audience.");
   });
 
+  it("stores a normalized reflection and undoes only the latest recorded outcome while no new experiment is active", async () => {
+    const client = createReviewGrowthExperimentClient();
+    const first = (await client.confirm({ brandId: "brand-a", requestId: "request-reflect", draft: draft() })).active!;
+    const completed = await client.complete({
+      brandId: "brand-a", id: first.id, outcome: "better", reflection: "  More people asked about the product.\u0000  ",
+    });
+    expect(completed.history[0].reflection).toBe("More people asked about the product.");
+    expect(await codeOf(client.undoComplete({ brandId: "brand-b", id: first.id }))).toBe("GROWTH_EXPERIMENT_NOT_FOUND");
+    const restored = await client.undoComplete({ brandId: "brand-a", id: first.id });
+    expect(restored.active).toMatchObject({ id: first.id, status: "active", outcome: null, completedAt: null, reflection: null });
+    expect(restored.history).toEqual([]);
+    await client.complete({ brandId: "brand-a", id: first.id, outcome: "similar", reflection: "No clear change yet." });
+    const second = (await client.confirm({ brandId: "brand-a", requestId: "request-second", draft: draft("Try a clearer opening.") })).active!;
+    expect(await codeOf(client.undoComplete({ brandId: "brand-a", id: first.id }))).toBe("ACTIVE_GROWTH_EXPERIMENT");
+    expect((await client.read("brand-a")).active?.id).toBe(second.id);
+  });
   it("rejects incomplete edits before any state changes", async () => {
     const client = createReviewGrowthExperimentClient();
     expect(await codeOf(client.confirm({ brandId: null, requestId: "request-invalid", draft: { ...draft(), action: "   " } }))).toBe("INVALID_GROWTH_EXPERIMENT");

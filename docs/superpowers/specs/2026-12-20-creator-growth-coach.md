@@ -14,11 +14,12 @@ bilingual **Next small experiment** preview is merged and records the creator's
 manual outcome in tab-local history. The merged preview slices also include a
 **Sponsor kit** for editable brand introductions from verified profile, approved
 mission and fresh performance facts, plus a confirmed-experiment handoff to the
-same chat composer that preserves unsent text. This branch adds a preview-only
-**Before you resubmit** checklist for active reviewer-requested changes, with
-per-item Studio help that keeps unsent composer text. Official Muse entitlement,
-a live adapter, private asset storage and a production review UI remain
-unverified or unimplemented. No external provider is enabled or called.
+same chat composer that preserves unsent text. The preview-only **Before you
+resubmit** checklist for active reviewer-requested changes is also merged. This
+branch adds optional reflection notes, compact completed-experiment history and
+one-step undo of the latest recorded outcome. Official Muse entitlement, a live
+adapter, private asset storage and a production review UI remain unverified or
+unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -197,9 +198,19 @@ action, keeps the same confirmed experiment available, and collapses the card
 only when insertion succeeds. A pending create command or the 4,000-character
 composer limit leaves the card open and the draft unchanged. Repeating the same
 handoff while its text is already present does not add a duplicate. **Record
-result** remains a separate action and asks the creator to choose **Better**,
-**About the same** or **Not sure** manually, moves the record into history and
-allows another experiment.
+result** remains a separate action. It asks the creator to choose **Better**,
+**About the same** or **Not sure** manually and offers an optional reflection
+note capped at 180 characters. The note is normalized as plain text, stored with
+the completed record and shown beneath the latest result. Up to four older
+completed records appear in a compact **Past experiments / 過去實驗** list with
+outcome, Hong Kong completion date, title and any reflection.
+
+The latest completed record also offers **Undo result / 復原結果** while no newer
+experiment is active. One undo restores that record to active tracking, clears its
+outcome, completion time and reflection and removes it from history. A failed undo
+leaves the recorded result in history so the creator can retry. After a successful
+undo, recording the outcome again creates a fresh completion. Undo is limited to
+the latest completed outcome and does not edit older history entries.
 
 In the preview only, an explicit send of the generated handoff marker produces a
 deterministic reply grounded in the confirmed active experiment for that brand.
@@ -207,7 +218,7 @@ It repeats the creator-edited action, comparison measure, starting point and che
 guidance. Extra composer text is never treated as instructions, and the reply adds
 no promotion, price, unconfirmed result or causal claim.
 
-This is an interaction prototype. Outcomes are creator-reported, not measured from
+This is an interaction prototype. Outcomes and reflections are creator-reported, not measured from
 a synced post or mission review. It has no production persistence, route, migration,
 scheduler, write tool or provider call. Production Studio has no growth-experiment
 client, so the capsule is absent there. A durable release still needs owner-scoped

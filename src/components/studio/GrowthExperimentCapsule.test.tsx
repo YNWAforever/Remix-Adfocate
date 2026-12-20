@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import { createReviewGrowthExperimentClient } from "@/studio-review/growthExperiment";
 import { GrowthExperimentCapsule } from "./GrowthExperimentCapsule";
@@ -98,9 +98,86 @@ describe("GrowthExperimentCapsule", () => {
     fireEvent.click(screen.getByRole("button", { name: "好咗" }));
     expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗 · 先處理一項審核修改");
     expect((await client.read(null)).active).toBeNull();
-    expect((await client.read(null)).history[0]).toMatchObject({ outcome: "better", status: "completed" });
+    expect((await client.read(null)).history[0]).toMatchObject({ outcome: "better", status: "completed", reflection: null });
     expect(screen.getByRole("textbox", { name: "實驗內容" })).toBeVisible();
     expect(screen.getByRole("radio", { name: /建議先試 先處理一項審核修改/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "復原結果" })).toBeVisible();
+  });
+
+  it("stores an optional reflection with the recorded outcome and displays it", async () => {
+    const { client } = await openCapsule();
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "記錄結果" }));
+    const note = screen.getByRole("textbox", { name: "你留意到咩？（可選）" });
+    expect(note).toHaveValue("");
+    fireEvent.change(note, { target: { value: "  多咗人問產品詳情。  " } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗 · 先處理一項審核修改");
+    expect(screen.getByText("多咗人問產品詳情。")).toBeVisible();
+    expect((await client.read(null)).history[0].reflection).toBe("多咗人問產品詳情。");
+  });
+
+  it("undoes the latest recorded outcome and restores the active experiment", async () => {
+    const { client } = await openCapsule();
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    const active = (await client.read(null)).active!;
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "多咗人問產品詳情。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
+    fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
+    expect(screen.getByText("追蹤中")).toBeVisible();
+    const restored = await client.read(null);
+    expect(restored.active).toMatchObject({ id: active.id, status: "active", outcome: null, completedAt: null, reflection: null });
+    expect(restored.history).toEqual([]);
+    expect(screen.getByRole("button", { name: "記錄結果" })).toBeVisible();
+  });
+
+  it("keeps past completed experiments compactly visible after a newer outcome", async () => {
+    const { client } = await openCapsule();
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "第一次觀察" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
+    fireEvent.click(screen.getByRole("radio", { name: /回答一個真實受眾問題/ }));
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "第二次觀察" } });
+    fireEvent.click(screen.getByRole("button", { name: "差不多" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 差不多 · 回答一個真實受眾問題"));
+    const past = screen.getByRole("region", { name: "過去實驗" });
+    expect(within(past).getByText("先處理一項審核修改")).toBeVisible();
+    expect(within(past).getByText("好咗")).toBeVisible();
+    expect(within(past).getByText("第一次觀察")).toBeVisible();
+    expect(past).not.toHaveTextContent("第二次觀察");
+    expect((await client.read(null)).history).toHaveLength(2);
+  });
+
+  it("keeps a recorded outcome when undo fails and retries the same result", async () => {
+    const base = createReviewGrowthExperimentClient();
+    let fails = true;
+    const undoComplete = vi.fn(async (input: Parameters<typeof base.undoComplete>[0]) => {
+      if (fails) { fails = false; throw new Error("temporary"); }
+      return base.undoComplete(input);
+    });
+    await openCapsule({ ...base, undoComplete });
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
+    fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("之前嘅記錄仍然保留");
+    expect((await base.read(null)).history).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
+    expect(undoComplete).toHaveBeenCalledTimes(2);
   });
 
   it("retains an edited action after a failed confirmation and retries with the same request id", async () => {
@@ -133,7 +210,9 @@ describe("GrowthExperimentCapsule", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm experiment" }));
     expect(await screen.findByText("Tracking")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Record result" }));
+    expect(screen.getByRole("textbox", { name: "What did you notice? (optional)" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "About the same" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Result recorded · About the same");
+    expect(screen.getByRole("button", { name: "Undo result" })).toBeVisible();
   });
 });
