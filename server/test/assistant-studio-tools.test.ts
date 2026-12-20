@@ -104,8 +104,8 @@ describe("read-only studio tools", () => {
     expect(unscoped.calls).toEqual([]);
     const scoped = fakeClient({ creators: [{ level: "L1", categories: ["Coffee"] }] });
     const overview = JSON.parse(await runTool("get_my_growth_overview", "{}", scoped.client, { creatorId: "creator-a", workspaceId: "workspace" }));
-    expect(overview).toMatchObject({ sample: false, performance: { state: "unavailable", accountsConnected: 0 }, feedback: { state: "empty" } });
-    expect(scoped.calls.map(call => call.table)).toEqual(["creators", "creator_social_accounts", "mission_submissions"]);
-    expect(scoped.calls.every(call => ["creators", "creator_social_accounts", "mission_submissions"].includes(call.table))).toBe(true);
+    expect(overview).toMatchObject({ sample: false, performance: { state: "unavailable", accountsConnected: 0 }, feedback: { state: "empty", revisions: [] } });
+    expect(scoped.calls.map(call => call.table)).toEqual(["creators", "creator_social_accounts", "mission_submissions", "mission_review_rounds"]);
+    expect(scoped.calls.every(call => ["creators", "creator_social_accounts", "mission_submissions", "mission_review_rounds"].includes(call.table))).toBe(true);
   });
 });
