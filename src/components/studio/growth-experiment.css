@@ -1,4 +1,7 @@
 .cs-exp { border-top: 1px solid var(--s-line); background: #fff; }
+.cs-exp-thread { margin-bottom: 8px; border: 1px solid #e6e4ef; border-radius: 14px; overflow: hidden; }
+.cs-exp-thread:has(.cs-exp-body) { max-height: min(44dvh, 440px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 10px; }
+.cs-thread[data-brief="sheet"] > .cs-composer .cs-exp-thread { display: none; }
 .cs-exp-compact { display: flex; align-items: center; gap: 8px; padding: 11px 14px; color: var(--s-muted); font-size: 13px; }
 .cs-exp-compact svg { width: 16px; height: 16px; color: #94045f; }
 .cs-exp-toggle { display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; align-items: center; gap: 9px; width: 100%; min-height: 50px; padding: 8px 13px; border: 0; background: #fcf8ff; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; }
