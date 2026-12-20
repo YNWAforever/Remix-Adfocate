@@ -1,0 +1,151 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, FlaskConical, X } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
+import {
+  isGrowthExperimentOutcome,
+  suggestGrowthExperiments,
+  type GrowthExperimentClient,
+  type GrowthExperimentOutcome,
+  type GrowthExperimentState,
+} from "@/lib/studio/growthExperiment";
+import { useStudioText } from "./StudioPrimitives";
+import "./growth-experiment.css";
+
+type ErrorCode = "load" | "confirm" | "complete" | null;
+const EMPTY: GrowthExperimentState = { active: null, history: [] };
+function outcomeLabel(outcome: GrowthExperimentOutcome, en: boolean): string {
+  if (outcome === "better") return en ? "Better" : "好咗";
+  if (outcome === "similar") return en ? "About the same" : "差不多";
+  return en ? "Not sure" : "未確定";
+}
+
+/** Disconnected preview capability. Production renders nothing unless an approved experiment client is supplied. */
+export function GrowthExperimentCapsule({ overview, client, brandId }: {
+  overview: CreatorGrowthOverview;
+  client: GrowthExperimentClient;
+  brandId: string | null;
+}) {
+  const tx = useStudioText();
+  const { lang } = useI18n();
+  const en = lang === "en";
+  const locale = en ? "en" : "zh-HK";
+  const suggestions = useMemo(() => suggestGrowthExperiments(overview, locale), [overview, locale]);
+  const panelId = useId();
+  const [state, setState] = useState<GrowthExperimentState>(EMPTY);
+  const [loading, setLoading] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [selectedGoal, setSelectedGoal] = useState<string | null>(null);
+  const [action, setAction] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcomeMode, setOutcomeMode] = useState(false);
+  const [error, setError] = useState<ErrorCode>(null);
+  const request = useRef<{ fingerprint: string; id: string } | null>(null);
+  const suggestion = suggestions.find(item => item.goal === selectedGoal) ?? suggestions[0];
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError(null); setOpen(false); setOutcomeMode(false); request.current = null; setSelectedGoal(null);
+    void client.read(brandId).then(next => { if (active) { setState(next); setLoading(false); } }).catch(() => { if (active) { setState(EMPTY); setLoading(false); setError("load"); } });
+    return () => { active = false; };
+  }, [client, brandId]);
+
+  function toggle() {
+    setError(null);
+    setOpen(current => {
+      const next = !current;
+      if (next && !state.active && suggestion) setAction(suggestion.action);
+      return next;
+    });
+  }
+  function choose(goal: string) {
+    const next = suggestions.find(item => item.goal === goal);
+    if (!next) return;
+    setSelectedGoal(goal); setAction(next.action); setError(null); request.current = null;
+  }
+  async function confirm() {
+    if (busy || !suggestion || !action.trim()) return;
+    const draft = { goal: suggestion.goal, title: suggestion.title, action, measure: suggestion.measure, baseline: suggestion.baseline, checkGuidance: suggestion.checkGuidance };
+    const fingerprint = JSON.stringify(draft);
+    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() };
+    setBusy(true); setError(null);
+    try {
+      setState(await client.confirm({ brandId, requestId: request.current.id, draft }));
+      request.current = null;
+    } catch { setError("confirm"); } finally { setBusy(false); }
+  }
+  async function complete(outcome: GrowthExperimentOutcome) {
+    if (busy || !state.active || !isGrowthExperimentOutcome(outcome)) return;
+    setBusy(true); setError(null);
+    try {
+      setState(await client.complete({ brandId, id: state.active.id, outcome }));
+      setOutcomeMode(false);
+    } catch { setError("complete"); } finally { setBusy(false); }
+  }
+
+  if (loading) return <div className="cs-exp cs-exp-compact" role="status"><FlaskConical aria-hidden="true"/><span>{tx("正在整理下一個小實驗…", "Finding a small experiment…")}</span></div>;
+  if (!suggestions.length || (error === "load" && !state.active)) return null;
+  const active = state.active;
+  const last = state.history[0] ?? null;
+  const errorMessage = error === "confirm"
+    ? tx("未能確認實驗，你嘅修改仍然保留。再試一次就可以。", "Could not confirm the experiment. Your edit is still here, so you can try again.")
+    : error === "complete" ? tx("未能記錄結果，再試一次就可以。", "Could not record the result. Please try again.") : "";
+
+  return <div className="cs-exp">
+    <button type="button" className="cs-exp-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
+      <span className="cs-exp-icon" aria-hidden="true"><FlaskConical/></span>
+      <span className="cs-exp-summary">
+        <small>{active ? tx("進行中的實驗", "Experiment in progress") : tx("下一個小實驗", "Next small experiment")}</small>
+        <strong>{active ? active.title : suggestion?.title}</strong>
+      </span>
+      <ChevronDown className={open ? "cs-exp-chevron open" : "cs-exp-chevron"} aria-hidden="true"/>
+    </button>
+    {open && <div id={panelId} className="cs-exp-body">
+      {active ? <>
+        <div className="cs-exp-heading"><span className="cs-exp-badge">{tx("追蹤中", "Tracking")}</span><strong>{active.title}</strong></div>
+        <p className="cs-exp-action">{active.action}</p>
+        <dl className="cs-exp-facts">
+          <div><dt>{tx("比較甚麼", "What to compare")}</dt><dd>{active.measure}</dd></div>
+          <div><dt>{tx("起點", "Starting point")}</dt><dd>{active.baseline}</dd></div>
+        </dl>
+        <p className="cs-exp-check">{active.checkGuidance}</p>
+        {!outcomeMode ? <div className="cs-exp-actions">
+          <button type="button" className="cs-exp-primary" disabled={busy} onClick={() => setOutcomeMode(true)}>{tx("記錄結果", "Record result")}</button>
+          <button type="button" className="cs-exp-quiet" disabled={busy} onClick={() => setOpen(false)}>{tx("稍後再睇", "Close for now")}</button>
+        </div> : <div className="cs-exp-outcome">
+          <p>{tx("試完之後，結果同之前點比？", "After you try it, how did it compare?")}</p>
+          <div className="cs-exp-outcome-buttons">
+            {(["better", "similar", "unsure"] as const).map(value => <button type="button" key={value} disabled={busy} onClick={() => void complete(value)}>{outcomeLabel(value, en)}</button>)}
+          </div>
+          <button type="button" className="cs-exp-quiet" disabled={busy} onClick={() => setOutcomeMode(false)}><X aria-hidden="true"/>{tx("取消", "Cancel")}</button>
+        </div>}
+      </> : <>
+        {last && <p className="cs-exp-recorded" role="status"><Check aria-hidden="true"/>{tx("已記錄結果", "Result recorded")} · {outcomeLabel(last.outcome ?? "unsure", en)} · {last.title}</p>}
+        {suggestions.length > 1 && <div className="cs-exp-options" role="radiogroup" aria-label={tx("選擇實驗方向", "Choose an experiment direction")}>
+          {suggestions.map(item => <button type="button" role="radio" aria-checked={suggestion?.goal === item.goal} key={item.goal} onClick={() => choose(item.goal)}>
+            {item.recommended && <small>{tx("建議先試", "Suggested")}</small>}
+            <span>{item.title}</span>
+          </button>)}
+        </div>}
+        {suggestion && <>
+          <p className="cs-exp-why">{suggestion.why}</p>
+          <label className="cs-exp-edit"><span>{tx("可以修改實驗內容", "Edit the experiment")}</span>
+            <textarea aria-label={tx("實驗內容", "Experiment action")} rows={3} maxLength={280} value={action} onChange={event => { setAction(event.target.value); setError(null); request.current = null; }}/>
+          </label>
+          <small className="cs-exp-count" aria-live="polite">{Array.from(action).length}/280</small>
+          <dl className="cs-exp-facts">
+            <div><dt>{tx("比較甚麼", "What to compare")}</dt><dd>{suggestion.measure}</dd></div>
+            <div><dt>{tx("起點", "Starting point")}</dt><dd>{suggestion.baseline}</dd></div>
+          </dl>
+          <p className="cs-exp-check">{suggestion.checkGuidance}</p>
+          {errorMessage && <p className="cs-exp-error" role="alert">{errorMessage}</p>}
+          <div className="cs-exp-actions">
+            <button type="button" className="cs-exp-primary" disabled={busy || !action.trim()} onClick={() => void confirm()}>{busy ? tx("儲存中…", "Saving…") : tx("確認實驗", "Confirm experiment")}</button>
+            <button type="button" className="cs-exp-quiet" disabled={busy} onClick={() => setOpen(false)}>{tx("暫時唔試", "Not now")}</button>
+          </div>
+        </>}
+      </>}
+      {error === "complete" && errorMessage && <p className="cs-exp-error" role="alert">{errorMessage}</p>}
+    </div>}
+  </div>;
+}

@@ -6,6 +6,7 @@ import type { MemoryHubClient } from "./memory";
 import type { SkillPlanClient } from "./skillPlan";
 import type { CampaignContextClient } from "./campaignContext";
 import type { CampaignPlanClient } from "./campaignPlan";
+import type { GrowthExperimentClient } from "./growthExperiment";
 
 // Only the independent review router supplies this client. It has no session,
 // access token, platform accounts, or access to the application query cache.
@@ -16,6 +17,7 @@ export type StudioReviewClient = {
   plan?: SkillPlanClient;
   campaign?: CampaignContextClient;
   campaignPlan?: CampaignPlanClient;
+  growthExperiment?: GrowthExperimentClient;
   // Isolated, read-only examples for destinations that require a real account.
   examples?: Record<string, {
     items: { title: [string,string]; body: [string,string] }[];
