@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { apiFetch } from "../api";
+import type { ReviewStepLink } from "./types";
 import type { assistantChatWithFallback } from "../assistantStream";
 import type { MemoryHubClient } from "./memory";
 import type { SkillPlanClient } from "./skillPlan";
@@ -10,7 +11,7 @@ import type { CampaignPlanClient } from "./campaignPlan";
 // access token, platform accounts, or access to the application query cache.
 export type StudioReviewClient = {
   request: typeof apiFetch;
-  reply: typeof assistantChatWithFallback;
+  reply: (...args: [...Parameters<typeof assistantChatWithFallback>, step?: ReviewStepLink | null]) => ReturnType<typeof assistantChatWithFallback>;
   memory?: MemoryHubClient;
   plan?: SkillPlanClient;
   campaign?: CampaignContextClient;

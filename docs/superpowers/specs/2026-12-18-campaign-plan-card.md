@@ -159,7 +159,9 @@ When the creator chooses **Add to chat** for a suggested next step, the preview 
 
 Clearing the composer, using **Undo addition** or removing the step-link chip unlinks the draft. The chip stays hidden with the plan card while the narrow brief sheet is open and returns with the draft when the creator goes back to chat.
 
-For older preview replies without tracked draft state, Studio falls back to matching the exact generated request marker and quoted unfinished step. A request explicitly unlinked in the current conversation stays unlinked even when it retains the original wording. If that marker or quoted wording is missing, the reply stays ordinary chat and does not claim a plan association.
+The in-memory preview records the creator's link decision with the sent message. Opening another chat and returning restores the prompt for a rewritten request only if its campaign version, plan, unfinished step and step wording still match. Removing the link keeps the reply unlinked even if the original wording is unchanged. A full refresh clears the sample conversation.
+
+Older preview messages without this decision can match one unambiguous unfinished step by its full quoted label. Nested quotes in custom deliverables stay intact in the first reply and its follow-ups. Incomplete or ambiguous labels never select a step.
 
 ## Brief handoff
 

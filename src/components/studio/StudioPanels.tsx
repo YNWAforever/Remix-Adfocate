@@ -195,9 +195,10 @@ export function StudioLibrary({brandId,owner,inThread,onLoginRequired,onInsert,o
   const [known,setKnown]=useState(false);
   useEffect(()=>{
     const next=searchInput.trim();
+    if (next === query) return;
     const timer=window.setTimeout(()=>{setQuery(next);setPage(0);setSelected("");},250);
     return ()=>window.clearTimeout(timer);
-  },[searchInput]);
+  },[searchInput,query]);
   const library=useQuery({
     queryKey:["studio","library",getWorkspaceSlug(),owner,brandId,page,query],
     queryFn:()=>request<StudioLibraryPage>(`/studio/library?page=${page}${brandId ? "&brand="+encodeURIComponent(brandId):""}${query ? "&q="+encodeURIComponent(query) : ""}`),

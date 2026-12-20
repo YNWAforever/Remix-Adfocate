@@ -10,12 +10,13 @@ import { apiFetch as liveRequest, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { fetchAssistantProgress, useAssistantChat, useMe, useMyMissions, type AssistantReply } from "@/lib/queries/kocmax";
 import { assistantChatWithFallback } from "@/lib/assistantStream";
 import type { ActiveMissionWorkspace } from "@/lib/activeMission";
+import { sourceExcerpts, sourceExcerptLimit } from "@/lib/studio/sourceExcerpts";
 import { buildSharedCaption } from "@/lib/studio/policy";
 import { copySavedBrief } from "@/lib/studio/savedOutputs";
 import { CHAT_NOTE_LIMIT, CHAT_NOTES_MAX, chatNotesKey, readChatNotes, writeChatNotes, type StudioChatNote } from "@/lib/studio/chatNotes";
 import { SavedOutputCards } from "./SavedOutputCards";
 import { useStudioCommand, useRefreshThreadTitle, useStudioThread, useStudioThreads, studioKeys } from "@/lib/studio/queries";
-import type { StudioBrief, StudioDetail, StudioSection, StudioShare } from "@/lib/studio/types";
+import type { ReviewStepLink, StudioBrief, StudioDetail, StudioSection, StudioShare } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
 import { IntegrationSourcePanel } from "../integrations/IntegrationSourcePanel";
 import { GrowthImageWorkspaceEntry } from "./GrowthImageWorkspaceEntry";
@@ -334,7 +335,6 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const review = useStudioReview();
   const planClient = review?.plan ?? previewPlanClient;
   const apiFetch = review?.request ?? liveRequest;
-  const replyToMessage = review?.reply ?? assistantChatWithFallback;
   const scrollArea = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -392,14 +392,16 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [growthDirty, setGrowthDirty] = useState(false);
   const chat = useAssistantChat(), command = useStudioCommand<StudioBrief | StudioShare>();
   const latest = detail.briefs.reduce<StudioBrief | undefined>((best, brief) => !best || brief.version > best.version ? brief : best, undefined);
-  const localRevision = useRef(detail.thread.revision);
+  const [localRevision, setLocalRevision] = useState(detail.thread.revision);
+  const sourceTrigger = useRef<HTMLButtonElement | null>(null);
+  const [sourceChoice, setSourceChoice] = useState<string | null>(null);
   const [discardedDraft, setDiscardedDraft] = useState<DiscardedBriefDraft | null>(null);
   const [campaignContext, setCampaignContext] = useState<CampaignContext | null>(null);
   const [activeCampaignPlan, setActiveCampaignPlan] = useState<CampaignPlan | null>(() => review?.campaignPlan?.current(detail.thread.id) ?? null);
   const [campaignAngle, setCampaignAngle] = useState<{ planId: string; campaignVersion: string; text: string } | null>(null);
   const [campaignHook, setCampaignHook] = useState<{ planId: string; campaignVersion: string; angle: string; text: string } | null>(null);
   const [directionReady, setDirectionReady] = useState(false);
-  const [linkedPlanStep, setLinkedPlanStep] = useState<{ planId: string; stepId: string } | null>(null);
+  const [linkedPlanStep, setLinkedPlanStep] = useState<ReviewStepLink | null>(null);
   const [campaignSuggestionOpen, setCampaignSuggestionOpen] = useState(Boolean(review?.campaignPlan));
   const [campaignOpenSignal, setCampaignOpenSignal] = useState(0);
   const campaignReturnFocus = useRef<HTMLButtonElement | null>(null);
@@ -418,13 +420,16 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const [briefCopy, setBriefCopy] = useState<"idle" | "done" | "failed">("idle");
   const [sourceOpen, setSourceOpen] = useState(false), [submissionId, setSubmissionId] = useState(""), [workItemId, setWorkItemId] = useState("");
   const [receipt, setReceipt] = useState<StudioShare | null>(null);
-  const [pendingChat, setPendingChat] = useState<{ id: string; message: string; locale: string } | null>(null);
-  const lastSentPlanStep = useRef<{ planId: string; stepId: string; campaignVersion: string } | null | undefined>(undefined);
+  const [pendingChat, setPendingChat] = useState<{
+    id: string; message: string; locale: string; step: ReviewStepLink | null;
+  } | null>(null);
   const matchingPlan = campaignContext && activeCampaignPlan?.campaignId === campaignContext.id
     && activeCampaignPlan.campaignVersion === campaignContext.contextVersion ? activeCampaignPlan : null;
-  const linkedDraftStep = linkedPlanStep && matchingPlan && linkedPlanStep.planId === matchingPlan.id
-    ? matchingPlan.steps.find(step => step.id === linkedPlanStep.stepId && !step.done) ?? null
-    : null;
+  function currentStep(link: ReviewStepLink | null) {
+    if (!link || !matchingPlan || link.planId !== matchingPlan.id || link.campaignVersion !== matchingPlan.campaignVersion) return null;
+    return matchingPlan.steps.find(step => step.id === link.stepId && step.text === link.stepText && !step.done) ?? null;
+  }
+  const linkedDraftStep = currentStep(linkedPlanStep);
   const activeCampaignAngle = campaignAngle && matchingPlan && campaignAngle.planId === matchingPlan.id
     && campaignAngle.campaignVersion === matchingPlan.campaignVersion ? campaignAngle.text : null;
   const activeCampaignHook = campaignHook && matchingPlan && activeCampaignAngle
@@ -531,13 +536,18 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   // clears the cached draft; a stale revision is rejected on restore.
   useEffect(() => {
     if (!dirty) { clearBriefDraft(draftCacheKey); return; }
-    writeBriefDraft(draftCacheKey, localRevision.current, sections);
-  }, [dirty, sections, draftCacheKey]);
+    writeBriefDraft(draftCacheKey, localRevision, sections);
+  }, [dirty, sections, draftCacheKey, localRevision]);
+  // Only an acknowledged local source action can carry a draft to its next revision.
+  // A remote update must still go through the existing conflict review.
+  function advanceSourceRevision() {
+    setLocalRevision(current => current === detail.thread.revision ? current + 1 : current);
+  }
   useEffect(() => { writeComposerDraft(composerDraftCacheKey, input); }, [input, composerDraftCacheKey]);
   const baselineSections: StudioSection[] = savedCopy && detail.thread.revision <= savedCopy.revision
     ? JSON.parse(savedCopy.fingerprint) : (latest?.sections ?? []);
   const undoDiscard = discardedDraft && discardedDraft.threadId === detail.thread.id &&
-    discardedDraft.revision === localRevision.current && discardedDraft.baselineFingerprint === sectionFingerprint &&
+    discardedDraft.revision === localRevision && discardedDraft.baselineFingerprint === sectionFingerprint &&
     !dirty && !command.isPending && !commandOutstanding && !pendingCommand.current && proposalSaving === null &&
     briefSourcesAvailable(discardedDraft.sections, detail.sources, detail.thread.id) ? discardedDraft : null;
   useEffect(() => {
@@ -757,22 +767,23 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         // the original assistant path without presenting planning as broken.
       } finally { setPlanChecking(false); }
     }
-    if (linkedDraftStep && linkedPlanStep && matchingPlan) {
-      lastSentPlanStep.current = { ...linkedPlanStep, campaignVersion: matchingPlan.campaignVersion };
-    }
-    else if (pendingChat?.message !== message) lastSentPlanStep.current = null;
+    const request = pendingChat ?? {
+      id: crypto.randomUUID(), message, locale: lang === "en" ? "en" : "zh-HK",
+      step: linkedDraftStep ? linkedPlanStep : null,
+    };
     setLinkedPlanStep(null);
-    const request = pendingChat ?? { id:crypto.randomUUID(),message,locale:lang === "en" ? "en" : "zh-HK" };
     setFollowing(true);
     setPendingChat(request); clearSuggestions(); setFeedback("");
     if (!split) setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
     setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
     try {
-      const reply = await replyToMessage({ message:request.message, conversation_id:detail.thread.conversation_id, client_request_id:request.id, locale:request.locale }, {
-        onDelta: chunk => setStreamPreview(current => current + chunk),
-        onProgress: step => { if (step.startsWith("tool:")) setStreamPreview(""); },
-      });
+      const body = { message:request.message, conversation_id:detail.thread.conversation_id, client_request_id:request.id, locale:request.locale };
+      const handlers = {
+        onDelta: (chunk: string) => setStreamPreview(current => current + chunk),
+        onProgress: (step: string) => { if (step.startsWith("tool:")) setStreamPreview(""); },
+      };
+      const reply = review ? await review.reply(body, handlers, request.step) : await assistantChatWithFallback(body, handlers);
       await receive(reply, request.message);
     }
     catch (error) { if (rejectUnauthorized(error)) return;
@@ -968,11 +979,47 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     sendCreatedPrompt(initial);
   }, [autoSend, chat.isPending, streaming, detail.messages.length, detail.thread.initial_prompt]);
 
-  function generate() {
+  const sourceLocked = command.isPending || commandOutstanding || proposalSaving !== null
+    || localRevision !== detail.thread.revision;
+  const sources = activeSources.filter(source => source.thread_id === detail.thread.id).slice(0, sourceExcerptLimit);
+  const sourceKey = JSON.stringify([detail.thread.revision, sources.map(s => s.id)]);
+  const choosingSources = sourceChoice === sourceKey && !sourceLocked;
+  useEffect(() => {
+    if (choosingSources) return;
+    if (sourceChoice) setSourceChoice(null);
+    sourceTrigger.current?.focus({ preventScroll: true });
+    sourceTrigger.current = null;
+  }, [sourceChoice, choosingSources]);
+  const excerpts = choosingSources ? sourceExcerpts(sources) : [];
+  const canAppendSources = excerpts.length > 0 && sections.length + excerpts.length <= maxBriefSections;
+  function requestOutline(trigger: HTMLButtonElement) {
+    if (sourceLocked || pendingCommand.current) return;
+    if (!sections.length && !dirty) return buildOutline();
+    sourceTrigger.current = trigger;
+    setSourceChoice(sourceKey);
+  }
+  function applySourceSections(next: StudioSection[]) {
+    sourceTrigger.current = null;
+    setSourceChoice(null);
+    setSections(next);
+    setSelected([]); setConfirmed(false); confirmedKey.current = "";
+    setReceipt(null); setSubmissionId(""); setWorkItemId("");
+    setPendingCopyId(null); setRestoreNotice(false);
+    setTab("brief");
+  }
+  function appendExcerpts() {
+    if (!choosingSources || !canAppendSources || pendingCommand.current) return;
+    const added = excerpts.map(section => ({ ...section, id: crypto.randomUUID() }));
+    focusAdded.current = added[0].id;
+    applySourceSections([...sections, ...added]);
+    setFeedback("");
+  }
+  function buildOutline() {
+    if (sourceLocked || pendingCommand.current || ((sections.length || dirty) && !choosingSources)) return;
     setRemovedSection(null);
     setAcceptedEdit(null);
     setCopiedFromVersion(null);
-    const sources = activeSources.slice(0,8);
+    focusCopied.current = true;
     const angleNote = activeCampaignAngle ? tx(`\n活動角度：${activeCampaignAngle}`, `\nCampaign angle: ${activeCampaignAngle}`) : "";
     const hookNote = activeCampaignHook ? tx(`\n開場句：${activeCampaignHook}`, `\nOpening hook: ${activeCampaignHook}`) : "";
     const templates = campaignContext ? buildCampaignBriefTemplates(campaignContext, tx) : null;
@@ -982,16 +1029,20 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const campaignProgress = matchingPlan
       ? campaignPlanBriefSection(matchingPlan, lang === "en" ? "en" : "zh")
       : "";
-    setSections([
+    applySourceSections([
       { id:crypto.randomUUID(),text:direction,sourceIds:[] },
-      { id:crypto.randomUUID(),text:sources.length ? sources.map(s => `${s.title}：${s.content.slice(0,300)}`).join("\n\n") : tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),sourceIds:sources.map(s => s.id) },
+      ...(sources.length ? sourceExcerpts(sources).map(section => ({ ...section, id: crypto.randomUUID() })) : [{
+        id: crypto.randomUUID(), sourceIds: [],
+        text: tx("補上你想呈現的觀察與例子。未驗證的成效不填數字。","Add your observations and examples. Leave unverified metrics unknown."),
+      }]),
       ...(templates?.deliverables.map(text => ({ id:crypto.randomUUID(),text,sourceIds:[] })) ?? []),
       ...(templates?.keyFacts ? [{ id:crypto.randomUUID(),text:templates.keyFacts,sourceIds:[] }] : []),
       ...(campaignProgress ? [{ id:crypto.randomUUID(),text:campaignProgress,sourceIds:[] }] : []),
       ...(!templates?.includesShotList ? [{
         id:crypto.randomUUID(),text:tx("拍攝清單\n1. 場景與產品近鏡\n2. 真實體驗與細節\n3. 清楚標示合作關係\n提交前再對照任務要求。","Shot list\n1. Scene and product detail\n2. Honest experience\n3. Clear collaboration disclosure\nCheck the mission requirements before submitting."),sourceIds:[],
       }] : []),
-    ]); setSelected([]); setConfirmed(false); setTab("brief"); setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
+    ]);
+    setFeedback(tx("這是可編輯的整理範本，並非已核實的成效報告。", "This is an editable planning template, not a verified performance report."));
   }
   async function executeProposal(proposal: { kind: "brief"; sections: string[]; token?: string }, index: number) {
     if (!proposal.token) { setProposalError(tx("提案已過期，請重新產生一次。", "This proposal expired; ask again to regenerate it.")); return; }
@@ -1005,7 +1056,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         setRemovedSection(null);
         setAcceptedEdit(null);
         setSections(saved.result.sections); setSelected([]); setConfirmed(false); setReceipt(null);
-        localRevision.current = detail.thread.revision + 1;
+        setLocalRevision(detail.thread.revision + 1);
       }
       setFeedback(tx("已保存私人簡報。", "Private brief saved."));
       await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
@@ -1049,8 +1100,8 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   async function save() {
     if (command.isPending) return;
     setFeedback("");
-    const revision = localRevision.current;
-    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); setAcceptedEdit(null); localRevision.current=revision+1; if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
+    const revision = localRevision;
+    try { const result = await mutate("save_brief", { threadId:detail.thread.id,revision,sections }); setRemovedSection(null); setAcceptedEdit(null); setLocalRevision(revision+1); if (result && "sections" in result) setSavedCopy({fingerprint:JSON.stringify(result.sections),revision:revision+1}); setSelected([]); setConfirmed(false); setFeedback(review ? tx("已儲存到此預覽。","Saved in this preview.") : tx("私人簡報已保存。下一步選擇要送到任務的段落。", "Private brief saved. Choose the sections to transfer to your mission.")); }
     catch (error) { if (rejectUnauthorized(error)) return; if (error instanceof ApiError && error.status===409) pendingCommand.current=null; setFeedback(tx("未能保存，草稿仍在。若版本有變，先讀取最新版本再確認。", "Save failed; your draft is retained. Review the latest version before retrying.")); }
   }
   function discardDraft() {
@@ -1058,7 +1109,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
     const discarded = cloneBriefSections(sections);
     setDiscardedDraft({
       threadId: detail.thread.id,
-      revision: localRevision.current,
+      revision: localRevision,
       sections: discarded,
       baselineFingerprint: JSON.stringify(baselineSections),
       copiedFromVersion,
@@ -1098,7 +1149,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
   async function share() {
     if (!latest || !workItem?.draft || dirty || !confirmed || confirmedKey.current!==confirmationKey || command.isPending) return;
-    try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); localRevision.current=detail.thread.revision+1; }
+    try { const result = await mutate("share_brief", { threadId:detail.thread.id,revision:detail.thread.revision,briefId:latest.id,sectionIds:selected,submissionId,workItemId,draftRevision:workItem.draft.revision }); setReceipt(result as StudioShare); setConfirmed(false); setLocalRevision(detail.thread.revision + 1); }
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
   const busy = chat.isPending || streaming || planChecking || Boolean(recoveringPlan) || planState?.phase === "running" || Boolean(planState?.replanning);
@@ -1140,14 +1191,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   const decision = ready && chatVisible ? splitChoices(lastAnswer.content) : null;
   const choices = decision?.options ?? [];
   const previousMessage = detail.messages.at(-2);
-  const pendingPlan = lastSentPlanStep.current;
   const pendingReply = ready && chatVisible && !choices.length && !partialContinuation && previousMessage?.role === "user"
     ? {
         id: previousMessage.id,
         message: previousMessage.content,
-        stepId: pendingPlan === undefined ? undefined
-          : pendingPlan && matchingPlan && pendingPlan.planId === matchingPlan.id
-            && pendingPlan.campaignVersion === matchingPlan.campaignVersion ? pendingPlan.stepId : null,
+        stepId: previousMessage.reviewStep === undefined ? undefined : currentStep(previousMessage.reviewStep)?.id ?? null,
       } : null;
   const nextSkill = ready && chatVisible && !choices.length ? nextSkillHint(detail.messages, tx) : null;
   const baseSuggestions = choices.length ? choices : followUps(detail.messages, detail.thread.topic, tx);
@@ -1262,8 +1310,9 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
   }
 
   function insertCampaignRequest(text: string, stepId: string, onUndo: () => void) {
-    if (busy || !matchingPlan || !appendToDraft(text, onUndo)) return false;
-    setLinkedPlanStep({ planId: matchingPlan.id, stepId });
+    const step = matchingPlan?.steps.find(item => item.id === stepId && !item.done);
+    if (busy || !matchingPlan || !step || !appendToDraft(text, onUndo)) return false;
+    setLinkedPlanStep({ planId: matchingPlan.id, campaignVersion: matchingPlan.campaignVersion, stepId, stepText: step.text });
     if (!split) setTab("chat");
     requestAnimationFrame(() => {
       const field = composer.current;
@@ -1395,6 +1444,21 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       if (chatVisible) setFollowing(el.scrollHeight - el.scrollTop - el.clientHeight < 96);
     }}>
       <div className="cs-column">
+        {choosingSources && <StudioDialog className="cs-brief-choice" title={tx("如何更新簡報？", "How should we update your brief?")} onClose={() => setSourceChoice(null)}>
+          <div className="cs-brief-options">
+            {excerpts.length > 0 && <>
+              <blockquote>{excerpts[0].text}</blockquote>
+              <button type="button" className="s-btn s-primary" disabled={!canAppendSources} onClick={appendExcerpts}>
+                {tx("加入來源摘錄", "Append source excerpts")}
+              </button>
+              {!canAppendSources && <small>{tx("簡報最多 12 段，請先騰出空間。", "A brief holds 12 sections. Make room for the excerpts first.")}</small>}
+            </>}
+            <button type="button" className="s-btn" onClick={buildOutline}>
+              {dirty ? tx("取代未保存的草稿", "Replace unsaved draft") : tx("另起草稿", "Start a new draft")}
+            </button>
+            <button type="button" className="cs-quiet" onClick={() => setSourceChoice(null)}>{tx("取消", "Cancel")}</button>
+          </div>
+        </StudioDialog>}
         {choice && <StudioDialog className="cs-brief-choice" title={tx("如何使用這則回覆？", "Use this reply in your brief?")} onClose={() => setReplyChoice(null)}>
           <div className="cs-brief-options">
             <blockquote>{choice.parts[0]}</blockquote>
@@ -1529,9 +1593,14 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
         <div id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" hidden={tab !== "chat"}>
           {activeSources.some(s => s.integration) && <small>{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</small>}
         </div>
-      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);localRevision.current=detail.thread.revision+1;}}/>}
-        {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
-        {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));localRevision.current=detail.thread.revision+1;setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}<button className="s-btn s-primary" onClick={generate}>{tx("從這些來源整理簡報", "Build a brief from these sources")}</button></section>}
+      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);advanceSourceRevision();}}/>}
+        {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{advanceSourceRevision();setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
+        {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));advanceSourceRevision();setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}
+        {activeSources.length > sourceExcerptLimit && <small>{tx("使用最近 8 項來源。", "Uses the 8 most recent sources.")}</small>}
+        <button type="button" className="s-btn s-primary" disabled={sourceLocked} onClick={event => requestOutline(event.currentTarget)}>
+          {tx("從這些來源整理簡報", "Build a brief from these sources")}
+        </button>
+      </section>}
       <div hidden={tab !== "skill"} id="studio-panel-skill" role="tabpanel" aria-labelledby="studio-tab-skill" className="s-stack"><GrowthImageWorkspaceEntry threadId={detail.thread.id} identityKey={identityKey} skillId={skill ?? "image_diagnosis"} onChooseImage={()=>undefined} onDescribeImage={()=>undefined} onSaveDraft={()=>undefined} onOpenBrief={()=>setTab("brief")} onDirtyChange={setGrowthDirty}
         onUseText={text => {
           if (!actions?.composer.current?.insert({text})) return false;
@@ -1568,11 +1637,11 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
       {sections.some(section => section.sourceIds.length > 0) && <p className="s-muted">
         {tx("來源標記會跟隨段落移動。移除來源後，請重建相關段落。", "Sources move with each section. If you remove a source, rebuild the affected sections.")}
       </p>}
-      {sections.length===0 && <button className="s-btn s-lime-btn" onClick={generate}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
+      {sections.length===0 && <button className="s-btn s-lime-btn" disabled={sourceLocked} onClick={event => requestOutline(event.currentTarget)}>{tx("建立拍攝範本", "Create a shooting outline")}</button>}
         <BriefSections sections={sections} sources={detail.sources} threadId={detail.thread.id}
           revision={detail.thread.revision} removed={removedSection} acceptedEdit={acceptedEdit}
           brandTerms={brandTerms(brand?.profile)} editedIds={editedIds}
-          canEdit={canInsert && canDraft && detail.thread.revision===localRevision.current}
+          canEdit={canInsert && canDraft && detail.thread.revision===localRevision}
           onLoginRequired={onLoginRequired}
           locked={command.isPending || commandOutstanding || proposalSaving !== null}
           onChange={(next, removed, edit) => {
@@ -1586,7 +1655,7 @@ function ThreadContent({ detail, skill, autoSend, onStart, identityKey, onLoginR
             confirmedKey.current = "";
             setReceipt(null);
           }}/>
-        {detail.thread.revision!==localRevision.current && <div className="s-note">{tx("記錄已有更新。編輯內容仍保留，先核對最新版本再保存。", "The record changed. Your draft is retained; review the latest version before saving.")}<button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>{if(pendingCommand.current)return;localRevision.current=detail.thread.revision;setFeedback(tx("已確認最新記錄；你可保存目前的編輯版本。", "Latest record acknowledged; you may save your current edit."));}}>{tx("已核對最新版本", "I reviewed the latest version")}</button></div>}
+        {detail.thread.revision!==localRevision && <div className="s-note">{tx("記錄已有更新。編輯內容仍保留，先核對最新版本再保存。", "The record changed. Your draft is retained; review the latest version before saving.")}<button className="s-btn" disabled={Boolean(copyDisabled)} onClick={()=>{if(pendingCommand.current)return;setLocalRevision(detail.thread.revision);setFeedback(tx("已確認最新記錄；你可保存目前的編輯版本。", "Latest record acknowledged; you may save your current edit."));}}>{tx("已核對最新版本", "I reviewed the latest version")}</button></div>}
         {!review && latest && <div className="s-card lilac s-stack"><h2>{tx("只把你選的內容送到任務", "Transfer only what you choose")}</h2><p className="s-muted">{tx("接收對象：這個任務的審核工作人員。這一步會更新原有任務草稿；提交仍需在任務頁確認。", "Recipient: this mission's reviewers. This updates the original task draft; submission is confirmed on the mission page.")}</p>{dirty && <span className="s-tag peach">{tx("先保存修改，再確認分享", "Save changes before confirming")}</span>}{latest.sections.map((section,i)=><label className="s-check" key={section.id}><input type="checkbox" checked={selected.includes(section.id)} disabled={dirty} onChange={e=>{setSelected(current=>e.target.checked?[...current,section.id]:current.filter(id=>id!==section.id));setConfirmed(false);}}/><span>{tx("段落", "Section")} {i+1} · {section.text.slice(0,100)}</span></label>)}
           <label>{tx("選擇已接任務", "Choose an accepted mission")}<select value={submissionId} onChange={e=>{setSubmissionId(e.target.value);setWorkItemId("");setConfirmed(false);}}><option value="">{tx("請選擇", "Choose a mission")}</option>{my.data?.filter(m=>m.creator_workflow_mode==="active_workspace" || m.missions.creator_workflow_mode==="active_workspace").map(m=><option key={m.id} value={m.id}>{m.missions.title}</option>)}</select></label>
           {workspace.data && <label>{tx("選擇交付項目", "Choose a deliverable")}<select value={workItemId} onChange={e=>{setWorkItemId(e.target.value);setConfirmed(false);}}><option value="">{tx("請選擇", "Choose a deliverable")}</option>{workspace.data.workItems.map(i=><option key={i.id} value={i.id} disabled={!i.draft || !["drafting","revision_requested"].includes(i.state)}>{i.title}</option>)}</select></label>}
