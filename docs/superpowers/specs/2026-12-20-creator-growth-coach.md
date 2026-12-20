@@ -2,12 +2,13 @@
 
 Date: 20 December 2026
 
-Status: read-only performance, mission feedback and sponsor readiness are
-merged. The provider-neutral trends and keywords normalizer and its disconnected
-bilingual Studio preview row are also merged, with no live feed connected. This
-branch adds structured active-review requests to mission feedback using the
-existing creator-scoped review tables. Meta Muse has a contract and readiness
-gates only. No external provider is enabled or called.
+Status: read-only performance, sponsor readiness, structured active-review
+feedback, and the provider-neutral trends and keywords normalizer are merged.
+The preview row uses offline sample evidence because no live trend feed is
+connected. This branch adds a mock-only guarded media gateway foundation and
+editable brief contract for future Meta Muse work. Official Muse entitlement,
+a live adapter, private asset storage and a production review UI remain
+unverified or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -213,7 +214,7 @@ inside a 15-second call. Generative media instead creates persistent binary
 assets with longer jobs and possible usage costs. Do not route it through the
 current read-only tool runner or give the chat model an unbounded media client.
 
-A future media gateway accepts an editable brief:
+The guarded media gateway accepts an editable brief:
 
 - Explicit action: generate image, generate video or edit video.
 - Prompt or edit instructions, language, aspect ratio and duration where relevant.
@@ -238,6 +239,69 @@ mission disclosure rules still apply. Provider output is untrusted, URLs are
 not rendered directly from tool text, and no generated asset is passed to a
 social publisher without the existing approval path.
 
+### Implemented mock-only media gateway foundation
+
+`src/lib/studio/mediaBrief.ts` normalizes untrusted drafts into an editable
+`MediaBrief`. It supports three explicit actions: `generate_image`,
+`generate_video` and `edit_video`. Prompts and confirmed guidance are bounded
+and stripped of control characters. Image output uses only `1:1`, `4:5`, `16:9`
+or `9:16` and has no duration. Generated video uses `1:1`, `16:9` or `9:16`
+with an integer 1–60 second duration. Video editing accepts an optional duration
+in that range and requires exactly one creator-visible `edit_source` video.
+Generated media cannot declare an edit source.
+
+Up to four unique reference assets may be supplied. Each must use a
+`private://` storage reference, record `creator_owned` or `licensed`, and carry a
+non-empty rights reference. Public URLs, duplicate IDs and missing rights claims
+are rejected. Only `confirmedGuidance` is read for brand, campaign and style.
+Unknown draft fields are ignored so unconfirmed guidance cannot enter a dispatch.
+`ai_generated` provenance is always included. Requested paid-partnership or
+simulated-scene disclosures are retained in a fixed order. Idempotency keys use
+a bounded ASCII identifier format and the credit ceiling is an integer from 1 to
+10,000.
+
+`server/lib/studio/mediaGateway.ts` defines the provider and store interfaces
+plus `MediaJobGateway`. It is server-side infrastructure with an in-memory store
+for mock tests only. It is not composed into any route, chat tool, worker or
+production application. A future durable store and approved Muse adapter must
+implement the same ports before enrollment.
+
+The gateway lifecycle is:
+
+- `prepare` normalizes the draft and issues a scope-bound, single-use confirmation
+  token with a configurable ten-minute default expiry. It makes no provider call.
+- `confirm` requires that token and scope. It asks the provider for a quote, rejects
+  quotes above `maxCredits`, and atomically reserves the idempotency key before
+  calling `submit`. Concurrent identical confirmations reuse one reservation.
+  Reusing a key with a changed normalized brief fails with `idempotency_conflict`.
+- A provider submission, refresh or cancellation response is treated as untrusted
+  data. Only `queued`, `running`, `succeeded`, `failed`, `cancelled` and `unknown`
+  are accepted. Provider errors become bounded gateway codes; raw errors never
+  enter the job view.
+- An ambiguous submission or refresh becomes `unknown` while preserving the brief
+  and any provider job reference. Repeating the same confirmation or calling
+  `refresh` reconciles that reference and never submits a second billed job. A
+  definitive submission failure becomes `failed`, keeps the prompt and brand
+  materials, and is returned unchanged on an identical idempotency key.
+- `cancel` returns terminal jobs unchanged and records an uncertain provider
+  cancellation as `unknown`. A refreshed or cancelled job may not silently become
+  a success with malformed metadata.
+- Success requires bounded private asset metadata: an asset ID, expected image or
+  video kind, `private://` storage reference, SHA-256 checksum, allowed MIME type,
+  byte size, dimensions, video duration when applicable, model, provider job
+  reference and derived `ai_generated` provenance. A public URL, wrong kind,
+  impossible value or mismatched provider reference turns the outcome into
+  `unknown` with no exposed asset.
+- `review` accepts `accepted`, `edit_again` or `discarded` only after success.
+  Repeating the same decision is idempotent and changing it conflicts. Reviewing
+  an asset never publishes it, submits it to a mission or creates a public link.
+
+The gateway exposes job state and private metadata only. It has no method to
+return media bytes in chat, publish to a social network, issue a share link or
+hand an asset to the social publisher. Saving an accepted result to a private
+brief, the production asset store, live Muse adapter, job persistence and the
+creator review surface remain later rollout work behind entitlement, licensing,
+cost and staging approval.
 ## Suggested delivery order after this slice
 
 1. Validate the real owner-scoped overview against synthetic staging accounts
@@ -251,8 +315,9 @@ social publisher without the existing approval path.
    and whether source-provided topic tags align with creator categories. Keep
    the live adapter read-only and server-side. No sample value is a substitute
    for provider evidence.
-4. Complete a Muse capability check with approved credentials and synthetic
-   references. Prototype generate-image and a short job lifecycle through the
-   provider interface with no production enrollment.
-5. Add a guarded media gateway, private asset review and confirmed brief
-   handoff once access, costs and cancellation/reconciliation behavior pass.
+4. Use the mock-safe brief and gateway ports for a live Muse capability check
+   only after approved credentials and references are available. Compare official
+   entitlement and supported image/video/edit operations with the provider port.
+5. Add a durable job store, approved live adapter, private binary asset storage,
+   creator review surface and separate private-brief handoff once access, costs,
+   cancellation, reconciliation and staging tests pass.
