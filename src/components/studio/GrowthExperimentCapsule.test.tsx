@@ -65,6 +65,7 @@ describe("GrowthExperimentCapsule", () => {
     expect((await client.read(null)).active).toBeNull();
     expect((await client.read(null)).history[0]).toMatchObject({ outcome: "better", status: "completed" });
     expect(screen.getByRole("textbox", { name: "實驗內容" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: /建議先試 先處理一項審核修改/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("retains an edited action after a failed confirmation and retries with the same request id", async () => {

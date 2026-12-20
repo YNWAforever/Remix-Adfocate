@@ -80,6 +80,8 @@ export function GrowthExperimentCapsule({ overview, client, brandId }: {
     try {
       setState(await client.complete({ brandId, id: state.active.id, outcome }));
       setOutcomeMode(false);
+      setSelectedGoal(null);
+      if (suggestions[0]) setAction(suggestions[0].action);
     } catch { setError("complete"); } finally { setBusy(false); }
   }
 
