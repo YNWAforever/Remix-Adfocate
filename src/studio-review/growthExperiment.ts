@@ -2,6 +2,7 @@ import { ApiError } from "@/lib/api";
 import {
   isGrowthExperimentOutcome,
   normalizeGrowthExperimentDraft,
+  normalizeGrowthExperimentReflection,
   type GrowthExperimentClient,
   type GrowthExperimentRecord,
   type GrowthExperimentState,
@@ -36,18 +37,30 @@ export function createReviewGrowthExperimentClient(): GrowthExperimentClient {
       const current = owned(brandId);
       if (current.active) throw new ApiError(409, "ACTIVE_GROWTH_EXPERIMENT", "Finish the active experiment first");
       const record: GrowthExperimentRecord = {
-        ...normalized, id: crypto.randomUUID(), status: "active", confirmedAt: new Date().toISOString(), completedAt: null, outcome: null,
+        ...normalized, id: crypto.randomUUID(), status: "active", confirmedAt: new Date().toISOString(), completedAt: null, outcome: null, reflection: null,
       };
       brands.set(key, { active: record, history: current.history });
       requests.set(requestId, { key, fingerprint, recordId: record.id });
       return read(brandId);
     },
-    async complete({ brandId, id, outcome }) {
+    async complete({ brandId, id, outcome, reflection }) {
       if (!isGrowthExperimentOutcome(outcome)) throw new ApiError(400, "INVALID_GROWTH_EXPERIMENT_OUTCOME", "Choose a valid outcome");
       const current = owned(brandId);
       if (!current.active || current.active.id !== id) throw new ApiError(404, "GROWTH_EXPERIMENT_NOT_FOUND", "The active experiment was not found");
-      const completed: GrowthExperimentRecord = { ...current.active, status: "completed", completedAt: new Date().toISOString(), outcome };
+      const completed: GrowthExperimentRecord = {
+        ...current.active, status: "completed", completedAt: new Date().toISOString(), outcome,
+        reflection: normalizeGrowthExperimentReflection(reflection),
+      };
       brands.set(keyFor(brandId), { active: null, history: [completed, ...current.history].slice(0, 5) });
+      return read(brandId);
+    },
+    async undoComplete({ brandId, id }) {
+      const current = owned(brandId);
+      if (current.active) throw new ApiError(409, "ACTIVE_GROWTH_EXPERIMENT", "Finish the active experiment before changing an earlier result");
+      const latest = current.history[0];
+      if (!latest || latest.id !== id) throw new ApiError(404, "GROWTH_EXPERIMENT_NOT_FOUND", "The recorded experiment was not found");
+      const restored: GrowthExperimentRecord = { ...latest, status: "active", completedAt: null, outcome: null, reflection: null };
+      brands.set(keyFor(brandId), { active: restored, history: current.history.slice(1) });
       return read(brandId);
     },
   };

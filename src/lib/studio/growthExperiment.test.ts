@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCreatorGrowthOverview, type GrowthCoachAccount, type GrowthCoachInput } from "./growthCoach";
-import { growthExperimentStudioPrompt, isGrowthExperimentOutcome, normalizeGrowthExperimentDraft, suggestGrowthExperiments, type GrowthExperimentRecord } from "./growthExperiment";
+import { growthExperimentStudioPrompt, isGrowthExperimentOutcome, normalizeGrowthExperimentDraft, normalizeGrowthExperimentReflection, suggestGrowthExperiments, type GrowthExperimentRecord } from "./growthExperiment";
 
 const account: GrowthCoachAccount = {
   platform: "instagram", handle: "islandcoffee.hk", ownerVerified: true, syncStatus: "synced", apiSyncedAt: "2026-12-19T09:00:00.000Z",
@@ -108,12 +108,19 @@ describe("growth experiment suggestions", () => {
     expect(isGrowthExperimentOutcome("guaranteed")).toBe(false);
   });
 
+  it("normalizes an optional reflection to a bounded plain-text note", () => {
+    expect(normalizeGrowthExperimentReflection("  More viewers asked about the pour-over.\u0000  ")).toBe("More viewers asked about the pour-over.");
+    expect(normalizeGrowthExperimentReflection("   \n\t  ")).toBeNull();
+    expect(normalizeGrowthExperimentReflection(null)).toBeNull();
+    expect(normalizeGrowthExperimentReflection(42)).toBeNull();
+    expect(Array.from(normalizeGrowthExperimentReflection("字".repeat(300)) ?? [])).toHaveLength(180);
+  });
   it("builds a grounded editable Studio handoff in both languages without sending it", () => {
     const suggestion = suggestGrowthExperiments(buildCreatorGrowthOverview(input()), "en")[0];
     const experiment: GrowthExperimentRecord = {
       goal: suggestion.goal, title: suggestion.title, action: suggestion.action, measure: suggestion.measure,
       baseline: suggestion.baseline, checkGuidance: suggestion.checkGuidance, id: "experiment-1", status: "active",
-      confirmedAt: "2026-12-21T09:00:00.000Z", completedAt: null, outcome: null,
+      confirmedAt: "2026-12-21T09:00:00.000Z", completedAt: null, outcome: null, reflection: null,
     };
     const en = growthExperimentStudioPrompt(experiment, "en");
     expect(en).toContain("Suggest one small next step I can take now.");

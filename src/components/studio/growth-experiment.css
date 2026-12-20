@@ -27,7 +27,7 @@
 .cs-exp-edit { display: grid; gap: 5px; }
 .cs-exp-edit > span { color: var(--s-muted); font-size: 12px; font-weight: 650; }
 .cs-exp-edit textarea { width: 100%; resize: vertical; min-height: 76px; padding: 9px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; color: var(--s-ink); font: inherit; font-size: 14px; line-height: 1.5; box-sizing: border-box; }
-.cs-exp-edit textarea:focus-visible, .cs-exp-toggle:focus-visible, .cs-exp-actions button:focus-visible, .cs-exp-outcome button:focus-visible, .cs-exp-options button:focus-visible { outline: 2px solid #5b3d91; outline-offset: 2px; }
+.cs-exp-edit textarea:focus-visible, .cs-exp-reflection textarea:focus-visible, .cs-exp-toggle:focus-visible, .cs-exp-actions button:focus-visible, .cs-exp-outcome button:focus-visible, .cs-exp-result button:focus-visible, .cs-exp-options button:focus-visible { outline: 2px solid #5b3d91; outline-offset: 2px; }
 .cs-exp-count { justify-self: end; margin-top: -7px; color: var(--s-muted); font-size: 11px; }
 .cs-exp-actions, .cs-exp-outcome-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .cs-exp-primary, .cs-exp-secondary, .cs-exp-quiet, .cs-exp-outcome-buttons button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
@@ -41,6 +41,24 @@
 .cs-exp-outcome-buttons button { border: 1px solid var(--s-line); background: #fff; color: var(--s-ink); }
 .cs-exp-recorded { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 9px; border-radius: 10px; background: #f0f5e4; color: #4b6428; font-size: 12px; line-height: 1.4; }
 .cs-exp-recorded svg { width: 14px; height: 14px; flex: none; }
+.cs-exp-result { display: grid; gap: 6px; }
+.cs-exp-result-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cs-exp-result-row .cs-exp-recorded { flex: 1 1 180px; }
+.cs-exp-undo-result { min-height: 32px; padding: 0 10px; font-size: 12px; }
+.cs-exp-undo-result svg { width: 14px; height: 14px; }
+.cs-exp-reflection-note { margin: 0; padding: 7px 9px; border-radius: 10px; background: #f8f6fb; color: var(--s-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.cs-exp-reflection { display: grid; gap: 5px; }
+.cs-exp-reflection > span { color: var(--s-muted); font-size: 12px; font-weight: 650; }
+.cs-exp-reflection textarea { width: 100%; resize: vertical; min-height: 58px; padding: 8px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; color: var(--s-ink); font: inherit; font-size: 14px; line-height: 1.45; box-sizing: border-box; }
+.cs-exp-history { display: grid; gap: 6px; padding-top: 2px; }
+.cs-exp-history h4 { margin: 0; color: var(--s-muted); font-size: 11px; font-weight: 700; }
+.cs-exp-history ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.cs-exp-history li { display: grid; gap: 2px; padding: 7px 9px; border: 1px solid var(--s-line); border-radius: 10px; background: #faf9fc; }
+.cs-exp-history-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cs-exp-history-row span { color: #5b3d91; font-size: 11px; font-weight: 700; }
+.cs-exp-history-row small { color: var(--s-muted); font-size: 10px; }
+.cs-exp-history strong { font-size: 12px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.cs-exp-history p { margin: 0; color: var(--s-muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 .cs-exp-error { margin: 0; color: #a4262c; font-size: 12px; line-height: 1.45; }
 @media (max-width: 360px) {
   .cs-exp-body { padding-inline: 11px; }

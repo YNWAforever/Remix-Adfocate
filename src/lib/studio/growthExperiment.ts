@@ -17,17 +17,19 @@ export type GrowthExperimentRecord = GrowthExperimentDraft & Readonly<{
   confirmedAt: string;
   completedAt: string | null;
   outcome: GrowthExperimentOutcome | null;
+  reflection: string | null;
 }>;
 export type GrowthExperimentState = Readonly<{ active: GrowthExperimentRecord | null; history: readonly GrowthExperimentRecord[] }>;
 export type GrowthExperimentClient = Readonly<{
   read(brandId: string | null): Promise<GrowthExperimentState>;
   confirm(input: Readonly<{ brandId: string | null; requestId: string; draft: GrowthExperimentDraft }>): Promise<GrowthExperimentState>;
-  complete(input: Readonly<{ brandId: string | null; id: string; outcome: GrowthExperimentOutcome }>): Promise<GrowthExperimentState>;
+  complete(input: Readonly<{ brandId: string | null; id: string; outcome: GrowthExperimentOutcome; reflection?: string | null }>): Promise<GrowthExperimentState>;
+  undoComplete(input: Readonly<{ brandId: string | null; id: string }>): Promise<GrowthExperimentState>;
 }>;
 
 const GOALS: readonly GrowthExperimentGoal[] = ["reviewer_change", "apply_feedback", "answer_question", "clearer_post", "build_baseline", "sync_performance", "verify_social", "profile_categories", "approved_work"];
 const OUTCOMES: readonly GrowthExperimentOutcome[] = ["better", "similar", "unsure"];
-const LIMIT = { title: 80, action: 280, measure: 240, baseline: 240, checkGuidance: 280, why: 220 } as const;
+const LIMIT = { title: 80, action: 280, measure: 240, baseline: 240, checkGuidance: 280, why: 220, reflection: 180 } as const;
 
 function clean(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
@@ -56,6 +58,11 @@ export function normalizeGrowthExperimentDraft(value: unknown): GrowthExperiment
   if (!title || !action || !measure || !baseline || !checkGuidance) return null;
   return { goal: raw.goal as GrowthExperimentGoal, title, action, measure, baseline, checkGuidance };
 }
+export function normalizeGrowthExperimentReflection(value: unknown): string | null {
+  const text = clean(value, LIMIT.reflection);
+  return text || null;
+}
+
 export function isGrowthExperimentOutcome(value: unknown): value is GrowthExperimentOutcome {
   return typeof value === "string" && OUTCOMES.includes(value as GrowthExperimentOutcome);
 }
