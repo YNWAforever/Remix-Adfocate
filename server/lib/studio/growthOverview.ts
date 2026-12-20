@@ -5,6 +5,7 @@ import {
   type GrowthCoachAccount,
   type GrowthCoachPost,
   type GrowthCoachReview,
+  type GrowthCoachRevisionRequest,
   type GrowthCoachSyncStatus,
 } from "../../../src/lib/studio/growthCoach.js";
 
@@ -32,6 +33,26 @@ function recentPosts(value: unknown): GrowthCoachPost[] {
     commentCount: numberOrNull(post.commentCount),
   }));
 }
+function latestActiveRevisions(value: unknown): GrowthCoachRevisionRequest[] {
+  const latestByItem = new Map<string, Row>();
+  for (const round of rows(value)) {
+    if (typeof round.mission_work_item_id !== "string" || latestByItem.has(round.mission_work_item_id)) continue;
+    latestByItem.set(round.mission_work_item_id, round);
+  }
+  return [...latestByItem.values()].flatMap(round => {
+    if (round.state !== "revision_requested") return [];
+    const changes = rows(round.mission_review_items).map((item, index) => ({
+      category: String(item.category ?? "other") as GrowthCoachRevisionRequest["changes"][number]["category"],
+      text: stringOrNull(item.required_change_text) ?? "", required: item.required !== false,
+      position: numberOrNull(item.position) ?? index,
+    })).filter(change => change.text.trim().length > 0);
+    if (!changes.length) return [];
+    return [{
+      workItemTitle: missionTitle(round.mission_work_items), roundNumber: numberOrNull(round.round_number) ?? 1,
+      decisionAt: stringOrNull(round.decision_at), responseDeadline: stringOrNull(round.creator_response_deadline), changes,
+    }];
+  });
+}
 function missionTitle(value: unknown): string {
   const mission = Array.isArray(value) ? value[0] : value;
   return mission && typeof mission === "object" ? stringOrNull((mission as Row).title) ?? "" : "";
@@ -57,8 +78,13 @@ export async function loadCreatorGrowthOverview(
         .eq("workspace_id", workspace).order("reviewed_at", { ascending: false, nullsFirst: false }).limit(20)
     : client.from("mission_submissions").select("status,quality_rating,reviewer_notes,reviewed_at,points_awarded,missions(title)")
         .order("reviewed_at", { ascending: false, nullsFirst: false }).limit(20);
-  const [creatorResult, accountResult, reviewResult] = await Promise.all([creator, accounts, reviews]);
-  if (creatorResult.error || accountResult.error || reviewResult.error) throw new GrowthOverviewUnavailableError();
+  const revisionRounds = workspace
+    ? client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items(category,required_change_text,required,position)")
+        .eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(120)
+    : client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items(category,required_change_text,required,position)")
+        .order("created_at", { ascending: false }).limit(120);
+  const [creatorResult, accountResult, reviewResult, revisionResult] = await Promise.all([creator, accounts, reviews, revisionRounds]);
+  if (creatorResult.error || accountResult.error || reviewResult.error || revisionResult.error) throw new GrowthOverviewUnavailableError();
 
   const accountRows = rows(accountResult.data);
   const ids = accountRows.flatMap(row => typeof row.id === "string" ? [row.id] : []);
@@ -96,6 +122,6 @@ export async function loadCreatorGrowthOverview(
   return buildCreatorGrowthOverview({
     sample: false, generatedAt: scope.now ?? new Date().toISOString(),
     level: stringOrNull(profile.level) ?? "", categories: stringList(profile.categories),
-    accounts: normalizedAccounts, reviews: normalizedReviews,
+    accounts: normalizedAccounts, reviews: normalizedReviews, revisions: latestActiveRevisions(revisionResult.data),
   });
 }

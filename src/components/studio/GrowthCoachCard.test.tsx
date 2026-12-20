@@ -19,7 +19,8 @@ describe("GrowthCoachCard", () => {
     expect(region).toHaveTextContent("最近內容表現");
     expect(region).toHaveTextContent("186 次讚好及留言");
     expect(region).toHaveTextContent("品牌任務評語");
-    expect(region).toHaveTextContent("品牌最新評語：節奏自然。請加上字幕");
+    expect(region).toHaveTextContent("再次提交前要先處理 2 項修改");
+    expect(region).toHaveTextContent("New drink opening · Reel");
     expect(region).toHaveTextContent("品牌合作準備");
     expect(region).toHaveTextContent("已完成 3/4 項品牌合作準備");
     expect(region).toHaveTextContent("趨勢與關鍵字");
@@ -38,6 +39,7 @@ describe("GrowthCoachCard", () => {
     const ask = vi.fn();
     render(<GrowthCoachCard overview={overview} onAsk={ask}/>);
     expect(screen.getByRole("region", { name: "Your growth snapshot" })).toHaveTextContent("Sample data");
+    expect(screen.getByRole("region", { name: "Your growth snapshot" })).toHaveTextContent("2 requested changes before resubmitting");
     fireEvent.click(screen.getByRole("button", { name: /Recent performance/ }));
     expect(ask).toHaveBeenLastCalledWith("What's working in my recent content?");
     fireEvent.click(screen.getByRole("button", { name: /Trends & keywords/ }));

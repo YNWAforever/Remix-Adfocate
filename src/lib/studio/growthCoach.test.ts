@@ -7,6 +7,7 @@ import {
   type GrowthCoachAccount,
   type GrowthCoachInput,
   type GrowthCoachReview,
+  type GrowthCoachRevisionCategory,
 } from "./growthCoach";
 
 const account: GrowthCoachAccount = {
@@ -106,6 +107,43 @@ describe("creator growth overview", () => {
     expect(growthCoachCopy(overview, "en").feedback.answer).not.toContain("Rating 5/5.");
   });
 
+  it("prioritizes bounded reviewer-requested changes and keeps real feedback text untranslated", () => {
+    const revisions = [{
+      workItemTitle: "  Reel\u0000 edit  ", roundNumber: 2, decisionAt: "2026-12-19T04:00:00.000Z", responseDeadline: "2026-12-21T20:00:00.000Z",
+      changes: [
+        { category: "quality" as const, text: "  Add captions\u0000 before export  ", required: false, position: 2 },
+        { category: "compliance" as const, text: "Disclose the paid partnership clearly.", required: true, position: 0 },
+        { category: "made-up" as GrowthCoachRevisionCategory, text: "Show the full product.", required: true, position: 1 },
+        { category: "other" as const, text: "   ", required: true, position: 1 },
+      ],
+    }];
+    const overview = buildCreatorGrowthOverview(input({ revisions }));
+    expect(overview.feedback.state).toBe("revision");
+    expect(overview.feedback.revisions).toEqual([{
+      workItemTitle: "Reel edit", roundNumber: 2, decisionAt: "2026-12-19T04:00:00.000Z", responseDeadline: "2026-12-21T20:00:00.000Z",
+      changes: [
+        { category: "compliance", text: "Disclose the paid partnership clearly.", required: true, position: 0 },
+        { category: "other", text: "Show the full product.", required: true, position: 1 },
+        { category: "quality", text: "Add captions before export", required: false, position: 2 },
+      ],
+    }]);
+    const en = growthCoachCopy(overview, "en").feedback;
+    expect(en.headline).toContain("3 requested changes before resubmitting");
+    expect(en.answer).toContain("Changes requested before resubmission");
+    expect(en.answer).toContain("Compliance** · Disclose the paid partnership clearly.");
+    expect(en.answer).toContain("Add captions before export · optional");
+    expect(en.answer).toContain("reply by 2026-12-22");
+    expect(en.answer).toContain("I have not inferred extra themes or hidden requirements");
+    expect(en.answer).toContain("Earlier reviewed feedback");
+    const zh = growthCoachCopy(overview, "zh-HK").feedback;
+    expect(zh.headline).toContain("再次提交前要先處理 3 項修改");
+    expect(zh.answer).toContain("合規與披露");
+    expect(zh.answer).toContain("Add captions before export · 可選");
+    expect(zh.answer).toContain("回覆期限 2026-12-22");
+    const onlyRevision = buildCreatorGrowthOverview(input({ reviews: [], revisions }));
+    expect(onlyRevision.feedback.state).toBe("revision");
+    expect(growthCoachCopy(onlyRevision, "en").feedback.answer).toContain("No earlier written review feedback is available yet.");
+  });
   it("derives readiness from identity, categories, approved work and sample size without claiming eligibility", () => {
     const notVerified = buildCreatorGrowthOverview(input({ accounts: [{ ...account, ownerVerified: false }] }));
     expect(notVerified.sponsor).toMatchObject({ completed: 3, total: 4, focus: "social" });

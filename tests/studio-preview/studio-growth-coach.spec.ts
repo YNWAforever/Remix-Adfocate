@@ -20,7 +20,7 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(snapshot).toBeVisible();
       await expect(snapshot).toContainText(en ? "Sample data" : "示例資料");
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Recent performance" : "最近內容表現") })).toContainText("186");
-      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Brand feedback" : "品牌任務評語") })).toContainText(en ? "on-screen captions" : "加上字幕");
+      await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Brand feedback" : "品牌任務評語") })).toContainText(en ? "2 requested changes" : "2 項修改");
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Sponsor readiness" : "品牌合作準備") })).toContainText(en ? "3 of 4" : "3/4");
       await expect(snapshot.getByRole("button", { name: new RegExp(en ? "Trends & keywords" : "趨勢與關鍵字") })).toContainText(en ? "3 matching Hong Kong signals" : "3 個相符訊號");
       expect(await snapshot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -52,7 +52,11 @@ for (const width of [320, 375, 768, 1280]) {
           await expect(answer).toContainText(en ? "83 public interactions" : "83 次公開互動");
           await expect(answer).toContainText(en ? "does not include views, shares or saves" : "未提供觀看次數、分享或珍藏");
         } else if (step === "feedback") {
-          await expect(answer).toContainText(en ? "on-screen captions" : "加上字幕");
+          await expect(answer).toContainText(en ? "Changes requested before resubmission" : "再次提交前要處理的修改");
+          await expect(answer).toContainText(en ? "Identify the paid partnership clearly." : "清楚標明付費合作關係。");
+          await expect(answer).toContainText(en ? "Show the full product before the final call to action." : "在最後行動邀請前展示完整產品。");
+          await expect(answer).toContainText(en ? "reply by 2026-12-22" : "回覆期限 2026-12-22");
+          await expect(answer).toContainText(en ? "Add on-screen captions" : "加上字幕");
           await expect(answer).toContainText(en ? "Reviewed 3 submissions" : "已審核 3 次提交");
         } else if (step === "sponsor") {
           await expect(answer).toContainText(en ? "3 of 4 sponsorship readiness steps" : "已完成 3/4 項品牌合作準備");
