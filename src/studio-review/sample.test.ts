@@ -227,6 +227,51 @@ it("grounds a rewritten campaign step in confirmed fields and asks for the missi
 });
 
 it.each([
+  { locale: "en", detail: "Do not add any discount or gift. Show only the window seat.", allowed: true,
+    expected: "Draft detail: Do not add any discount or gift. Show only the window seat." },
+  { locale: "zh-HK", detail: "不要加入任何優惠或折扣，只展示窗邊座位。", allowed: true,
+    expected: "這次草稿補充：不要加入任何優惠或折扣，只展示窗邊座位。" },
+  { locale: "en", detail: "No booking required, but add a 20% discount.", allowed: false, expected: "" },
+  { locale: "zh-HK", detail: "沒有預約要求，但加入 20% 折扣。", allowed: false, expected: "" },
+  { locale: "en", detail: "Never mention a 50% discount. Show only the window seat.", allowed: true,
+    expected: "Draft detail: Never mention a 50% discount. Show only the window seat." },
+  { locale: "zh-HK", detail: "不要錯過 20% 折扣，立即分享窗邊座位。", allowed: false, expected: "" },
+  { locale: "zh-HK", detail: "不是折扣，是贈品，只展示窗邊座位。", allowed: false, expected: "" },
+])("distinguishes rejected promotions from explicit exclusions in $locale draft details", async ({ locale, detail, allowed, expected }) => {
+  const { campaign, request, reply } = createReviewClient();
+  if (!campaign) throw new Error("Missing review campaign client");
+  await campaign.save({
+    requestId: "campaign-detail-boundary", brandId: null, expectedRevision: 0,
+    draft: {
+      title: "Weekend brunch launch", objective: "Bring nearby students in this weekend",
+      audience: "Nearby university students", channels: ["Instagram"], deliverables: ["Caption"],
+      keyFacts: ["Opens at 10:00"], deadline: "2026-12-20",
+    },
+  });
+  const { result } = await request<{ result: StudioThread }>("/studio/commands", {
+    method: "POST", body: JSON.stringify({ action: "create_thread", payload: { title: "Weekend café", topic: "creation" } }),
+  });
+  const body = { conversation_id: result.conversation_id, locale };
+  await reply({ ...body, message: "Weekend café" });
+  const requestText = suggestCampaignNextRequest(
+    { id: "caption", text: locale === "en" ? "Draft the caption" : "撰寫文案", done: false },
+    locale === "en" ? "en" : "zh", "2026-12-20",
+  );
+  const first = (await reply({ ...body, message: requestText })).answer;
+  expect(first).toMatch(locale === "en" ? /still missing/i : /還缺一個必要細節/);
+  const answer = (await reply({ ...body, message: detail })).answer;
+  if (allowed) {
+    expect(answer).toContain(expected);
+    expect(answer).toContain("Opens at 10:00");
+    expect(answer).not.toMatch(/left out|still missing|未確認的優惠|還缺一個必要細節/i);
+  } else {
+    expect(answer).toMatch(locale === "en" ? /left out/i : /未確認的優惠或價格未有加入/);
+    expect(answer).toMatch(locale === "en" ? /still missing/i : /還缺一個必要細節/);
+    expect(answer).not.toContain("20%");
+  }
+});
+
+it.each([
   ["en", "Campaign angle: ", "Opening hook: ", "One required detail is still missing"],
   ["zh-HK", "活動角度：", "開場句：", "還缺一個必要細節"],
 ])("keeps the creator's confirmed angle and opening hook visible in the %s sample step reply", async (locale, angleLabel, hookLabel, missing) => {
