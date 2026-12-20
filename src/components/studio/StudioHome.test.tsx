@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError } from "@/lib/api";
 const LEVEL_LABELS: Record<string, string> = {
   "app.level.l0": "訪客",
@@ -33,6 +33,7 @@ vi.mock("@/lib/studio/review",()=>({useStudioReview:()=>h.review}));
 import { StudioHome, StudioStarter } from "./StudioHome";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import { createReviewGrowthExperimentClient } from "@/studio-review/growthExperiment";
+import { createReviewRevisionChecklistClient } from "@/studio-review/revisionChecklist";
 beforeEach(()=>{h.displayName="阿明";h.meError=null;h.balanceError=null;h.historyError=null;h.enabled=true;h.pending=false;h.review=null;h.mutate.mockReset();h.navigate.mockReset();h.historyOptions.mockReset();h.lang="zh";h.track.length=0;h.balance=98765;h.gifts=[];h.missions=[];h.myMissions=[];h.badges=[];});
 async function openExperimentForHandoff() {
   h.review={growthExperiment:createReviewGrowthExperimentClient()};
@@ -344,6 +345,28 @@ it("does not hand off while a create command is pending", async () => {
   const activeToggle = screen.getByRole("button",{name:/進行中的實驗/});
   expect(activeToggle).toHaveAttribute("aria-expanded","true");
   expect(screen.getByText("追蹤中")).toBeVisible();
+});
+it("checks one requested review change and hands it to Studio without losing the draft", async () => {
+  h.review = { revisionChecklist: createReviewRevisionChecklistClient() };
+  render(<StudioStarter growth={createSampleGrowthOverview()}/>);
+  const toggle = await screen.findByRole("button", { name: /重新提交前核對/ });
+  const box = screen.getByRole("textbox", { name: "想問甚麼？" });
+  fireEvent.change(box, { target: { value: "我的草稿" } });
+  fireEvent.click(toggle);
+  const first = screen.getByRole("checkbox", { name: "清楚標明付費合作關係。" });
+  fireEvent.click(first);
+  await waitFor(() => expect(toggle).toHaveTextContent("已核對 1/2 項修改"));
+  fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: "請 Studio 幫我" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const added = (box as HTMLTextAreaElement).value;
+  expect(added).toMatch(/^我的草稿\n請幫我處理一項品牌審核指出嘅修改/);
+  expect(added).toContain("修改項目（必須）：清楚標明付費合作關係。");
+  fireEvent.click(screen.getByRole("button", { name: "還原" }));
+  expect(box).toHaveValue("我的草稿");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("checkbox", { name: "清楚標明付費合作關係。" })).toBeChecked();
+  expect(h.mutate).not.toHaveBeenCalled();
 });
 it("keeps edits, mission and language context when starting a mixed request",async()=>{
   h.lang="en";

@@ -16,6 +16,7 @@ import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
 import { GrowthCoachCard, GrowthCoachStateCard, type GrowthCoachCardState } from "./GrowthCoachCard";
 import { GrowthExperimentCapsule } from "./GrowthExperimentCapsule";
+import { RevisionChecklistCapsule } from "./RevisionChecklistCapsule";
 import { SponsorKitCapsule } from "./SponsorKitCapsule";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { StudioContinueCard } from "./StudioContinueCard";
@@ -229,7 +230,8 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
   }
   if (loginRequired) return <StudioLoginRequired/>;
   return <div className="cs-start">
-    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.growthExperiment || review?.sponsorKit ? <>
+    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.revisionChecklist || review?.growthExperiment || review?.sponsorKit ? <>
+      {review.revisionChecklist && <RevisionChecklistCapsule overview={growth} client={review.revisionChecklist} brandId={brandId ?? null} onAsk={askCoach}/>}
       {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach}/>}
       {review.sponsorKit && <SponsorKitCapsule overview={growth}/>}
     </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}

@@ -17,6 +17,8 @@ import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 import { createSampleGrowthOverview } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
+import { createReviewRevisionChecklistClient } from "./revisionChecklist";
+import { revisionChecklistGroups, type RevisionChecklistItem } from "@/lib/studio/revisionChecklist";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
 import type { GrowthExperimentRecord } from "@/lib/studio/growthExperiment";
 
@@ -61,6 +63,34 @@ Then compare: ${experiment.measure}
 Starting point: ${experiment.baseline}
 
 ${experiment.checkGuidance}`,
+  );
+}
+
+/** Deterministic preview reply grounded only in the sample reviewer request. */
+function groundedRevisionChecklistReply(item: RevisionChecklistItem, en: boolean): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const label = en
+    ? (item.required ? "Reviewer asked: " : "Optional reviewer suggestion: ")
+    : (item.required ? "審核要求：" : "可選審核建議：");
+  const optional = item.required ? "" : tx(
+    "\n\n呢項係可選建議，你可以自行決定係唔係採用。",
+    "\n\nThis was marked optional, so you decide whether to apply it.",
+  );
+  return tx(
+    `**審核修改 · ${item.workItemTitle}**
+
+${label}${item.text}
+
+下一步：打開呢項提交嘅目前草稿，搵出呢項要求要改嘅位置。想我幫你改文案、腳本或拍攝清單，話我知平台、你而家有嘅相關文字同一個已確認嘅真實細節。我只會針對呢項審核要求，唔會自行加入優惠、價格、資歷或效果承諾。${optional}
+
+改好之後，喺核對清單剔返呢一項，再自行去任務頁重新提交。`,
+    `**Requested change · ${item.workItemTitle}**
+
+${label}${item.text}
+
+Next step: open the current draft for this work item and find the part this request affects. If you want help with the wording, script or shot list, share the platform, the relevant lines you have now and one confirmed real detail. I will stay within this reviewer request and will not add promotions, prices, qualifications or promises of results.${optional}
+
+When it is done, check this item off in your checklist and resubmit in Missions yourself.`,
   );
 }
 
@@ -180,6 +210,11 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   const tx = (zh: string, english: string) => en ? english : zh;
   if (activeExperiment && /(?:^|\n)(?:Help me carry out this growth experiment in Creator Studio\.|請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。)/.test(message)) {
     return groundedGrowthExperimentReply(activeExperiment, en);
+  }
+  if (/(?:^|\n)(?:Help me address one reviewer-requested change in Creator Studio\.|請幫我處理一項品牌審核指出嘅修改)/.test(message)) {
+    const requested = revisionChecklistGroups(createSampleGrowthOverview(), en ? "en" : "zh-HK")
+      .flatMap(group => group.items).find(item => message.includes(item.text));
+    if (requested) return groundedRevisionChecklistReply(requested, en);
   }
   const growthTopic = detectGrowthCoachTopic(message);
   if (growthTopic) return growthCoachCopy(createSampleGrowthOverview(), en ? "en" : "zh-HK")[growthTopic].answer;
@@ -341,6 +376,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
   const growthExperiment = createReviewGrowthExperimentClient();
+  const revisionChecklist = createReviewRevisionChecklistClient();
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const memory = createReviewMemoryClient();
@@ -477,6 +513,7 @@ export function createReviewClient(): StudioReviewClient {
     campaign,
     campaignPlan,
     growthExperiment,
+    revisionChecklist,
     sponsorKit: true,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async (body, _handlers, reviewStep) => {
