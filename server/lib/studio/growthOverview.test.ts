@@ -39,6 +39,30 @@ const snapshots = [{
   account_id: "account-a", scanned_at: "2026-12-18T09:00:00.000Z", status: "synced",
   recent_posts_summary: [{ id: "older", postedAt: "2026-12-17T02:00:00.000Z", likeCount: 1, commentCount: 0 }],
 }];
+const reviewRounds = [
+  {
+    mission_work_item_id: "item-active", round_number: 2, state: "revision_requested", created_at: "2026-12-19T04:00:00.000Z",
+    decision_at: "2026-12-19T04:00:00.000Z", creator_response_deadline: "2026-12-22T10:00:00.000Z", reviewer_id: "reviewer-private",
+    mission_work_items: { title: "Reel · Instagram" },
+    mission_review_items: [
+      { category: "quality", required_change_text: "Show the full product before the final call to action.", required: true, position: 1 },
+      { category: "compliance", required_change_text: "Identify the paid partnership clearly.", required: true, position: 0 },
+    ],
+  },
+  {
+    mission_work_item_id: "item-cleared", round_number: 2, state: "approved_to_publish", created_at: "2026-12-18T04:00:00.000Z",
+    decision_at: "2026-12-18T04:00:00.000Z", creator_response_deadline: null, mission_work_items: { title: "Resolved item" }, mission_review_items: [],
+  },
+  {
+    mission_work_item_id: "item-active", round_number: 1, state: "approved_to_publish", created_at: "2026-12-10T04:00:00.000Z",
+    decision_at: "2026-12-10T04:00:00.000Z", creator_response_deadline: null, mission_work_items: { title: "Reel · Instagram" }, mission_review_items: [],
+  },
+  {
+    mission_work_item_id: "item-cleared", round_number: 1, state: "revision_requested", created_at: "2026-12-12T04:00:00.000Z",
+    decision_at: "2026-12-12T04:00:00.000Z", creator_response_deadline: "2026-12-15T10:00:00.000Z", mission_work_items: { title: "Resolved item" },
+    mission_review_items: [{ category: "format", required_change_text: "OLD_CLEARED_CHANGE", required: true, position: 0 }],
+  },
+];
 const reviews = [
   { status: "approved", quality_rating: 5, reviewer_notes: "Clear opening.", reviewed_at: "2026-12-16T04:00:00.000Z", points_awarded: 350, missions: { title: "Weekend café reel" } },
   { status: "submitted", quality_rating: null, reviewer_notes: "Not reviewed", reviewed_at: null, points_awarded: null, missions: { title: "Pending task" } },
@@ -47,12 +71,12 @@ const reviews = [
 describe("owner-scoped growth overview", () => {
   it("uses only the latest successful snapshot, selected public fields and reviewed feedback", async () => {
     const { client, calls } = fakeClient({ creators: [{ level: "L1", categories: ["咖啡"] }], creator_social_accounts: accounts,
-      creator_social_scan_snapshots: snapshots, mission_submissions: reviews });
+      creator_social_scan_snapshots: snapshots, mission_submissions: reviews, mission_review_rounds: reviewRounds });
     const overview = await loadCreatorGrowthOverview(client, { creatorId: "creator-a", workspaceId: "workspace-a", now: "2026-12-20T09:00:00.000Z" });
     expect(overview).toMatchObject({
       sample: false, generatedAt: "2026-12-20T09:00:00.000Z",
       performance: { state: "pattern", featured: { handle: "islandcoffee.hk", sampleSize: 3, topPost: { likes: 145, comments: 41, interactions: 186 }, medianInteractions: 114 } },
-      feedback: { totalReviewed: 1, approved: 1, averageRating: 5, latest: { missionTitle: "Weekend café reel", note: "Clear opening." } },
+      feedback: { state: "revision", totalReviewed: 1, approved: 1, averageRating: 5, latest: { missionTitle: "Weekend café reel", note: "Clear opening." }, revisions: [{ workItemTitle: "Reel · Instagram", roundNumber: 2, responseDeadline: "2026-12-22T10:00:00.000Z", changes: [{ category: "compliance", text: "Identify the paid partnership clearly.", required: true, position: 0 }, { category: "quality", text: "Show the full product before the final call to action.", required: true, position: 1 }] }] },
       sponsor: { completed: 4, total: 4, focus: null },
       signals: { state: "unavailable" },
     });
@@ -63,9 +87,16 @@ describe("owner-scoped growth overview", () => {
     expect(accountCall.select).not.toMatch(/bio|avatar|url|error|last_error|following/i);
     expect(calls.find(call => call.table === "creator_social_scan_snapshots")!.filters).toContainEqual(["status", "synced"]);
     expect(calls.find(call => call.table === "mission_submissions")!.filters).toContainEqual(["workspace_id", "workspace-a"]);
+    const roundsCall = calls.find(call => call.table === "mission_review_rounds")!;
+    expect(roundsCall.filters).toContainEqual(["workspace_id", "workspace-a"]);
+    expect(roundsCall.limit).toBe(120);
+    expect(roundsCall.select).not.toMatch(/reviewer_id|requirement_id|requirements_snapshot|assets|content_urls/i);
     expect(JSON.stringify(overview)).not.toContain("post-1");
     expect(JSON.stringify(overview)).not.toContain("Not reviewed");
     expect(JSON.stringify(overview)).not.toContain("Adfocate offline sample");
+    expect(JSON.stringify(overview)).not.toContain("OLD_CLEARED_CHANGE");
+    expect(JSON.stringify(overview)).not.toContain("reviewer-private");
+    expect(JSON.stringify(overview)).not.toContain("item-active");
   });
 
   it("reports empty creator data without substituting sample metrics", async () => {
@@ -73,13 +104,13 @@ describe("owner-scoped growth overview", () => {
     const overview = await loadCreatorGrowthOverview(client, { creatorId: "creator-a", now: "2026-12-20T09:00:00.000Z" });
     expect(overview.sample).toBe(false);
     expect(overview.performance).toEqual({ state: "unavailable", accountsConnected: 0, featured: null });
-    expect(overview.feedback).toMatchObject({ state: "empty", totalReviewed: 0, latest: null });
+    expect(overview.feedback).toMatchObject({ state: "empty", totalReviewed: 0, latest: null, revisions: [] });
     expect(overview.sponsor.completed).toBe(0);
   });
 
-  it.each(["creator_social_accounts", "creator_social_scan_snapshots", "mission_submissions"])("fails closed when %s cannot be read", async table => {
+  it.each(["creator_social_accounts", "creator_social_scan_snapshots", "mission_submissions", "mission_review_rounds"])("fails closed when %s cannot be read", async table => {
     const { client } = fakeClient({ creators: [{ level: "L1", categories: [] }], creator_social_accounts: accounts,
-      creator_social_scan_snapshots: snapshots, mission_submissions: reviews }, table);
+      creator_social_scan_snapshots: snapshots, mission_submissions: reviews, mission_review_rounds: reviewRounds }, table);
     await expect(loadCreatorGrowthOverview(client, { creatorId: "creator-a", workspaceId: "workspace-a" })).rejects.toBeInstanceOf(GrowthOverviewUnavailableError);
   });
 });

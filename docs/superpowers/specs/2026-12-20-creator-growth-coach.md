@@ -4,8 +4,10 @@ Date: 20 December 2026
 
 Status: read-only performance, mission feedback and sponsor readiness are
 merged. The provider-neutral trends and keywords normalizer and its disconnected
-bilingual Studio preview row are implemented on this branch. Meta Muse has a
-contract and readiness gates only. No external provider is enabled or called.
+bilingual Studio preview row are also merged, with no live feed connected. This
+branch adds structured active-review requests to mission feedback using the
+existing creator-scoped review tables. Meta Muse has a contract and readiness
+gates only. No external provider is enabled or called.
 
 ## Product direction
 
@@ -15,8 +17,9 @@ video remains available after the creator chooses an action. The greeting
 shows three short, evidence-backed results:
 
 - Recent content performance.
-- Brand mission feedback.
+- Brand mission feedback, prioritizing any active requested changes.
 - Sponsor readiness.
+- Optional source-qualified trends and keywords when fresh matching evidence exists.
 
 Each row opens an editable natural-language question in the existing composer.
 Adding a question keeps any unsent text and supports the existing Undo action.
@@ -63,8 +66,33 @@ approved rows carrying a valid 1–5 rating.
 
 The response presents the actual note and asks the creator to turn it into a
 pre-submission checklist. It does not infer a quality theme that the reviewer
-did not write. Structured required-change records from the active mission
-workflow can join this projection later through the same response contract.
+did not write.
+
+The same read also inspects up to the 120 most recent `mission_review_rounds`
+visible to the signed-in creator. It selects only work item, round number, state,
+decision time, creator response deadline, creation time, work-item title and the
+creator-visible `mission_review_items` fields: category, requested change text,
+required flag and position. Reviewer identity, private requirement identifiers,
+raw requirement snapshots, assets and submission URLs are not selected. RLS
+continues to scope the rows to the creator and workspace.
+
+For each work item, only its newest round counts. When that round is
+`revision_requested`, its items become active requests. A later open or approved
+round therefore clears an older request from the overview instead of leaving a
+resolved checklist on the home card. Up to six requests and twelve items per
+request are kept. Requested text is length-bounded and stripped of control
+characters. Unknown categories become `other`, and items are ordered by their
+reviewer-supplied position. Real feedback text is never translated or rewritten.
+
+`feedback.state` becomes `revision` while requests are active. The growth row
+then leads with the number of requested changes and the work item instead of an
+older approved comment. The detailed answer shows the required categories,
+optional markers when an item is not required, the creator's response deadline
+in Hong Kong time, and an explicit statement that only reviewer-recorded items
+are listed. Earlier reviewed feedback remains below as history. A failure to
+read the review rounds fails the overview closed like the other core reads. This
+uses existing tables and adds no migration, write tool or reviewer identity to
+the API response.
 
 ### Sponsor readiness
 
@@ -214,7 +242,8 @@ social publisher without the existing approval path.
 
 1. Validate the real owner-scoped overview against synthetic staging accounts
    and the production schema without enabling new providers.
-2. Add structured active-review feedback to the mission feedback projection and
+2. Validate the structured active-review projection against populated active
+   mission staging cases, including a newer round clearing an older request, and
    improve performance only when higher quality first-party metrics are
    available.
 3. Continue the normalized contract above by evaluating one approved live

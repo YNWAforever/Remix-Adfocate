@@ -25,13 +25,27 @@ export type GrowthCoachReview = Readonly<{
   reviewedAt: string | null;
   pointsAwarded: number | null;
 }>;
-export type GrowthCoachInput = Readonly<{
+export type GrowthCoachRevisionCategory = "format" | "key_message" | "compliance" | "quality" | "other";
+export type GrowthCoachRevisionChange = Readonly<{
+  category: GrowthCoachRevisionCategory;
+  text: string;
+  required: boolean;
+  position: number;
+}>;
+export type GrowthCoachRevisionRequest = Readonly<{
+  workItemTitle: string;
+  roundNumber: number;
+  decisionAt: string | null;
+  responseDeadline: string | null;
+  changes: readonly GrowthCoachRevisionChange[];
+}>;export type GrowthCoachInput = Readonly<{
   sample: boolean;
   generatedAt: string;
   level: string;
   categories: readonly string[];
   accounts: readonly GrowthCoachAccount[];
   reviews: readonly GrowthCoachReview[];
+  revisions?: readonly GrowthCoachRevisionRequest[];
   signals?: Readonly<{ observations: unknown; audiences: readonly GrowthSignalAudience[] }>;
 }>;
 
@@ -53,11 +67,12 @@ export type GrowthCoachPerformance = Readonly<{
   featured: GrowthPerformanceEvidence | null;
 }>;
 export type GrowthCoachFeedback = Readonly<{
-  state: "available" | "empty";
+  state: "revision" | "available" | "empty";
   totalReviewed: number;
   approved: number;
   rejected: number;
   averageRating: number | null;
+  revisions: readonly GrowthCoachRevisionRequest[];
   latest: Readonly<{
     missionTitle: string;
     status: string;
@@ -84,6 +99,7 @@ export type CreatorGrowthOverview = Readonly<{
 
 const PLATFORMS: readonly GrowthCoachPlatform[] = ["instagram", "threads"];
 const SYNC_STATES: readonly GrowthCoachSyncStatus[] = ["pending", "synced", "stale", "failed", "rate_limited"];
+const REVISION_CATEGORIES: readonly GrowthCoachRevisionCategory[] = ["format", "key_message", "compliance", "quality", "other"];
 const COUNT_LIMIT = 1_000_000_000_000;
 
 function clean(value: unknown, max: number): string {
@@ -151,7 +167,29 @@ function performanceFrom(accounts: readonly GrowthCoachAccount[]): GrowthCoachPe
   };
 }
 
-function feedbackFrom(reviews: readonly GrowthCoachReview[]): GrowthCoachFeedback {
+function revisionsFrom(revisions: readonly GrowthCoachRevisionRequest[]): GrowthCoachRevisionRequest[] {
+  if (!Array.isArray(revisions)) return [];
+  return revisions.slice(0, 6).flatMap(request => {
+    if (!request || typeof request !== "object" || !Array.isArray(request.changes)) return [];
+    const rawChanges: readonly GrowthCoachRevisionChange[] = request.changes;
+    const changes = rawChanges.slice(0, 12).flatMap((change, index) => {
+      if (!change || typeof change !== "object") return [];
+      const text = clean(change.text, 500);
+      if (!text) return [];
+      const category = REVISION_CATEGORIES.includes(change.category) ? change.category : "other";
+      const position = amount(change.position, true);
+      return [{ category, text, required: change.required !== false, position: position === null ? index : position }];
+    }).sort((left, right) => left.position - right.position).slice(0, 12);
+    if (!changes.length) return [];
+    const rawRound = amount(request.roundNumber, true);
+    const roundNumber = rawRound !== null && rawRound >= 1 && rawRound <= 1000 ? rawRound : 1;
+    return [{
+      workItemTitle: clean(request.workItemTitle, 120) || "Submission", roundNumber,
+      decisionAt: timestamp(request.decisionAt), responseDeadline: timestamp(request.responseDeadline), changes,
+    }];
+  });
+}
+function feedbackFrom(reviews: readonly GrowthCoachReview[], revisions: readonly GrowthCoachRevisionRequest[]): GrowthCoachFeedback {
   const rows = reviews.flatMap(review => {
     const reviewedAt = timestamp(review.reviewedAt);
     if (!reviewedAt) return [];
@@ -167,7 +205,7 @@ function feedbackFrom(reviews: readonly GrowthCoachReview[]): GrowthCoachFeedbac
   const ratings = rows.flatMap(row => row.rating === null ? [] : [row.rating]);
   const latest = rows.find(row => row.note !== null || row.rating !== null);
   return {
-    state: latest ? "available" : "empty", totalReviewed: rows.length,
+    state: revisions.length ? "revision" : latest ? "available" : "empty", totalReviewed: rows.length, revisions,
     approved: rows.filter(row => row.status === "approved").length,
     rejected: rows.filter(row => row.status === "rejected").length,
     averageRating: ratings.length ? round(ratings.reduce((total, value) => total + value, 0) / ratings.length) : null,
@@ -189,7 +227,7 @@ function sponsorFrom(accounts: readonly GrowthCoachAccount[], categories: readon
 export function buildCreatorGrowthOverview(input: GrowthCoachInput): CreatorGrowthOverview {
   const accounts = input.accounts.map(cleanAccount).filter((account): account is GrowthCoachAccount => account !== null);
   const performance = performanceFrom(accounts);
-  const feedback = feedbackFrom(input.reviews);
+  const feedback = feedbackFrom(input.reviews, revisionsFrom(input.revisions ?? []));
   const generatedAt = timestamp(input.generatedAt) ?? new Date(0).toISOString();
   const signals = input.signals
     ? buildCreatorGrowthSignals(input.signals.observations, input.signals.audiences, generatedAt)
@@ -227,6 +265,14 @@ const SAMPLE_FEEDBACK: Readonly<Record<string, Readonly<Record<GrowthCoachLocale
   },
 };
 
+const SAMPLE_REVISION_TEXT: Readonly<Record<string, Readonly<Record<GrowthCoachLocale, string>>>> = {
+  "Identify the paid partnership clearly.": {
+    "zh-HK": "清楚標明付費合作關係。", en: "Identify the paid partnership clearly.",
+  },
+  "Show the full product before the final call to action.": {
+    "zh-HK": "在最後行動邀請前展示完整產品。", en: "Show the full product before the final call to action.",
+  },
+};
 function short(value: string, limit: number): string {
   const chars = Array.from(value);
   return chars.length > limit ? chars.slice(0, limit).join("").trimEnd() + "…" : value;
@@ -273,7 +319,13 @@ function signalKindLabel(kind: "topic" | "keyword" | "question", en: boolean): s
   };
   return labels[kind][en ? 1 : 0];
 }
-function signalMeasureLabel(measure: GrowthSignalMeasure, en: boolean): string {
+function revisionCategoryLabel(category: GrowthCoachRevisionCategory, en: boolean): string {
+  const labels: Record<GrowthCoachRevisionCategory, [string, string]> = {
+    format: ["格式", "Format"], key_message: ["關鍵訊息", "Key message"], compliance: ["合規與披露", "Compliance"],
+    quality: ["內容品質", "Quality"], other: ["其他", "Other"],
+  };
+  return labels[category][en ? 1 : 0];
+}function signalMeasureLabel(measure: GrowthSignalMeasure, en: boolean): string {
   const value = measure.value.toLocaleString(en ? "en-HK" : "zh-HK");
   if (measure.name === "search_volume") return en ? `${value} searches` : `${value} 次搜尋`;
   if (measure.name === "relative_interest") return en ? `${value}/100 relative interest` : `相對興趣 ${value}/100`;
@@ -341,6 +393,29 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
       : `**品牌任務評語**\n\n${f.totalReviewed ? `已有 ${f.totalReviewed} 次審核紀錄，但暫時未附上可整理嘅文字評語或品質評分。` : "你仲未有已審核嘅任務提交。"}\n\n**下一步**\n先完成一個適合你嘅任務。收到具體評語之後，可以將佢整理成下一篇內容嘅檢查清單。`;
   }
 
+  if (f.revisions.length) {
+    const requestedCount = f.revisions.reduce((total, request) => total + request.changes.length, 0);
+    const firstTitle = plainSignalText(f.revisions[0].workItemTitle);
+    feedbackHeadline = en
+      ? `${requestedCount} requested ${requestedCount === 1 ? "change" : "changes"} before resubmitting “${short(firstTitle, 42)}”`
+      : `再次提交前要先處理 ${requestedCount} 項修改 · ${short(firstTitle, 34)}`;
+    const requests = f.revisions.map((request, index) => {
+      const deadline = request.responseDeadline ? (en ? ` · reply by ${signalDate(request.responseDeadline)}` : ` · 回覆期限 ${signalDate(request.responseDeadline)}`) : "";
+      const changes = request.changes.map(change => {
+        const optional = change.required ? "" : (en ? " · optional" : " · 可選");
+        const changeText = overview.sample ? SAMPLE_REVISION_TEXT[change.text]?.[locale] ?? change.text : change.text;
+        return `   - **${revisionCategoryLabel(change.category, en)}** · ${plainSignalText(changeText)}${optional}`;
+      }).join("\n");
+      return `${index + 1}. **${plainSignalText(request.workItemTitle)}** · ${en ? `round ${request.roundNumber}` : `第 ${request.roundNumber} 輪`}${deadline}\n${changes}`;
+    }).join("\n\n");
+    const revisionSection = en
+      ? `**Changes requested before resubmission**\n\nThe reviewer requested ${requestedCount} ${requestedCount === 1 ? "change" : "changes"} on your current submission. These items come directly from the review record. I have not inferred extra themes or hidden requirements.\n\n${requests}\n\n**Next step**\nUpdate the draft against each item, keep evidence for any claim you make, and resubmit only when the listed changes are addressed.`
+      : `**再次提交前要處理的修改**\n\n審稿人對你而家嘅提交提出 ${requestedCount} 項修改。以下內容直接來自審核紀錄，我冇自行推斷其他主題或隱藏要求。\n\n${requests}\n\n**下一步**\n逐項對照修改草稿，引用成效或資歷時保留證據。處理好清單入面嘅修改之後再重新提交。`;
+    const earlier = latest
+      ? `${en ? "**Earlier reviewed feedback**" : "**之前的已審核回饋**"}\n\n${feedbackAnswer.replace(/^\*\*(?:Brand mission feedback|品牌任務評語)\*\*\n\n/, "")}`
+      : (en ? "No earlier written review feedback is available yet." : "暫時未有其他已審核嘅文字回饋。");
+    feedbackAnswer = `**${en ? "Brand mission feedback" : "品牌任務評語"}**\n\n${revisionSection}\n\n${earlier}`;
+  }
   const s = overview.sponsor;
   const labels = s.checks.map(check => `${check.done ? "✓" : "○"} ${readinessLabel(check.id, en)}`);
   const sponsorHeadline = s.completed === s.total

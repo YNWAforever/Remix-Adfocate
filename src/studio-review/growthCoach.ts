@@ -82,7 +82,14 @@ export function createSampleGrowthOverview(): CreatorGrowthOverview {
         reviewedAt: "2026-11-28T04:00:00.000Z", pointsAwarded: 0,
       },
     ],
-    signals: {
+    revisions: [{
+      workItemTitle: "New drink opening · Reel", roundNumber: 2,
+      decisionAt: "2026-12-19T04:00:00.000Z", responseDeadline: "2026-12-22T10:00:00.000Z",
+      changes: [
+        { category: "compliance", text: "Identify the paid partnership clearly.", required: true, position: 0 },
+        { category: "quality", text: "Show the full product before the final call to action.", required: true, position: 1 },
+      ],
+    }],    signals: {
       observations: SAMPLE_GROWTH_SIGNALS,
       audiences: [
         { locale: "zh-HK", region: "HK", interests: ["coffee", "local-lifestyle"] },
