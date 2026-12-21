@@ -9,6 +9,8 @@ import { readLastWork, rememberLastWork, type StudioDraftScope } from "@/lib/stu
 import { chatNotesKey, readChatNotes } from "@/lib/studio/chatNotes";
 import { StudioReview } from "@/lib/studio/review";
 import { createReviewClient } from "@/studio-review/sample";
+import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
+import { suggestGrowthExperiments } from "@/lib/studio/growthExperiment";
 vi.mock("../integrations/IntegrationSourcePanel",()=>({IntegrationSourcePanel:({onLoginRequired}:{onLoginRequired?:()=>void})=><button onClick={onLoginRequired}>Simulate source session loss</button>}));
 const h=vi.hoisted(()=>({historyError:null as Error|null,history:[] as {id:string;title:string}[],nextPage:null as number|null,threadArgs:[] as unknown[][],error:null as Error|null,refetch:vi.fn(),detail:null as StudioDetail|null,blocker:null as {shouldBlockFn:()=>boolean;enableBeforeUnload?:boolean}|null,mutate:vi.fn(),chat:vi.fn(),pending:false,invalidate:vi.fn(),title:vi.fn(),titlePending:false,growth:{data:undefined as unknown,isError:false,isPending:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>boolean})=>{h.blocker=options;},useNavigate:()=>vi.fn(),Link:({children,to,search}:{children:React.ReactNode;to:string;search?:{c?:string;resume?:string}})=><a href={to+(search?.c?"?c="+search.c+(search.resume?"&resume="+search.resume:""):"")}>{children}</a>}));
@@ -2633,6 +2635,47 @@ it("carries the current campaign plan into a new shooting outline and leaves lat
   expect(screen.getByText("未保存 · 私人")).toBeVisible();
   expect(h.mutate).not.toHaveBeenCalled();
 });
+it("keeps an active growth experiment actionable inside the same chat thread", async () => {
+  const review = createReviewClient();
+  if (!review.growthExperiment) throw new Error("Missing review growth experiment client");
+  const overview = createSampleGrowthOverview();
+  const suggestion = suggestGrowthExperiments(overview, "zh-HK")[0];
+  await review.growthExperiment.confirm({
+    brandId: null, requestId: "thread-experiment",
+    draft: {
+      goal: suggestion.goal, title: suggestion.title, action: suggestion.action, measure: suggestion.measure,
+      baseline: suggestion.baseline, checkGuidance: suggestion.checkGuidance,
+    },
+  });
+  h.growth = { data: overview, isError: false, isPending: false, isFetching: false, refetch: vi.fn() };
+  render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  const threadComposer = screen.getByRole("textbox", { name: "繼續討論" });
+  fireEvent.change(threadComposer, { target: { value: "保留跟進筆記" } });
+  const toggle = await screen.findByRole("button", { name: /進行中的實驗/ });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(screen.getByText(suggestion.action)).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "實驗內容" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "請 Studio 幫我" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect((threadComposer as HTMLTextAreaElement).value).toContain("保留跟進筆記" + String.fromCharCode(10) + "請幫我執行呢個成長實驗");
+  expect(screen.getByText("已加入草稿")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "復原加入" }));
+  expect(threadComposer).toHaveValue("保留跟進筆記");
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "多咗人問產品詳情。" } });
+  fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗"));
+  expect(screen.getByRole("button", { name: "復原結果" })).toBeVisible();
+  expect(screen.getByText("多咗人問產品詳情。")).toBeVisible();
+  expect(screen.queryByRole("radio", { name: /建議先試/ })).toBeNull();
+  expect(threadComposer).toHaveValue("保留跟進筆記");
+  fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
+  expect(threadComposer).toHaveValue("保留跟進筆記");
+});
+
 describe("growth coach query states", () => {
   it("shows a loading snapshot while keeping the home composer usable", () => {
     h.growth = { data: undefined, isError: false, isPending: true, isFetching: true, refetch: vi.fn() };

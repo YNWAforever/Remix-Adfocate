@@ -15,11 +15,12 @@ manual outcome in tab-local history. The merged preview slices also include a
 **Sponsor kit** for editable brand introductions from verified profile, approved
 mission and fresh performance facts, plus a confirmed-experiment handoff to the
 same chat composer that preserves unsent text. The preview-only **Before you
-resubmit** checklist for active reviewer-requested changes is also merged. This
-branch adds optional reflection notes, compact completed-experiment history and
-one-step undo of the latest recorded outcome. Official Muse entitlement, a live
-adapter, private asset storage and a production review UI remain unverified or
-unimplemented. No external provider is enabled or called.
+resubmit** checklist for active reviewer-requested changes is also merged.
+Reflection notes, compact completed-experiment history and one-step outcome undo
+are merged. This branch keeps an active experiment actionable inside the same
+preview chat thread. Official Muse entitlement, a live adapter, private asset
+storage and a production review UI remain unverified or unimplemented. No
+external provider is enabled or called.
 
 ## Product direction
 
@@ -211,6 +212,23 @@ outcome, completion time and reflection and removes it from history. A failed un
 leaves the recorded result in history so the creator can retry. After a successful
 undo, recording the outcome again creates a fresh completion. Undo is limited to
 the latest completed outcome and does not edit older history entries.
+
+In preview chat threads, an active experiment also appears as a compact collapsed
+companion inside the composer above the message field. It renders only while the
+current brand has an active experiment or after an outcome is recorded in that
+mounted thread, so opening an unrelated thread without an active experiment leaves
+the composer unchanged. Expanding shows the same confirmed action, comparison
+measure, starting point and check guidance. Experiment-picker suggestions and past
+history remain in the Growth Coach home instead of appearing in the thread. **Ask
+Studio for help / 請 Studio 幫我** inserts the experiment prompt into the thread
+composer using the existing draft-preserving addition and **Undo addition /
+復原加入** flow. An overflow or busy command keeps the companion open and the
+draft unchanged. **Record result** with its reflection and **Undo result** work
+in place, restoring active tracking without leaving the thread. On mobile the
+companion hides behind the brief sheet alongside the existing plan controls. The
+growth overview query re-enables on preview threads only when the preview
+`growthExperiment` capability exists; production thread behavior and network
+calls are unchanged.
 
 In the preview only, an explicit send of the generated handoff marker produces a
 deterministic reply grounded in the confirmed active experiment for that brand.

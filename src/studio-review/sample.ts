@@ -17,6 +17,7 @@ import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
 import { createSampleGrowthOverview } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
+import { createReviewGrowthExperimentThread } from "./growthExperimentThread";
 import { createReviewRevisionChecklistClient } from "./revisionChecklist";
 import { revisionChecklistGroups, type RevisionChecklistItem } from "@/lib/studio/revisionChecklist";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
@@ -376,6 +377,7 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
   const growthExperiment = createReviewGrowthExperimentClient();
+  const growthExperimentThread = createReviewGrowthExperimentThread(growthExperiment);
   const revisionChecklist = createReviewRevisionChecklistClient();
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
@@ -513,6 +515,7 @@ export function createReviewClient(): StudioReviewClient {
     campaign,
     campaignPlan,
     growthExperiment,
+    growthExperimentThread,
     revisionChecklist,
     sponsorKit: true,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,

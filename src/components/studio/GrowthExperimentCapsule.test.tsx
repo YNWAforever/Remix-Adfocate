@@ -200,6 +200,42 @@ describe("GrowthExperimentCapsule", () => {
     expect(await screen.findByText("追蹤中")).toBeVisible();
   });
 
+  it("stays absent in a thread when no experiment is active or just recorded", async () => {
+    const client = createReviewGrowthExperimentClient();
+    const read = vi.spyOn(client, "read");
+    const { container } = render(<GrowthExperimentCapsule overview={createSampleGrowthOverview()} client={client} brandId={null} onAsk={vi.fn()} placement="thread"/>);
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
+  it("shows only the active experiment in a thread and records and undoes it in place", async () => {
+    const client = createReviewGrowthExperimentClient();
+    const draft = {
+      goal: "answer_question" as const, title: "回答一個真實受眾問題", action: "用自己拍嘅片段回答一個真實問題。",
+      measure: "比較留言同近期中位數。", baseline: "近期 8 篇貼文，中位數 83 次互動。", checkGuidance: "發佈後三日再檢查。",
+    };
+    await client.confirm({ brandId: null, requestId: "thread-experiment", draft });
+    render(<GrowthExperimentCapsule overview={createSampleGrowthOverview()} client={client} brandId={null} onAsk={vi.fn()} placement="thread"/>);
+    const toggle = await screen.findByRole("button", { name: /進行中的實驗/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(screen.getByText(draft.action)).toBeVisible();
+    expect(screen.queryByRole("radio", { name: /建議先試/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "實驗內容" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "多咗人問產品詳情。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗 · 回答一個真實受眾問題"));
+    expect(screen.getByText("多咗人問產品詳情。")).toBeVisible();
+    expect(screen.getByRole("button", { name: "復原結果" })).toBeVisible();
+    expect(screen.queryByRole("radio", { name: /建議先試/ })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "實驗內容" })).toBeNull();
+    expect(screen.getByRole("button", { name: /已記錄結果/ })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
+    expect(screen.getByText(draft.action)).toBeVisible();
+  });
+
   it("supports English labels and outcome wording", async () => {
     state.lang = "en";
     const client = createReviewGrowthExperimentClient();

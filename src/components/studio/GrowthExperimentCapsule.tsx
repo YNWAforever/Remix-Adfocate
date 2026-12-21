@@ -27,12 +27,14 @@ function completedDate(value: string | null): string {
 }
 
 /** Disconnected preview capability. Production renders nothing unless an approved experiment client is supplied. */
-export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
+export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, placement = "home" }: {
   overview: CreatorGrowthOverview;
   client: GrowthExperimentClient;
   brandId: string | null;
   onAsk: (prompt: string) => boolean | void;
+  placement?: "home" | "thread";
 }) {
+  const thread = placement === "thread";
   const tx = useStudioText();
   const { lang } = useI18n();
   const en = lang === "en";
@@ -48,13 +50,14 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
   const [outcomeMode, setOutcomeMode] = useState(false);
   const [reflection, setReflection] = useState("");
   const [notice, setNotice] = useState(false);
+  const [completedHere, setCompletedHere] = useState(false);
   const [error, setError] = useState<ErrorCode>(null);
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
   const suggestion = suggestions.find(item => item.goal === selectedGoal) ?? suggestions[0];
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null); setOpen(false); setOutcomeMode(false); setReflection(""); setNotice(false); request.current = null; setSelectedGoal(null);
+    setLoading(true); setError(null); setOpen(false); setOutcomeMode(false); setReflection(""); setNotice(false); setCompletedHere(false); request.current = null; setSelectedGoal(null);
     void client.read(brandId).then(next => { if (active) { setState(next); setLoading(false); } }).catch(() => { if (active) { setState(EMPTY); setLoading(false); setError("load"); } });
     return () => { active = false; };
   }, [client, brandId]);
@@ -82,6 +85,7 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
       setState(await client.confirm({ brandId, requestId: request.current.id, draft }));
       request.current = null;
       setNotice(false);
+      setCompletedHere(false);
     } catch { setError("confirm"); } finally { setBusy(false); }
   }
   async function complete(outcome: GrowthExperimentOutcome) {
@@ -92,6 +96,7 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
       setOutcomeMode(false);
       setReflection("");
       setNotice(false);
+      setCompletedHere(thread);
       setSelectedGoal(null);
       if (suggestions[0]) setAction(suggestions[0].action);
     } catch { setError("complete"); } finally { setBusy(false); }
@@ -105,26 +110,29 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
       setOutcomeMode(false);
       setReflection("");
       setSelectedGoal(null);
+      setCompletedHere(false);
       setNotice(true);
     } catch { setError("undo"); } finally { setBusy(false); }
   }
 
-  if (loading) return <div className="cs-exp cs-exp-compact" role="status"><FlaskConical aria-hidden="true"/><span>{tx("正在整理下一個小實驗…", "Finding a small experiment…")}</span></div>;
-  if (!suggestions.length || (error === "load" && !state.active)) return null;
+  if (loading) return thread ? null : <div className="cs-exp cs-exp-compact" role="status"><FlaskConical aria-hidden="true"/><span>{tx("正在整理下一個小實驗…", "Finding a small experiment…")}</span></div>;
   const active = state.active;
+  if (thread ? (!active && !completedHere) : !suggestions.length) return null;
+  if (error === "load" && !active) return null;
   const last = state.history[0] ?? null;
+  const threadResult = thread && !active && completedHere ? last : null;
   const older = state.history.slice(1);
   const errorMessage = error === "confirm"
     ? tx("未能確認實驗，你嘅修改仍然保留。再試一次就可以。", "Could not confirm the experiment. Your edit is still here, so you can try again.")
     : error === "complete" ? tx("未能記錄結果，再試一次就可以。", "Could not record the result. Please try again.")
       : error === "undo" ? tx("未能復原結果，之前嘅記錄仍然保留。再試一次就可以。", "Could not undo the outcome. The recorded result is still here, so please try again.") : "";
 
-  return <div className="cs-exp">
+  return <div className={thread ? "cs-exp cs-exp-thread" : "cs-exp"}>
     <button type="button" className="cs-exp-toggle" aria-expanded={open} aria-controls={panelId} onClick={toggle}>
       <span className="cs-exp-icon" aria-hidden="true"><FlaskConical/></span>
       <span className="cs-exp-summary">
-        <small>{active ? tx("進行中的實驗", "Experiment in progress") : tx("下一個小實驗", "Next small experiment")}</small>
-        <strong>{active ? active.title : suggestion?.title}</strong>
+        <small>{active ? tx("進行中的實驗", "Experiment in progress") : threadResult ? tx("已記錄結果", "Result recorded") : tx("下一個小實驗", "Next small experiment")}</small>
+        <strong>{active ? active.title : threadResult ? threadResult.title : suggestion?.title}</strong>
       </span>
       <ChevronDown className={open ? "cs-exp-chevron open" : "cs-exp-chevron"} aria-hidden="true"/>
     </button>
@@ -164,7 +172,7 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
           </div>
           {last.reflection && <p className="cs-exp-reflection-note">{last.reflection}</p>}
         </div>}
-        {older.length > 0 && <section className="cs-exp-history" aria-label={tx("過去實驗", "Past experiments")}>
+        {!thread && older.length > 0 && <section className="cs-exp-history" aria-label={tx("過去實驗", "Past experiments")}>
           <h4>{tx("過去實驗", "Past experiments")}</h4>
           <ul>{older.map(item => {
             const date = completedDate(item.completedAt);
@@ -175,13 +183,13 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk }: {
             </li>;
           })}</ul>
         </section>}
-        {suggestions.length > 1 && <div className="cs-exp-options" role="radiogroup" aria-label={tx("選擇實驗方向", "Choose an experiment direction")}>
+        {!thread && suggestions.length > 1 && <div className="cs-exp-options" role="radiogroup" aria-label={tx("選擇實驗方向", "Choose an experiment direction")}>
           {suggestions.map(item => <button type="button" role="radio" aria-checked={suggestion?.goal === item.goal} key={item.goal} onClick={() => choose(item.goal)}>
             {item.recommended && <small>{tx("建議先試", "Suggested")}</small>}
             <span>{item.title}</span>
           </button>)}
         </div>}
-        {suggestion && <>
+        {!thread && suggestion && <>
           <p className="cs-exp-why">{suggestion.why}</p>
           <label className="cs-exp-edit"><span>{tx("可以修改實驗內容", "Edit the experiment")}</span>
             <textarea aria-label={tx("實驗內容", "Experiment action")} rows={3} maxLength={280} value={action} onChange={event => { setAction(event.target.value); setError(null); request.current = null; }}/>

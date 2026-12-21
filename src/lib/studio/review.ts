@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ComponentType } from "react";
 import type { apiFetch } from "../api";
 import type { ReviewStepLink } from "./types";
 import type { assistantChatWithFallback } from "../assistantStream";
@@ -7,6 +7,7 @@ import type { SkillPlanClient } from "./skillPlan";
 import type { CampaignContextClient } from "./campaignContext";
 import type { CampaignPlanClient } from "./campaignPlan";
 import type { GrowthExperimentClient } from "./growthExperiment";
+import type { CreatorGrowthOverview } from "./growthCoach";
 import type { RevisionChecklistClient } from "./revisionChecklist";
 
 // Only the independent review router supplies this client. It has no session,
@@ -19,6 +20,7 @@ export type StudioReviewClient = {
   campaign?: CampaignContextClient;
   campaignPlan?: CampaignPlanClient;
   growthExperiment?: GrowthExperimentClient;
+  growthExperimentThread?: ComponentType<{ overview: CreatorGrowthOverview; brandId: string | null; onAsk: (prompt: string) => boolean | void }>;
   revisionChecklist?: RevisionChecklistClient;
   sponsorKit?: boolean;
   // Isolated, read-only examples for destinations that require a real account.

@@ -35,6 +35,7 @@ import { BriefPreview } from "./BriefPreview";
 import { BriefCoach } from "./BriefCoach";
 import { CampaignCapsule, type CampaignUndoAction } from "./CampaignCapsule";
 import { CampaignPlanCard } from "./CampaignPlanCard";
+import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { briefCoachIssues } from "@/lib/studio/briefCoach";
 import {
   campaignDraftFromContext,
@@ -121,7 +122,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistoryQuery("");
   }, [brandId]);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
-  const growthVisible = Boolean(owner) && !threadId;
+  const growthVisible = Boolean(owner) && (!threadId || Boolean(review?.growthExperiment));
   const growthOverview = useStudioGrowthOverview(growthVisible, owner);
   const growthState = !growthVisible ? null : growthOverview.isError ? "unavailable" as const : growthOverview.data ? null : growthOverview.isPending ? "loading" as const : null;
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
@@ -228,7 +229,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     {me.isError ? <StudioError onRetry={() => void me.refetch()}/> :
       me.isPending || (threadId && detail.isPending) ? <p role="status">{tx("正在打開對話…", "Opening chat…")}</p> :
       threadId && detail.isError ? readError :
-      current ? <ThreadContent key={`${threadId}:${owner}`} detail={current} skill={skill}
+      current ? <ThreadContent key={`${threadId}:${owner}`} detail={current} skill={skill} growth={growthOverview.data}
         autoSend={autoSend || (created?.id === current.thread.id && created.owner === owner)}
         resumePane={resumePane}
         onStart={() => setCreated(null)} identityKey={owner ?? "pending"} onLoginRequired={onLoginRequired}
@@ -382,8 +383,8 @@ function initialDraftRecovery(
   return { pane, restored, conflict, withheld };
 }
 
-function ThreadContent({ detail, skill, autoSend, resumePane, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
-  detail: StudioDetail; skill?: GrowthSkillId; autoSend?: boolean; onStart: () => void;
+function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, identityKey, onLoginRequired, brand, remember, manageMemory, memoryHub, onOpenMemoryHub, reviewed, skipSuggestion }: {
+  detail: StudioDetail; skill?: GrowthSkillId; growth?: CreatorGrowthOverview; autoSend?: boolean; onStart: () => void;
   resumePane?: StudioDraftPane;
   identityKey: string; onLoginRequired: () => void; brand?: StudioBrand;
   reviewed: ReadonlySet<string>; skipSuggestion: (messageId: string) => void;
@@ -394,6 +395,7 @@ function ThreadContent({ detail, skill, autoSend, resumePane, onStart, identityK
 }) {
   const { lang } = useI18n();
   const review = useStudioReview();
+  const GrowthExperimentThread = review?.growthExperimentThread;
   const planClient = review?.plan ?? previewPlanClient;
   const apiFetch = review?.request ?? liveRequest;
   const scrollArea = useRef<HTMLDivElement>(null);
@@ -1438,6 +1440,24 @@ function ThreadContent({ detail, skill, autoSend, resumePane, onStart, identityK
     return true;
   }
 
+  function askExperiment(text: string): boolean {
+    if (busy) return false;
+    const added = appendToDraft(text);
+    if (!added) setTooLong(true);
+    if (!split) setTab("chat");
+    requestAnimationFrame(() => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      if (added) {
+        const end = field.value.length;
+        field.setSelectionRange(end, end);
+        composerSelection.current = { start: end, end };
+      }
+    });
+    return added;
+  }
+
   function insertCampaignRequest(text: string, stepId: string, onUndo: () => void) {
     const step = matchingPlan?.steps.find(item => item.id === stepId && !item.done);
     if (busy || !matchingPlan || !step || !appendToDraft(text, onUndo)) return false;
@@ -1820,6 +1840,7 @@ function ThreadContent({ detail, skill, autoSend, resumePane, onStart, identityK
       {outputs}
     </BriefWorkspace>}
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
+      {GrowthExperimentThread && growth && <GrowthExperimentThread overview={growth} brandId={detail.thread.brand_id ?? null} onAsk={askExperiment}/>}
       {planState && planClient && <SkillPlanCard key={planState.plan.token} plan={planState.plan}
         phase={planState.phase} results={planState.results} error={planState.error}
         instruction={planState.instruction ?? ""} onInstructionChange={value => setPlanState(current => current ? { ...current, instruction: value } : current)}
