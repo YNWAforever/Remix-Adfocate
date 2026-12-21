@@ -16,9 +16,10 @@ manual outcome in tab-local history. The merged preview slices also include a
 mission and fresh performance facts, plus a confirmed-experiment handoff to the
 same chat composer that preserves unsent text. The preview-only **Before you
 resubmit** checklist for active reviewer-requested changes is also merged.
-Reflection notes, compact completed-experiment history, one-step outcome undo and
-the in-thread experiment companion are merged. This branch adds explicit saving
-of the latest experiment reflection into the existing brand memory client.
+Reflection notes, compact completed-experiment history, one-step outcome undo,
+the in-thread experiment companion and explicit reflection saving into brand
+memory are merged. This branch adds an editable Sponsor Kit outreach handoff into
+the same chat composer and a draft-only scripted working copy in the preview.
 Official Muse entitlement, a live adapter, private asset storage and a production
 review UI remain unverified or unimplemented. No external provider is enabled or
 called.
@@ -332,6 +333,32 @@ it as `creator-sponsor-introduction.txt` through a local data URL, or reset the
 draft to the grounded suggestion. Copy failure is announced without discarding
 edits. Editing changes only local text. No message is sent, no public link is
 created and no brand or mission record is changed.
+
+`sponsorOutreachPrompt` builds a bilingual editable request from the current
+trimmed introduction and up to six deduplicated evidence-gap labels. **Draft
+outreach in Studio / 請 Studio 幫我寫合作邀請** appends that request to the existing
+composer without sending, preserves any unsent draft and its Undo action, and
+collapses the kit only when insertion succeeds. A rejected insertion keeps the
+panel open and the edited introduction intact. The request asks for the target
+brand and collaboration goal before adding details, limits the message to the
+current introduction, forbids invented rates, budgets, audience size, performance
+results or guarantees, and states explicitly that unresolved evidence gaps are
+not complete.
+
+In the preview only, an explicit send of the generated outreach marker produces
+a deterministic working-copy reply based on the fixed sample overview's Sponsor
+Kit. It includes a `[brand name]` placeholder, the evidence-bounded sample
+introduction, a request for the brand's brief and budget range, and the
+outstanding evidence labels. It states that the result is a draft the creator
+reviews and sends personally and that the brand still decides whether to reply or
+collaborate. Extra composer text is never treated as instructions. The scripted
+reply uses the fixed sample overview rather than interpreting arbitrary edits to
+the introduction; the prompt itself still carries the creator's current edited
+text for a real provider. The preview planner also skips explicit experiment,
+checklist and Sponsor outreach handoff markers, so quoted mission, task or caption
+words in creator content cannot open an unrelated multi-step plan before the
+direct reply. No message is sent, no external outreach is performed and no
+unverified handle or invented commercial term is added.
 
 The disconnected review context supplies `sponsorKit: true`. Production supplies
 no such capability, so both preview footer rows remain absent there. This slice

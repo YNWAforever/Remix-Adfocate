@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [320, 375, 768, 1280]) {
   for (const en of [false, true]) {
-    test(`${en ? "English" : "Chinese"} Sponsor Kit edits, copies, downloads and resets an evidence-bounded introduction at ${width}px`, async ({ page, context, baseURL }) => {
+    test(`${en ? "English" : "Chinese"} Sponsor Kit edits, copies, downloads, resets and drafts outreach at ${width}px`, async ({ page, context, baseURL }) => {
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("dialog", dialog => void dialog.accept());
@@ -17,6 +17,7 @@ for (const width of [320, 375, 768, 1280]) {
       if (en) await button("切換語言").click();
       const start = page.getByRole("textbox", { name: en ? "What would you like to ask?" : "想問甚麼？", exact: true });
       await start.fill(en ? "Keep my unsent idea" : "保留我未送出的想法");
+      const unsentDraft = await start.inputValue();
       const snapshot = page.getByRole("region", { name: en ? "Your growth snapshot" : "你的成長快照" });
       const toggle = snapshot.getByRole("button", { name: new RegExp(en ? "Sponsor kit.*Draft · 3/4 evidence items ready" : "品牌合作簡介.*草稿 · 已齊備 3/4 項證明") });
       await expect(toggle).toBeVisible();
@@ -42,8 +43,30 @@ for (const width of [320, 375, 768, 1280]) {
       await snapshot.getByRole("button", { name: en ? "Reset" : "還原建議", exact: true }).click();
       await expect(editor).toHaveValue(suggested);
       await expect(snapshot.getByRole("status")).toHaveCount(0);
-      expect(errors).toEqual([]);
+      await editor.fill(own);
+      await snapshot.getByRole("button", { name: en ? "Draft outreach in Studio" : "請 Studio 幫我寫合作邀請", exact: true }).click();
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      const outreachPrompt = await start.inputValue();
+      expect(outreachPrompt).toContain(unsentDraft + String.fromCharCode(10) + (en ? "Help me draft a short, honest sponsor outreach message" : "請幫我寫一段簡短、真實嘅品牌合作邀請訊息"));
+      expect(outreachPrompt).toContain(own);
+      expect(outreachPrompt).toContain(en ? "Unresolved evidence gaps: Verified social account." : "尚未齊備嘅證明：已驗證社群帳號。");
+      await button(en ? "Undo" : "還原").click();
+      await expect(start).toHaveValue(unsentDraft);
+      await toggle.click();
+      await expect(editor).toHaveValue(own);
       expect(await snapshot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await snapshot.getByRole("button", { name: en ? "Draft outreach in Studio" : "請 Studio 幫我寫合作邀請", exact: true }).click();
+      await expect(start).toHaveValue(outreachPrompt);
+      await start.press("Enter");
+      const answer = page.locator(".cs-answer").last();
+      await expect(answer).toBeVisible({ timeout: 15000 });
+      await expect(answer).toContainText(en ? "Sponsor outreach draft · working copy" : "品牌合作邀請 · 工作草稿");
+      await expect(answer).toContainText(en ? "[brand name]" : "[品牌名稱]");
+      await expect(answer).toContainText(en ? "Resolve the outstanding evidence first: Verified social account." : "先處理尚未齊備嘅證明：已驗證社群帳號。");
+      await expect(answer).toContainText("186");
+      await expect(answer).not.toContainText("islandcoffee.hk");
+      expect(page.url()).toContain("?c=");
+      expect(errors).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
   }

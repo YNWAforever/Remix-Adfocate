@@ -17,6 +17,21 @@ function platformLabel(platform: "instagram" | "threads", en: boolean): string {
 }
 function count(value: number, en: boolean): string { return value.toLocaleString(en ? "en-HK" : "zh-HK"); }
 
+/** Builds an editable outreach request from the creator's current introduction. Never sends or contacts a brand. */
+export function sponsorOutreachPrompt(intro: string, locale: GrowthCoachLocale, concerns: readonly string[] = []): string | null {
+  const current = intro.trim();
+  if (!current) return null;
+  const en = locale === "en";
+  const gaps = [...new Set(concerns.map(value => Array.from(value.trim()).slice(0, 80).join("")).filter(Boolean))].slice(0, 6);
+  const gapLine = gaps.length
+    ? en
+      ? `\nUnresolved evidence gaps: ${gaps.join("; ")}. Do not claim these are complete or invent details to fill them.`
+      : `\n尚未齊備嘅證明：${gaps.join("、")}。唔好當呢啲證明已完成，亦唔好自行補上資料。`
+    : "";
+  return en
+    ? `Help me draft a short, honest sponsor outreach message in Creator Studio. Ask me for the target brand and collaboration goal before adding details. Use only the sponsor introduction below and do not invent rates, budgets, audience size, performance results or guarantees. I will review and send the message myself.${gapLine}\n\nSponsor introduction:\n${current}`
+    : `請幫我寫一段簡短、真實嘅品牌合作邀請訊息，先問我目標品牌同合作目的。只使用以下品牌合作簡介嘅資料，唔好自行加入收費、預算、受眾規模、成效或保證。我會自己核對同發送。${gapLine}\n\n品牌合作簡介：\n${current}`;
+}
 /**
  * Builds an editable introduction from only verified, fresh overview facts.
  * Missing and stale evidence is surfaced to the creator and omitted from the draft.
