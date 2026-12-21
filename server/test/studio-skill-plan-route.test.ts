@@ -1074,6 +1074,34 @@ describe("signed Skill Planner routes", () => {
     expect(body.plan_results).toBeUndefined();
     expect(planProvider.chat).not.toHaveBeenCalled();
     expect(executor.chat.mock.calls[0][0].tools?.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(STUDIO_TOOL_DEFS.map(tool => tool.function.name));
+    expect(executor.chat.mock.calls[0][0].sessionId).toBe(CONVERSATION);
     expect(fixture.rpcCalls.map(call => call.name)).toEqual(["reserve_assistant_request", "claim_assistant_request", "save_assistant_turn"]);
+  });
+
+  it("uses the request id as the provider session when ordinary chat has no conversation", async () => {
+    setup();
+    const executor = mockProvider([{ content: "General reply", toolCalls: [] }]);
+    const app = makeApp(executor.provider, planner().provider);
+    const response = await post(app, "/chat", {
+      message: "General question", client_request_id: CHAT_REQUEST, locale: "en",
+    });
+    expect(response.status).toBe(200);
+    expect((await response.json() as Row).answer).toBe("General reply");
+    expect(executor.chat.mock.calls[0][0].sessionId).toBe(CHAT_REQUEST);
+  });
+
+  it("keeps the conversation provider session on the streaming Studio endpoint", async () => {
+    setup();
+    const executor = mockProvider([{ content: "Streamed answer", toolCalls: [] }]);
+    const app = makeApp(executor.provider, planner().provider);
+    const response = await post(app, "/chat/stream", {
+      message: "Streamed question", client_request_id: CHAT_REQUEST, conversation_id: CONVERSATION, locale: "en",
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const stream = await response.text();
+    expect(stream).toContain("event: done");
+    expect(stream).toContain('"answer":"Streamed answer"');
+    expect(executor.chat.mock.calls[0][0].sessionId).toBe(CONVERSATION);
   });
 });

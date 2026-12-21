@@ -583,7 +583,7 @@ export function assistantRoutes(testProvider?: AssistantProvider, testPlanProvid
           },
           {
             ...(assistantProvider ? { provider: assistantProvider } : {}),
-            ...(planConfirmation && input.conversationId ? { providerSessionId: input.conversationId } : {}),
+            providerSessionId: input.conversationId ?? input.requestId,
             ...(approvedPlan ? { approvedPlan } : {}),
             signal,
             onProgress: reportProgress,
