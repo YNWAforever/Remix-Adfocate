@@ -377,11 +377,11 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
 // One instance per tab load. No network fallback, storage, authentication or real writes.
 export function createReviewClient(): StudioReviewClient {
   const growthExperiment = createReviewGrowthExperimentClient();
-  const growthExperimentThread = createReviewGrowthExperimentThread(growthExperiment);
+  const memory = createReviewMemoryClient();
+  const growthExperimentThread = createReviewGrowthExperimentThread(growthExperiment, memory);
   const revisionChecklist = createReviewRevisionChecklistClient();
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
-  const memory = createReviewMemoryClient();
   const campaign = createReviewCampaignClient();
   const campaignPlan = createReviewCampaignPlanClient();
   const plan = createReviewPlanClient(

@@ -16,11 +16,12 @@ manual outcome in tab-local history. The merged preview slices also include a
 mission and fresh performance facts, plus a confirmed-experiment handoff to the
 same chat composer that preserves unsent text. The preview-only **Before you
 resubmit** checklist for active reviewer-requested changes is also merged.
-Reflection notes, compact completed-experiment history and one-step outcome undo
-are merged. This branch keeps an active experiment actionable inside the same
-preview chat thread. Official Muse entitlement, a live adapter, private asset
-storage and a production review UI remain unverified or unimplemented. No
-external provider is enabled or called.
+Reflection notes, compact completed-experiment history, one-step outcome undo and
+the in-thread experiment companion are merged. This branch adds explicit saving
+of the latest experiment reflection into the existing brand memory client.
+Official Muse entitlement, a live adapter, private asset storage and a production
+review UI remain unverified or unimplemented. No external provider is enabled or
+called.
 
 ## Product direction
 
@@ -212,6 +213,20 @@ outcome, completion time and reflection and removes it from history. A failed un
 leaves the recorded result in history so the creator can retry. After a successful
 undo, recording the outcome again creates a fresh completion. Undo is limited to
 the latest completed outcome and does not edit older history entries.
+
+When a memory client is supplied, the latest saved reflection also offers **Save
+to brand memory / 記住這個發現**. Saving is explicit and uses the existing
+`MemoryHubClient.create` contract with category selection through
+`memoryCategoryFor`, `sourceKind: "manual"` and a request ID bound to the
+experiment and reflection text so a retry reuses the same request. In the preview
+this adds an entry to the existing tab-local Memory Hub, which future preview
+replies may read through the active brand memories. The UI distinguishes a saved
+entry, an entry already present, full memory and a failed save. A failed save
+leaves the reflection and recorded result intact for retry, while a full store
+asks the creator to tidy Memory Hub first. **Undo result** removes the reflection
+from the experiment record but does not delete a memory that was separately
+saved. This slice adds no memory schema change, new source kind or production
+write path.
 
 In preview chat threads, an active experiment also appears as a compact collapsed
 companion inside the composer above the message field. It renders only while the

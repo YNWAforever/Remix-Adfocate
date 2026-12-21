@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, FlaskConical, Undo2, X } from "lucide-react";
+import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { memoryCategoryFor, type MemoryHubClient } from "@/lib/studio/memory";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import {
   growthExperimentStudioPrompt,
@@ -14,6 +16,7 @@ import { useStudioText } from "./StudioPrimitives";
 import "./growth-experiment.css";
 
 type ErrorCode = "load" | "confirm" | "complete" | "undo" | null;
+type RememberStatus = "saving" | "saved" | "duplicate" | "limit" | "failed";
 const EMPTY: GrowthExperimentState = { active: null, history: [] };
 function outcomeLabel(outcome: GrowthExperimentOutcome, en: boolean): string {
   if (outcome === "better") return en ? "Better" : "好咗";
@@ -27,12 +30,13 @@ function completedDate(value: string | null): string {
 }
 
 /** Disconnected preview capability. Production renders nothing unless an approved experiment client is supplied. */
-export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, placement = "home" }: {
+export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, placement = "home", memory }: {
   overview: CreatorGrowthOverview;
   client: GrowthExperimentClient;
   brandId: string | null;
   onAsk: (prompt: string) => boolean | void;
   placement?: "home" | "thread";
+  memory?: MemoryHubClient;
 }) {
   const thread = placement === "thread";
   const tx = useStudioText();
@@ -51,13 +55,15 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
   const [reflection, setReflection] = useState("");
   const [notice, setNotice] = useState(false);
   const [completedHere, setCompletedHere] = useState(false);
+  const [rememberState, setRememberState] = useState<{ key: string; status: RememberStatus } | null>(null);
   const [error, setError] = useState<ErrorCode>(null);
   const request = useRef<{ fingerprint: string; id: string } | null>(null);
+  const rememberRequest = useRef<{ fingerprint: string; id: string } | null>(null);
   const suggestion = suggestions.find(item => item.goal === selectedGoal) ?? suggestions[0];
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null); setOpen(false); setOutcomeMode(false); setReflection(""); setNotice(false); setCompletedHere(false); request.current = null; setSelectedGoal(null);
+    setLoading(true); setError(null); setOpen(false); setOutcomeMode(false); setReflection(""); setNotice(false); setCompletedHere(false); setRememberState(null); request.current = null; rememberRequest.current = null; setSelectedGoal(null);
     void client.read(brandId).then(next => { if (active) { setState(next); setLoading(false); } }).catch(() => { if (active) { setState(EMPTY); setLoading(false); setError("load"); } });
     return () => { active = false; };
   }, [client, brandId]);
@@ -86,6 +92,8 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
       request.current = null;
       setNotice(false);
       setCompletedHere(false);
+      setRememberState(null);
+      rememberRequest.current = null;
     } catch { setError("confirm"); } finally { setBusy(false); }
   }
   async function complete(outcome: GrowthExperimentOutcome) {
@@ -97,9 +105,25 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
       setReflection("");
       setNotice(false);
       setCompletedHere(thread);
+      setRememberState(null);
+      rememberRequest.current = null;
       setSelectedGoal(null);
       if (suggestions[0]) setAction(suggestions[0].action);
     } catch { setError("complete"); } finally { setBusy(false); }
+  }
+  async function rememberReflection(id: string, value: string) {
+    if (!memory || rememberState?.status === "saving") return;
+    const fingerprint = `${id}:${value}`;
+    if (rememberRequest.current?.fingerprint !== fingerprint) rememberRequest.current = { fingerprint, id: crypto.randomUUID() };
+    setRememberState({ key: fingerprint, status: "saving" });
+    try {
+      await memory.create({ requestId: rememberRequest.current.id, brandId, text: value, category: memoryCategoryFor(value), sourceKind: "manual" });
+      setRememberState({ key: fingerprint, status: "saved" });
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "DUPLICATE_MEMORY") setRememberState({ key: fingerprint, status: "duplicate" });
+      else if (error instanceof ApiError && error.code === "MEMORY_LIMIT") setRememberState({ key: fingerprint, status: "limit" });
+      else setRememberState({ key: fingerprint, status: "failed" });
+    }
   }
   async function undoOutcome() {
     const latest = state.history[0];
@@ -111,6 +135,8 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
       setReflection("");
       setSelectedGoal(null);
       setCompletedHere(false);
+      setRememberState(null);
+      rememberRequest.current = null;
       setNotice(true);
     } catch { setError("undo"); } finally { setBusy(false); }
   }
@@ -121,6 +147,8 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
   if (error === "load" && !active) return null;
   const last = state.history[0] ?? null;
   const threadResult = thread && !active && completedHere ? last : null;
+  const reflectionKey = last?.reflection ? `${last.id}:${last.reflection}` : "";
+  const rememberStatus: RememberStatus | "idle" = rememberState?.key === reflectionKey ? rememberState.status : "idle";
   const older = state.history.slice(1);
   const errorMessage = error === "confirm"
     ? tx("未能確認實驗，你嘅修改仍然保留。再試一次就可以。", "Could not confirm the experiment. Your edit is still here, so you can try again.")
@@ -170,7 +198,16 @@ export function GrowthExperimentCapsule({ overview, client, brandId, onAsk, plac
             <p className="cs-exp-recorded" role="status"><Check aria-hidden="true"/><span>{tx("已記錄結果", "Result recorded")} · {outcomeLabel(last.outcome ?? "unsure", en)} · {last.title}</span></p>
             <button type="button" className="cs-exp-secondary cs-exp-undo-result" disabled={busy} onClick={() => void undoOutcome()}><Undo2 aria-hidden="true"/>{tx("復原結果", "Undo result")}</button>
           </div>
-          {last.reflection && <p className="cs-exp-reflection-note">{last.reflection}</p>}
+          {last.reflection && <div className="cs-exp-reflection-box">
+            <p className="cs-exp-reflection-note">{last.reflection}</p>
+            {memory && <div className="cs-exp-remember-row">
+              {rememberStatus === "saved" || rememberStatus === "duplicate"
+                ? <span className="cs-exp-remembered" aria-live="polite"><Check aria-hidden="true"/>{rememberStatus === "saved" ? tx("已加入品牌記憶", "Saved to brand memory") : tx("已在品牌記憶", "Already in brand memory")}</span>
+                : <button type="button" className="cs-exp-secondary cs-exp-remember-button" disabled={rememberStatus === "saving"} onClick={() => void rememberReflection(last.id, last.reflection!)}>{rememberStatus === "saving" ? tx("儲存中…", "Saving…") : rememberStatus === "failed" ? tx("再試一次", "Try again") : tx("記住這個發現", "Save to brand memory")}</button>}
+            </div>}
+            {rememberStatus === "limit" && <p className="cs-exp-error" role="alert">{tx("品牌記憶已滿，請先整理 Memory Hub。", "Brand memory is full. Tidy it in Memory Hub first.")}</p>}
+            {rememberStatus === "failed" && <p className="cs-exp-error" role="alert">{tx("未能儲存到品牌記憶，結果仍然保留。", "Could not save to brand memory. Your result is still here.")}</p>}
+          </div>}
         </div>}
         {!thread && older.length > 0 && <section className="cs-exp-history" aria-label={tx("過去實驗", "Past experiments")}>
           <h4>{tx("過去實驗", "Past experiments")}</h4>

@@ -2637,7 +2637,7 @@ it("carries the current campaign plan into a new shooting outline and leaves lat
 });
 it("keeps an active growth experiment actionable inside the same chat thread", async () => {
   const review = createReviewClient();
-  if (!review.growthExperiment) throw new Error("Missing review growth experiment client");
+  if (!review.growthExperiment || !review.memory) throw new Error("Missing review growth or memory client");
   const overview = createSampleGrowthOverview();
   const suggestion = suggestGrowthExperiments(overview, "zh-HK")[0];
   await review.growthExperiment.confirm({
@@ -2671,9 +2671,13 @@ it("keeps an active growth experiment actionable inside the same chat thread", a
   expect(screen.getByText("多咗人問產品詳情。")).toBeVisible();
   expect(screen.queryByRole("radio", { name: /建議先試/ })).toBeNull();
   expect(threadComposer).toHaveValue("保留跟進筆記");
+  fireEvent.click(screen.getByRole("button", { name: "記住這個發現" }));
+  expect(await screen.findByText("已加入品牌記憶")).toBeVisible();
+  expect((await review.memory.list(null)).memories.some(memory => memory.text === "多咗人問產品詳情。" && memory.sourceKind === "manual")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
   expect(threadComposer).toHaveValue("保留跟進筆記");
+  expect((await review.memory.list(null)).memories.some(memory => memory.text === "多咗人問產品詳情。")).toBe(true);
 });
 
 describe("growth coach query states", () => {

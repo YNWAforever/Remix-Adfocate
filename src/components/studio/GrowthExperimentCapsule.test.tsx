@@ -2,16 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import { createReviewGrowthExperimentClient } from "@/studio-review/growthExperiment";
+import { createReviewMemoryClient } from "@/studio-review/memory";
+import { ApiError } from "@/lib/api";
+import type { MemoryHubClient } from "@/lib/studio/memory";
 import { GrowthExperimentCapsule } from "./GrowthExperimentCapsule";
 
 const state = vi.hoisted(() => ({ lang: "zh" }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ lang: state.lang }) }));
 beforeEach(() => { cleanup(); state.lang = "zh"; });
 
-async function openCapsule(client = createReviewGrowthExperimentClient(), brandId: string | null = null) {
+async function openCapsule(client = createReviewGrowthExperimentClient(), brandId: string | null = null, memory?: MemoryHubClient) {
   const overview = createSampleGrowthOverview();
   const ask = vi.fn();
-  render(<GrowthExperimentCapsule overview={overview} client={client} brandId={brandId} onAsk={ask}/>);
+  render(<GrowthExperimentCapsule overview={overview} client={client} brandId={brandId} onAsk={ask} memory={memory}/>);
   const toggle = await screen.findByRole("button", { name: /下一個小實驗/ });
   fireEvent.click(toggle);
   return { client, toggle, overview, ask };
@@ -116,6 +119,78 @@ describe("GrowthExperimentCapsule", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗 · 先處理一項審核修改");
     expect(screen.getByText("多咗人問產品詳情。")).toBeVisible();
     expect((await client.read(null)).history[0].reflection).toBe("多咗人問產品詳情。");
+  });
+
+  it("saves the latest reflection explicitly to brand memory and keeps it after outcome undo", async () => {
+    const memory = createReviewMemoryClient();
+    await openCapsule(createReviewGrowthExperimentClient(), null, memory);
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "受眾喜歡手沖咖啡示範。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗"));
+    fireEvent.click(screen.getByRole("button", { name: "記住這個發現" }));
+    expect(await screen.findByText("已加入品牌記憶")).toBeVisible();
+    expect((await memory.list(null)).memories.some(memory => memory.text === "受眾喜歡手沖咖啡示範。" && memory.category === "audience" && memory.sourceKind === "manual")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "復原結果" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("結果已復原，實驗繼續追蹤。"));
+    expect((await memory.list(null)).memories.some(memory => memory.text === "受眾喜歡手沖咖啡示範。")).toBe(true);
+  });
+
+  it("retries a failed reflection memory save with the same request id", async () => {
+    const base = createReviewMemoryClient();
+    let fails = true;
+    const create = vi.fn(async (input: Parameters<typeof base.create>[0]) => {
+      if (fails) { fails = false; throw new Error("temporary"); }
+      return base.create(input);
+    });
+    await openCapsule(createReviewGrowthExperimentClient(), null, { ...base, create });
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "有觀眾問手沖步驟。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗"));
+    fireEvent.click(screen.getByRole("button", { name: "記住這個發現" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("結果仍然保留");
+    expect(screen.getByRole("button", { name: "再試一次" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+    expect(await screen.findByText("已加入品牌記憶")).toBeVisible();
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[0][0].requestId).toBe(create.mock.calls[1][0].requestId);
+    expect(create.mock.calls[0][0]).toMatchObject({ brandId: null, sourceKind: "manual", text: "有觀眾問手沖步驟。" });
+  });
+
+  it("shows an existing memory instead of saving a duplicate reflection", async () => {
+    const memory = createReviewMemoryClient();
+    await memory.create({ requestId: "seed-reflection", brandId: null, text: "已有觀察。", category: "preference", sourceKind: "manual" });
+    await openCapsule(createReviewGrowthExperimentClient(), null, memory);
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "已有觀察。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗"));
+    fireEvent.click(screen.getByRole("button", { name: "記住這個發現" }));
+    expect(await screen.findByText("已在品牌記憶")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
+  });
+
+  it("explains when brand memory is full and keeps the reflection result", async () => {
+    const base = createReviewMemoryClient();
+    const memory: MemoryHubClient = { ...base, create: async () => { throw new ApiError(409, "MEMORY_LIMIT", "Memory limit reached"); } };
+    await openCapsule(createReviewGrowthExperimentClient(), null, memory);
+    fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
+    expect(await screen.findByText("追蹤中")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "新觀察。" } });
+    fireEvent.click(screen.getByRole("button", { name: "好咗" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗"));
+    fireEvent.click(screen.getByRole("button", { name: "記住這個發現" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("品牌記憶已滿");
+    expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
+    expect(screen.getByRole("button", { name: "記住這個發現" })).toBeVisible();
   });
 
   it("undoes the latest recorded outcome and restores the active experiment", async () => {
