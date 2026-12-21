@@ -4,13 +4,27 @@
  *  timeout/abort, parse error) so callers keep their templated text; they never throw into
  *  the request path. */
 
+import { randomUUID } from "node:crypto";
 import type { Hook } from "./hookGen.js";
 
 const VERCEL_AI_GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
 const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
 export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+export const OPENCODE_GO_DEFAULT_MODEL = "deepseek-v4.1-flash";
 const OPENCODE_GO_ASSISTANT_USER_AGENT = "Adfocate-Studio-Assistant/1.0";
+
+function openCodeHeaders(baseUrl: string, sessionId?: string): Readonly<Record<string, string>> {
+  if (baseUrl !== OPENCODE_GO_BASE_URL) return {};
+  const session = sessionId?.trim() || randomUUID();
+  if (session.length > 128 || /[\s\r\n]/.test(session)) {
+    throw new Error("OpenCode Go requires a valid session ID in x-opencode-session.");
+  }
+  return {
+    "User-Agent": OPENCODE_GO_ASSISTANT_USER_AGENT,
+    "x-opencode-session": session,
+  };
+}
 
 /**
  * Log a provider's refusal so it can be diagnosed from the runtime logs: status, host, model
@@ -55,10 +69,17 @@ export function chatEndpoint(): AiEndpoint {
   const explicit = setting("AI_BASE_URL");
   const url = baseUrl(explicit);
   const vercel = url === VERCEL_AI_GATEWAY;
+  const openCode = url === OPENCODE_GO_BASE_URL;
+  const key = openCode
+    ? setting("OPENCODE_GO_API_KEY") ?? setting("OPENCODE_API_KEY") ?? setting("AI_API_KEY")
+    : setting("AI_API_KEY");
+  const model = openCode
+    ? setting("OPENCODE_GO_MODEL") ?? setting("AI_MODEL") ?? OPENCODE_GO_DEFAULT_MODEL
+    : setting("AI_MODEL") ?? (vercel ? setting("AI_GATEWAY_MODEL") : undefined) ?? DEFAULT_MODEL;
   return {
     baseUrl: url ?? "",
-    key: !url ? undefined : (explicit ? setting("AI_API_KEY") : undefined) ?? (vercel ? setting("AI_GATEWAY_API_KEY") : undefined),
-    model: setting("AI_MODEL") ?? (vercel ? setting("AI_GATEWAY_MODEL") : undefined) ?? DEFAULT_MODEL,
+    key: !url ? undefined : (explicit ? key : undefined) ?? (vercel ? setting("AI_GATEWAY_API_KEY") : undefined),
+    model,
   };
 }
 
@@ -109,7 +130,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages: [{ role: "system", content: sys }, { role: "user", content: user }],
@@ -170,7 +191,7 @@ export async function enhanceHooks(input: {
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages: [{ role: "system", content: sys }, { role: "user", content: user }],
@@ -248,7 +269,7 @@ export async function embedTexts(texts: string[], signal?: AbortSignal): Promise
   const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: texts }),
   });
   if (!res.ok) {
@@ -280,6 +301,7 @@ export async function chatCompleteAt(
     method: "POST",
     signal: opts.signal,
     headers: {
+      ...openCodeHeaders(endpoint.baseUrl),
       ...(opts.headers ?? {}),
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
@@ -372,8 +394,7 @@ export async function chatComplete(
       ...request,
       headers: {
         ...request.headers,
-        "User-Agent": OPENCODE_GO_ASSISTANT_USER_AGENT,
-        "x-opencode-session": session,
+        ...openCodeHeaders(endpoint.baseUrl, session),
       },
     });
   }
