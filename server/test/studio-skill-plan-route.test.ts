@@ -1089,4 +1089,19 @@ describe("signed Skill Planner routes", () => {
     expect((await response.json() as Row).answer).toBe("General reply");
     expect(executor.chat.mock.calls[0][0].sessionId).toBe(CHAT_REQUEST);
   });
+
+  it("keeps the conversation provider session on the streaming Studio endpoint", async () => {
+    setup();
+    const executor = mockProvider([{ content: "Streamed answer", toolCalls: [] }]);
+    const app = makeApp(executor.provider, planner().provider);
+    const response = await post(app, "/chat/stream", {
+      message: "Streamed question", client_request_id: CHAT_REQUEST, conversation_id: CONVERSATION, locale: "en",
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    const stream = await response.text();
+    expect(stream).toContain("event: done");
+    expect(stream).toContain('"answer":"Streamed answer"');
+    expect(executor.chat.mock.calls[0][0].sessionId).toBe(CONVERSATION);
+  });
 });

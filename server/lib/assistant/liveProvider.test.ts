@@ -63,6 +63,41 @@ describe("live assistant provider routing", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("sends the OpenCode session headers on streamed Studio replies", async () => {
+    Object.assign(process.env, {
+      AI_BASE_URL: "https://opencode.ai/inference/go/openai/v1",
+      AI_API_KEY: "opencode-test-key",
+    });
+    const chunks = [
+      'data: {"choices":[{"delta":{"content":"你"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"好"}}]}\n\n',
+      "data: [DONE]\n\n",
+    ];
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () =>
+      new Response(new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
+          controller.close();
+        },
+      }), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const deltas: string[] = [];
+    const reply = await liveProvider.chat({
+      messages: [{ role: "user", content: "你好" }],
+      tools: [],
+      sessionId: "conversation-session-stream-1",
+      onDelta: text => { deltas.push(text); },
+    });
+    expect(deltas.join("")).toBe("你好");
+    expect(reply).toMatchObject({ content: "你好", toolCalls: [] });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init?.headers).toMatchObject({
+      "User-Agent": "Adfocate-Studio-Assistant/1.0",
+      "x-opencode-session": "conversation-session-stream-1",
+    });
+    expect(JSON.parse(String(init?.body)).stream).toBe(true);
+  });
+
   it("keeps other OpenAI-compatible providers on the ordinary header path", async () => {
     Object.assign(process.env, {
       AI_BASE_URL: "https://llm.example.com/v1",
