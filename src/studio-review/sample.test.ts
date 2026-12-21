@@ -565,6 +565,13 @@ it.each([
     const expected = index === 0 ? performance : index === 1 ? feedback : index === 2 ? sponsor : signals;
     for (const pattern of expected) expect(answer).toMatch(pattern);
   }
+  const comparison = await reply({conversation_id:result.conversation_id,locale,message:locale === "en"
+    ? "My note says 9000 views\nCompare comments on my latest 3 posts with the previous 3. Use the median per post and suggest one thing to try next."
+    : "我有 9000 次觀看\n比較我最近 3 篇貼文同之前 3 篇嘅留言中位數，建議下一篇可以試嘅一個改動。"});
+  expect(comparison.answer).toContain(locale === "en" ? "7 more comments per post" : "每篇多 7 個留言");
+  expect(comparison.answer).toMatch(/18.*11/s);
+  expect(comparison.answer).toContain(locale === "en" ? "one specific question" : "一個具體問題");
+  expect(comparison.answer).not.toContain("9000");
   const stats = await reply({conversation_id:result.conversation_id,locale,message:prompts[0]});
   expect(stats.answer).not.toMatch(/discount|guarantee|\d+ reach|\d+ views/i);
 });

@@ -12,6 +12,7 @@ import {
   type StudioPlan,
 } from "@/lib/studio/skillPlan";
 import type { CampaignContext } from "@/lib/planning/campaignContext";
+import { requestedComparison } from "./growthCoach";
 
 type CompletePlanTurn = (input: {
   conversationId: string;
@@ -39,7 +40,7 @@ function runFingerprint(input: PlanRunInput) {
 }
 
 function proposal(input: PlanProposalInput): StudioPlan | null {
-  if (DIRECT_HANDOFF.test(input.message)) return null;
+  if (DIRECT_HANDOFF.test(input.message) || requestedComparison(input.message)) return null;
   const en = input.locale === "en";
   const message = input.message;
   const steps: SkillPlanStep[] = [];

@@ -19,10 +19,10 @@ resubmit** checklist for active reviewer-requested changes is also merged.
 Reflection notes, compact completed-experiment history, one-step outcome undo,
 the in-thread experiment companion, explicit reflection saving into brand memory
 and the editable Sponsor Kit outreach handoff with its draft-only scripted
-working copy are merged. This branch keeps the reviewer-change checklist
-available inside the checklist-launched chat thread. Official Muse entitlement, a
-live adapter, private asset storage and a production review UI remain unverified
-or unimplemented. No external provider is enabled or called.
+working copy and the in-thread reviewer checklist are merged. This branch adds a
+compact comparison of the latest three posts with the previous three. Official
+Muse entitlement, a live adapter, private asset storage and a production review
+UI remain unverified or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -82,6 +82,27 @@ state. Failed or stale data asks the creator to sync again before comparing new
 posts. Rate-limited data asks them to wait for the limit to reset. Pending data
 explains that the refresh is still processing. Missing synced evidence stays
 unknown rather than being called fresh or stale.
+
+When the featured snapshot is fresh and contains six posts with distinct dates
+and complete like and comment counts, the overview also returns a comparison of
+the newest three posts with the preceding three. Posts are ordered by date, not
+by the provider's array order. Each group reports the median likes, comments and
+combined interactions per post, plus the Hong Kong date range. The medians are
+calculated separately, so likes and comments are not added together after taking
+each median. Missing dates, duplicate dates, future dates, incomplete counts or
+a stale snapshot omit the comparison. The existing top-post summary remains.
+
+The successful scan time, rather than a later account update time, dates the
+stored posts. A connected account with no usable posts asks the creator to sync
+instead of asking them to connect again.
+
+The performance row gains a **Compare / 比較** control only when that comparison
+is available. Expanding it shows the account, one metric at a time, and the two
+group medians. **Ask what to try next / 請 Studio 建議下一步** appends an editable
+question for the selected metric and keeps any unsent draft. The preview reply
+uses the sample comparison and does not treat the creator's other draft text as
+instructions. The comparison is descriptive. Newer posts have had less time to
+collect reactions, and six posts do not establish why the numbers changed.
 
 ### Mission feedback
 

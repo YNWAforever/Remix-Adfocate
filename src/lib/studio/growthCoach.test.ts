@@ -38,6 +38,47 @@ const input = (overrides: Partial<GrowthCoachInput> = {}): GrowthCoachInput => (
 });
 
 describe("creator growth overview", () => {
+  it("compares the newest three posts with the preceding three by date, not provider order", () => {
+    const posts = [...account.recentPosts].reverse();
+    const overview = buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts: posts }] }));
+    expect(overview.performance.featured?.comparison).toEqual({
+      statistic: "median_per_post", postsPerGroup: 3,
+      latest: { start: "2026-12-14", end: "2026-12-18", likes: 96, comments: 18, interactions: 114 },
+      previous: { start: "2026-12-07", end: "2026-12-12", likes: 70, comments: 11, interactions: 82 },
+    });
+    expect(overview.performance.featured?.medianInteractions).toBe(83);
+    expect(posts[0].likeCount).toBe(42);
+  });
+
+  it("takes the median after adding each post's counts and uses Hong Kong calendar days", () => {
+    const recentPosts = account.recentPosts.slice(0, 6).map((post, i) => ({
+      postedAt: i === 0 ? "2026-12-18T20:30:00Z" : post.postedAt,
+      likeCount: [70, 0, 2, 0, 0, 0][i], commentCount: [0, 80, 3, 0, 0, 0][i],
+    }));
+    const overview = buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts }] }));
+    expect(overview.performance.featured?.comparison).toMatchObject({
+      latest: { end: "2026-12-19", likes: 2, comments: 3, interactions: 70 },
+      previous: { likes: 0, comments: 0, interactions: 0 },
+    });
+  });
+
+  it("does not silently fill gaps with older posts or pool accounts for a comparison", () => {
+    const short = { ...account, recentPosts: account.recentPosts.slice(0, 5) };
+    const mixed = buildCreatorGrowthOverview(input({ accounts: [short, { ...short, handle: "second" }] }));
+    expect(mixed.performance.featured?.comparison).toBeUndefined();
+    for (const patch of [{ postedAt: null }, { postedAt: "2026-12-21T00:00:00Z" },
+      { postedAt: account.recentPosts[1].postedAt }, { commentCount: null }, { likeCount: -1 }]) {
+      const recentPosts = [{ ...account.recentPosts[0], ...patch }, ...account.recentPosts.slice(1)];
+      const overview = buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts }] }));
+      expect(overview.performance.featured?.comparison).toBeUndefined();
+    }
+    const stale = buildCreatorGrowthOverview(input({ generatedAt: "2026-12-25T09:00:00Z" }));
+    expect(stale.performance.featured?.comparison).toBeUndefined();
+    expect(stale.performance.featured?.topPost.interactions).toBe(186);
+    const failed = buildCreatorGrowthOverview(input({ accounts: [{ ...account, syncStatus: "failed" }] }));
+    expect(failed.performance.featured?.comparison).toBeUndefined();
+  });
+
   it("turns recent visible likes and comments into a bounded comparison with honest metrics", () => {
     const overview = buildCreatorGrowthOverview(input());
     expect(overview.performance).toMatchObject({
@@ -120,6 +161,8 @@ describe("creator growth overview", () => {
     const noPosts = buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts: [] }] }));
     expect(noPosts.performance).toMatchObject({ state: "unavailable", accountsConnected: 1, featured: null });
     expect(growthCoachCopy(noPosts, "en").performance.answer).toContain("connected");
+    expect(growthCoachCopy(noPosts, "en").performance.headline).toMatch(/sync/i);
+    expect(growthCoachCopy(noPosts, "zh-HK").performance.headline).toMatch(/同步/);
     const none = buildCreatorGrowthOverview(input({ accounts: [] }));
     expect(none.performance.accountsConnected).toBe(0);
     expect(growthCoachCopy(none, "zh-HK").performance.answer).toContain("仲未連接社群帳號");

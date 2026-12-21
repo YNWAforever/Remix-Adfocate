@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { ChevronRight, Handshake, LoaderCircle, MessageSquare, Radar, RefreshCw, Sparkles, TrendingUp } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { growthCoachCopy, type CreatorGrowthOverview, type GrowthCoachTopic } from "@/lib/studio/growthCoach";
+import { growthCoachCopy, growthPerformanceFreshness, type CreatorGrowthOverview, type GrowthCoachTopic } from "@/lib/studio/growthCoach";
+import { PostComparison } from "./PostComparison";
 import { useStudioText } from "./StudioPrimitives";
 import "./growth-coach.css";
 
@@ -15,13 +16,15 @@ const BASE_TOPICS: readonly GrowthCoachTopic[] = ["performance", "feedback", "sp
 
 export function GrowthCoachCard({ overview, onAsk, footer }: {
   overview: CreatorGrowthOverview;
-  onAsk: (prompt: string) => void;
+  onAsk: (prompt: string) => boolean | void;
   footer?: ReactNode;
 }) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const locale = lang === "en" ? "en" : "zh-HK";
   const copy = growthCoachCopy(overview, locale);
+  const featured = overview.performance.featured;
+  const comparison = growthPerformanceFreshness(overview).state === "fresh" ? featured?.comparison : undefined;
   const signalLocale = locale === "en" ? "en-HK" : "zh-HK";
   const topics = overview.signals.state === "available" && overview.signals.items.some(item => item.locale === signalLocale && !item.stale)
     ? [...BASE_TOPICS, "signals" as const] : BASE_TOPICS;
@@ -34,11 +37,14 @@ export function GrowthCoachCard({ overview, onAsk, footer }: {
       {topics.map(topic => {
         const Icon = ICONS[topic];
         const item = copy[topic];
-        return <button type="button" key={topic} onClick={() => onAsk(item.prompt)}>
+        const row = <button type="button" key={topic} className="cs-coach-topic" onClick={() => onAsk(item.prompt)}>
           <span className="cs-coach-icon" aria-hidden="true"><Icon/></span>
           <span className="cs-coach-copy"><small>{item.label}</small><strong>{item.headline}</strong></span>
           <ChevronRight aria-hidden="true"/>
         </button>;
+        if (topic !== "performance" || !featured || !comparison) return row;
+        return <PostComparison key={`${featured.platform}/${featured.handle}/${featured.syncedAt}`}
+          data={comparison} account={featured} locale={locale} onAsk={onAsk}>{row}</PostComparison>;
       })}
     </div>
     {footer}

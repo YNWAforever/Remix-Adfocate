@@ -10,6 +10,49 @@ import { GrowthCoachCard, GrowthCoachStateCard } from "./GrowthCoachCard";
 beforeEach(() => { cleanup(); state.lang = "zh"; });
 
 describe("GrowthCoachCard", () => {
+  it("lets creators compare one metric at a time without drafting until they ask", () => {
+    state.lang = "en";
+    const ask = vi.fn();
+    render(<GrowthCoachCard overview={createSampleGrowthOverview()} onAsk={ask}/>);
+    const toggle = screen.getByRole("button", { name: "Compare posts" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    const panel = screen.getByRole("region", { name: "Compare posts" });
+    expect(panel).toHaveTextContent("Instagram");
+    expect(panel).toHaveTextContent("@islandcoffee.hk");
+    expect(panel).toHaveTextContent("32 more interactions per post");
+    expect(panel).toHaveTextContent(/Latest 3.*114.*Previous 3.*82/);
+    expect(panel).toHaveTextContent(/median/i);
+    fireEvent.click(within(panel).getByRole("button", { name: "Likes" }));
+    expect(panel).toHaveTextContent("26 more likes per post");
+    fireEvent.click(within(panel).getByRole("button", { name: "Comments" }));
+    expect(panel).toHaveTextContent(/Latest 3.*18.*Previous 3.*11/);
+    expect(ask).not.toHaveBeenCalled();
+    fireEvent.click(within(panel).getByRole("button", { name: "Ask what to try next" }));
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/Compare comments on my latest 3 posts/));
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows losses and ties without division by zero and retires the panel with stale results", () => {
+    state.lang = "en";
+    const sample = createSampleGrowthOverview();
+    const featured = sample.performance.featured!;
+    const zero = { start: "2026-12-12", end: "2026-12-14", interactions: 0, likes: 0, comments: 0 };
+    const comparison = { ...featured.comparison!, latest: zero, previous: { ...zero, start: "2026-12-06", end: "2026-12-09", interactions: 1, comments: 1 } };
+    const overview = { ...sample, performance: { ...sample.performance, featured: { ...featured, comparison } } };
+    const view = render(<GrowthCoachCard overview={overview} onAsk={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button", { name: "Compare posts" }));
+    const panel = screen.getByRole("region", { name: "Compare posts" });
+    expect(panel).toHaveTextContent("1 fewer interaction per post");
+    fireEvent.click(within(panel).getByRole("button", { name: "Likes" }));
+    expect(panel).toHaveTextContent("Same number of likes per post");
+    expect(panel.innerHTML).not.toMatch(/NaN|Infinity/);
+    view.rerender(<GrowthCoachCard overview={{ ...overview, generatedAt: "2026-12-28T01:00:00Z" }} onAsk={vi.fn()}/>);
+    expect(screen.queryByRole("button", { name: "Compare posts" })).toBeNull();
+    expect(panel).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Recent performance/ })).toHaveTextContent("Stale snapshot");
+  });
+
   it("shows the evidence-backed results and asks the matching editable question", () => {
     const overview = createSampleGrowthOverview();
     const ask = vi.fn();

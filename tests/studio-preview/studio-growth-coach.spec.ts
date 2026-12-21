@@ -2,6 +2,48 @@ import { expect, test } from "@playwright/test";
 
 for (const width of [320, 375, 768, 1280]) {
   for (const en of [false, true]) {
+    test(`${en ? "English" : "Chinese"} compares post medians and asks about the selected metric at ${width}px`, async ({ page, baseURL }) => {
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.goto("/creator");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const start = page.getByRole("textbox", { name: en ? "What would you like to ask?" : "想問甚麼？" });
+      const draft = en ? "My mission draft" : "保留我嘅任務草稿";
+      await start.fill(draft);
+      const home = page.url();
+      const title = en ? "Compare posts" : "比較貼文";
+      const compare = button(title);
+      const panel = page.getByRole("region", { name: title });
+      await compare.press("Enter");
+      await expect(panel).toContainText(en ? "32 more interactions per post" : "每篇多 32 次互動");
+      await button(en ? "Likes" : "讚好").click();
+      await expect(panel).toContainText(en ? "26 more likes per post" : "每篇多 26 個讚好");
+      await button(en ? "Comments" : "留言").click();
+      await expect(panel).toContainText(en ? "7 more comments per post" : "每篇多 7 個留言");
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(start).toHaveValue(draft);
+      const ask = button(en ? "Ask what to try next" : "請 Studio 建議下一步");
+      await ask.click();
+      await expect(start).toBeFocused();
+      await expect(start).toHaveValue(en ? /^My mission draft\nCompare comments/ : /^保留我嘅任務草稿\n比較.*留言中位數/);
+      expect(page.url()).toBe(home);
+      await button(en ? "Undo" : "還原").click();
+      await expect(start).toHaveValue(draft);
+      await compare.click();
+      await expect(button(en ? "Comments" : "留言")).toHaveAttribute("aria-pressed", "true");
+      await ask.click();
+      await start.press("Enter");
+      const answer = page.locator(".cs-answer").last();
+      await expect(answer).toContainText(en ? "7 more comments per post" : "每篇多 7 個留言");
+      await expect(answer).toContainText(en ? "one specific question" : "一個具體問題");
+      expect(page.url()).toContain("?c=");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+
     test(`${en ? "English" : "Chinese"} growth snapshot turns stored results into editable questions at ${width}px`, async ({ page, baseURL }) => {
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));

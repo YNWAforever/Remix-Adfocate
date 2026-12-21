@@ -15,7 +15,7 @@ import { createReviewCampaignClient } from "./campaignContext";
 import { createReviewCampaignPlanClient } from "./campaignPlan";
 import { createReviewMemoryClient } from "./memory";
 import { createReviewPlanClient } from "./plan";
-import { createSampleGrowthOverview } from "./growthCoach";
+import { createSampleGrowthOverview, requestedComparison, sampleComparisonReply } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
 import { createReviewGrowthExperimentThread } from "./growthExperimentThread";
 import { createReviewRevisionChecklistClient } from "./revisionChecklist";
@@ -243,6 +243,8 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
   activeMemories: readonly string[] | undefined, campaign: CampaignContext | null,
   confirmedDirection: CampaignPlanDirection | null = null, activeExperiment: GrowthExperimentRecord | null = null) {
   const tx = (zh: string, english: string) => en ? english : zh;
+  const metric = requestedComparison(message);
+  if (metric) return sampleComparisonReply(metric, en ? "en" : "zh-HK");
   if (activeExperiment && /(?:^|\n)(?:Help me carry out this growth experiment in Creator Studio\.|請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。)/.test(message)) {
     return groundedGrowthExperimentReply(activeExperiment, en);
   }

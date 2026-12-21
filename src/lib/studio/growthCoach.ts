@@ -51,6 +51,19 @@ export type GrowthCoachRevisionRequest = Readonly<{
   signals?: Readonly<{ observations: unknown; audiences: readonly GrowthSignalAudience[] }>;
 }>;
 
+export type GrowthPostGroup = Readonly<{
+  start: string;
+  end: string;
+  likes: number;
+  comments: number;
+  interactions: number;
+}>;
+export type GrowthPostComparison = Readonly<{
+  statistic: "median_per_post";
+  postsPerGroup: 3;
+  latest: GrowthPostGroup;
+  previous: GrowthPostGroup;
+}>;
 export type GrowthPerformanceEvidence = Readonly<{
   platform: GrowthCoachPlatform;
   handle: string;
@@ -62,6 +75,7 @@ export type GrowthPerformanceEvidence = Readonly<{
   sampleSize: number;
   topPost: Readonly<{ postedAt: string | null; likes: number; comments: number; interactions: number }>;
   medianInteractions: number;
+  comparison?: GrowthPostComparison;
 }>;
 export type GrowthCoachPerformance = Readonly<{
   state: "pattern" | "steady" | "limited" | "unavailable";
@@ -141,8 +155,26 @@ function cleanAccount(account: GrowthCoachAccount): GrowthCoachAccount | null {
   };
 }
 
-function performanceFrom(accounts: readonly GrowthCoachAccount[]): GrowthCoachPerformance {
-  const cleanAccounts = accounts.map(cleanAccount).filter((account): account is GrowthCoachAccount => account !== null);
+/** Sort before checking counts so an incomplete recent post is never replaced by an older one. */
+function comparePostGroups(account: GrowthCoachAccount, syncedAt: string, generatedAt: string): GrowthPostComparison | undefined {
+  if (account.recentPosts.length < 6 || snapshotFreshness(account.syncStatus, syncedAt, generatedAt).state !== "fresh") return;
+  const cutoff = Math.min(Date.parse(syncedAt), Date.parse(generatedAt));
+  const dated = account.recentPosts.map(post => ({ ...post, time: Date.parse(post.postedAt ?? "") }));
+  if (dated.some(post => !Number.isFinite(post.time) || post.time > cutoff)) return;
+  dated.sort((a, b) => b.time - a.time);
+  const six = dated.slice(0, 6);
+  if (six.some((post, index) => post.time === dated[index + 1]?.time ||
+    post.likeCount === null || post.commentCount === null)) return;
+  const group = (posts: typeof six): GrowthPostGroup => ({
+    start: signalDate(posts[2].postedAt!), end: signalDate(posts[0].postedAt!),
+    likes: median(posts.map(post => post.likeCount!)),
+    comments: median(posts.map(post => post.commentCount!)),
+    interactions: median(posts.map(post => post.likeCount! + post.commentCount!)),
+  });
+  return { statistic: "median_per_post", postsPerGroup: 3, latest: group(six.slice(0, 3)), previous: group(six.slice(3)) };
+}
+
+function performanceFrom(cleanAccounts: readonly GrowthCoachAccount[], generatedAt: string): GrowthCoachPerformance {
   const eligible = cleanAccounts.flatMap(account => {
     if (!account.apiSyncedAt) return [];
     const posts = account.recentPosts.flatMap(post => post.likeCount === null || post.commentCount === null ? [] :
@@ -157,6 +189,7 @@ function performanceFrom(accounts: readonly GrowthCoachAccount[]): GrowthCoachPe
   if (!picked) return { state: "unavailable", accountsConnected: cleanAccounts.length, featured: null };
   const top = picked.posts.reduce((best, post) => post.interactions > best.interactions ? post : best);
   const center = median(picked.posts.map(post => post.interactions));
+  const comparison = comparePostGroups(picked.account, picked.account.apiSyncedAt!, generatedAt);
   const state: GrowthCoachPerformance["state"] = picked.posts.length < 3 ? "limited" : top.interactions > center ? "pattern" : "steady";
   return {
     state, accountsConnected: cleanAccounts.length,
@@ -166,6 +199,7 @@ function performanceFrom(accounts: readonly GrowthCoachAccount[]): GrowthCoachPe
       engagementRate: picked.account.engagementRate, sampleSize: picked.posts.length,
       topPost: { postedAt: top.postedAt, likes: top.likes, comments: top.comments, interactions: top.interactions },
       medianInteractions: center,
+      ...(comparison ? { comparison } : {}),
     },
   };
 }
@@ -238,9 +272,9 @@ function sponsorFrom(accounts: readonly GrowthCoachAccount[], categories: readon
 
 export function buildCreatorGrowthOverview(input: GrowthCoachInput): CreatorGrowthOverview {
   const accounts = input.accounts.map(cleanAccount).filter((account): account is GrowthCoachAccount => account !== null);
-  const performance = performanceFrom(accounts);
-  const feedback = feedbackFrom(input.reviews, revisionsFrom(input.revisions ?? []));
   const generatedAt = timestamp(input.generatedAt) ?? new Date(0).toISOString();
+  const performance = performanceFrom(accounts, generatedAt);
+  const feedback = feedbackFrom(input.reviews, revisionsFrom(input.revisions ?? []));
   const signals = input.signals
     ? buildCreatorGrowthSignals(input.signals.observations, input.signals.audiences, generatedAt)
     : { state: "unavailable" as const };
@@ -356,11 +390,14 @@ const FRESH_SNAPSHOT_MS = 72 * 60 * 60 * 1000;
 export function growthPerformanceFreshness(overview: Pick<CreatorGrowthOverview, "generatedAt" | "performance">): GrowthSnapshotFreshness {
   const featured = overview.performance.featured;
   if (!featured) return { state: "unknown", ageHours: null };
-  const generated = Date.parse(overview.generatedAt), synced = Date.parse(featured.syncedAt);
+  return snapshotFreshness(featured.syncStatus, featured.syncedAt, overview.generatedAt);
+}
+function snapshotFreshness(status: GrowthCoachSyncStatus, syncedAt: string, generatedAt: string): GrowthSnapshotFreshness {
+  const generated = Date.parse(generatedAt), synced = Date.parse(syncedAt);
   if (!Number.isFinite(generated) || !Number.isFinite(synced)) return { state: "stale", ageHours: null };
   const delta = generated - synced;
   const ageHours = Math.max(0, Math.floor(delta / (60 * 60 * 1000)));
-  const stale = featured.syncStatus !== "synced" || delta > FRESH_SNAPSHOT_MS || delta < -5 * 60 * 1000;
+  const stale = status !== "synced" || delta > FRESH_SNAPSHOT_MS || delta < -5 * 60 * 1000;
   return { state: stale ? "stale" : "fresh", ageHours };
 }
 function hongKongDay(value: string): number | null {
@@ -455,7 +492,9 @@ export function growthCoachCopy(overview: CreatorGrowthOverview, locale: GrowthC
       ? `**Recent content performance**\n\nI found ${a.sampleSize} recent ${a.sampleSize === 1 ? "post" : "posts"} with visible likes and comments for @${a.handle}. That is too small a sample to identify a reliable pattern.${freshnessNote}\n\n**Next step**\nSync again after you publish more posts. A comparison needs at least three recent posts with visible interactions.`
       : `**最近內容表現**\n\n@${a.handle} 暫時只有 ${a.sampleSize} 篇貼文有公開讚好及留言數據，樣本太少，未能判斷穩定嘅表現模式。${freshnessNote}\n\n**下一步**\n發佈多啲內容之後再同步。要比較表現，至少需要 3 篇有公開互動數據嘅近期貼文。`;
   } else {
-    performanceHeadline = en ? "Connect a social account to see what works" : "連接社群帳號，了解邊啲內容表現最好";
+    performanceHeadline = p.accountsConnected
+      ? (en ? "Sync your connected account to see post results" : "同步已連接的社群帳號，查看貼文表現")
+      : (en ? "Connect a social account to see what works" : "連接社群帳號，了解邊啲內容表現最好");
     performanceAnswer = en
       ? `**Recent content performance**\n\n${p.accountsConnected ? "Your social account is connected, but there is not enough synced post data to review yet." : "No social account is connected yet. Connect and sync Instagram or Threads first."}\n\nWhen data is available, I will compare recent posts using visible likes and comments and state the sample size and sync time. I will not invent reach, saves or view-through rates.`
       : `**最近內容表現**\n\n${p.accountsConnected ? "你已連接社群帳號，但暫時未有足夠已同步的貼文數據可以檢討。" : "你仲未連接社群帳號。先連接並同步 Instagram 或 Threads。"}\n\n有資料之後，我會根據公開讚好及留言比較近期貼文，同時列明樣本數同同步時間。未提供嘅觸及、珍藏或觀看完成率，我唔會自行填上。`;
