@@ -49,7 +49,12 @@
 .cs-exp-result-row .cs-exp-recorded { flex: 1 1 180px; }
 .cs-exp-undo-result { min-height: 32px; padding: 0 10px; font-size: 12px; }
 .cs-exp-undo-result svg { width: 14px; height: 14px; }
+.cs-exp-reflection-box { display: grid; gap: 6px; }
 .cs-exp-reflection-note { margin: 0; padding: 7px 9px; border-radius: 10px; background: #f8f6fb; color: var(--s-ink); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.cs-exp-remember-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cs-exp-remember-button { min-height: 32px; padding: 0 10px; font-size: 12px; }
+.cs-exp-remembered { display: inline-flex; align-items: center; gap: 5px; color: #4b6428; font-size: 12px; line-height: 1.4; }
+.cs-exp-remembered svg { width: 14px; height: 14px; flex: none; }
 .cs-exp-reflection { display: grid; gap: 5px; }
 .cs-exp-reflection > span { color: var(--s-muted); font-size: 12px; font-weight: 650; }
 .cs-exp-reflection textarea { width: 100%; resize: vertical; min-height: 58px; padding: 8px 10px; border: 1px solid var(--s-line); border-radius: 12px; background: #fff; color: var(--s-ink); font: inherit; font-size: 14px; line-height: 1.45; box-sizing: border-box; }

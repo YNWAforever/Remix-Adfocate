@@ -232,7 +232,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
   return <div className="cs-start">
     {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.revisionChecklist || review?.growthExperiment || review?.sponsorKit ? <>
       {review.revisionChecklist && <RevisionChecklistCapsule overview={growth} client={review.revisionChecklist} brandId={brandId ?? null} onAsk={askCoach}/>}
-      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach}/>}
+      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach} memory={review.memory}/>}
       {review.sponsorKit && <SponsorKitCapsule overview={growth}/>}
     </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>

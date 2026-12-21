@@ -91,6 +91,8 @@ for (const width of [320, 375, 768, 1280]) {
       await threadExperiment.getByRole("button", { name: en ? "Better" : "好咗", exact: true }).click();
       await expect(threadExperiment.getByRole("status")).toContainText(en ? "Result recorded · Better" : "已記錄結果 · 好咗");
       await expect(threadExperiment).toContainText(reflectionNote);
+      await threadExperiment.getByRole("button", { name: en ? "Save to brand memory" : "記住這個發現", exact: true }).click();
+      await expect(threadExperiment).toContainText(en ? "Saved to brand memory" : "已加入品牌記憶");
       const undoResult = threadExperiment.getByRole("button", { name: en ? "Undo result" : "復原結果", exact: true });
       await expect(undoResult).toBeVisible();
       expect(await threadExperiment.getByRole("radio").count()).toBe(0);
