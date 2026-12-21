@@ -366,6 +366,32 @@ it("hands an edited sponsor introduction to Studio without losing the draft and 
   expect(box).toHaveValue("保留我的草稿");
   expect(h.mutate).not.toHaveBeenCalled();
 });
+it("keeps the chosen comparison open at the length limit and appends it only once with Undo", () => {
+  render(<StudioStarter growth={createSampleGrowthOverview()}/>);
+  const box = screen.getByRole("textbox", { name: "想問甚麼？" });
+  const long = "字".repeat(3999);
+  fireEvent.change(box, { target: { value: long } });
+  const compare = screen.getByRole("button", { name: "比較貼文" });
+  fireEvent.click(compare);
+  fireEvent.click(screen.getByRole("button", { name: "留言" }));
+  const ask = screen.getByRole("button", { name: "請 Studio 建議下一步" });
+  fireEvent.click(ask);
+  expect(box).toHaveValue(long);
+  expect(compare).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("alert")).toHaveTextContent("縮短草稿");
+  fireEvent.change(box, { target: { value: "保留這個想法" } });
+  fireEvent.click(ask);
+  const added = (box as HTMLTextAreaElement).value;
+  expect(added).toMatch(/^保留這個想法\n比較我最近 3 篇貼文同之前 3 篇嘅留言中位數/);
+  fireEvent.click(compare);
+  expect(screen.getByRole("button", { name: "留言" })).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(screen.getByRole("button", { name: "請 Studio 建議下一步" }));
+  expect(box).toHaveValue(added);
+  fireEvent.click(screen.getByRole("button", { name: "還原" }));
+  expect(box).toHaveValue("保留這個想法");
+  expect(h.mutate).not.toHaveBeenCalled();
+});
+
 it("checks one requested review change and hands it to Studio without losing the draft", async () => {
   h.review = { revisionChecklist: createReviewRevisionChecklistClient() };
   render(<StudioStarter growth={createSampleGrowthOverview()}/>);

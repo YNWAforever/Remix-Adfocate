@@ -69,6 +69,29 @@ const reviews = [
 ];
 
 describe("owner-scoped growth overview", () => {
+  it("returns only grouped medians for the actual successful scan and never promotes an older scan to fresh", async () => {
+    const snapshot = {
+      ...snapshots[0],
+      recent_posts_summary: [...snapshots[0].recent_posts_summary, ...[12, 10, 8].map(day => ({
+        id: `private-post-${day}`, postedAt: `2026-12-${String(day).padStart(2, "0")}T02:00:00Z`,
+        likeCount: day, commentCount: 1, caption: "private caption",
+      }))],
+    };
+    async function read(scanned_at: string) {
+      const { client } = fakeClient({ creator_social_accounts: accounts,
+        creator_social_scan_snapshots: [{ ...snapshot, scanned_at }] });
+      return loadCreatorGrowthOverview(client, { creatorId: "creator-a", now: "2026-12-20T09:00:00Z" });
+    }
+    const fresh = await read(snapshot.scanned_at);
+    expect(fresh.performance.featured?.comparison).toMatchObject({
+      latest: { interactions: 114 }, previous: { interactions: 11 },
+    });
+    expect(JSON.stringify(fresh)).not.toMatch(/private-post|private caption|recent_posts_summary|likeCount/);
+    const stale = await read("2026-12-15T09:00:00Z");
+    expect(stale.performance.featured?.syncedAt).toBe("2026-12-15T09:00:00Z");
+    expect(stale.performance.featured?.comparison).toBeUndefined();
+  });
+
   it("uses only the latest successful snapshot, selected public fields and reviewed feedback", async () => {
     const { client, calls } = fakeClient({ creators: [{ level: "L1", categories: ["咖啡"] }], creator_social_accounts: accounts,
       creator_social_scan_snapshots: snapshots, mission_submissions: reviews, mission_review_rounds: reviewRounds });

@@ -45,6 +45,8 @@ describe("review skill planner fixture", () => {
       "Keep my note\nHelp me carry out this growth experiment in Creator Studio. Approved brand missions and caption context.",
       "保留\n請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。品牌任務同文案背景。",
       "Help me address one reviewer-requested change in Creator Studio. Work item: mission and caption.",
+      "My mission draft\nCompare likes on my latest 3 posts with the previous 3. Use the median per post and suggest one thing to try next.",
+      "保留我的任務\n比較我最近 3 篇貼文同之前 3 篇嘅留言中位數，建議下一篇可以試嘅一個改動。",
       "請幫我處理一項品牌審核指出嘅修改。工作項目：品牌任務文案。",
       "Help me draft a short, honest sponsor outreach message in Creator Studio. Approved brand missions and caption request.",
       "請幫我寫一段簡短、真實嘅品牌合作邀請訊息。已通過品牌任務，想寫貼文。",

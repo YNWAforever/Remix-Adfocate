@@ -96,21 +96,25 @@ export async function loadCreatorGrowthOverview(
     if (snapshotResult.error) throw new GrowthOverviewUnavailableError();
     snapshotRows = rows(snapshotResult.data);
   }
-  const latestPosts = new Map<string, GrowthCoachPost[]>();
+  const latestPosts = new Map<string, { scannedAt: string | null; posts: GrowthCoachPost[] }>();
   for (const snapshot of snapshotRows) {
     if (typeof snapshot.account_id !== "string" || latestPosts.has(snapshot.account_id)) continue;
-    latestPosts.set(snapshot.account_id, recentPosts(snapshot.recent_posts_summary));
+    latestPosts.set(snapshot.account_id, {
+      scannedAt: stringOrNull(snapshot.scanned_at), posts: recentPosts(snapshot.recent_posts_summary),
+    });
   }
   const normalizedAccounts: GrowthCoachAccount[] = accountRows.flatMap(row => {
     if ((row.platform !== "instagram" && row.platform !== "threads") || typeof row.handle !== "string" ||
       typeof row.sync_status !== "string" || typeof row.owner_verified !== "boolean") return [];
+    const snapshot = typeof row.id === "string" ? latestPosts.get(row.id) : undefined;
     return [{
       platform: row.platform, handle: row.handle, ownerVerified: row.owner_verified,
-      syncStatus: row.sync_status as GrowthCoachSyncStatus, apiSyncedAt: stringOrNull(row.api_synced_at),
+      // A newer account update can succeed even if the corresponding scan was never stored.
+      syncStatus: row.sync_status as GrowthCoachSyncStatus, apiSyncedAt: snapshot?.scannedAt ?? null,
       followerCount: numberOrNull(row.follower_count), engagementRate: numberOrNull(row.engagement_rate),
       avgLikes: numberOrNull(row.avg_likes), avgComments: numberOrNull(row.avg_comments),
       postingFrequency: numberOrNull(row.posting_frequency), contentThemes: stringList(row.content_themes),
-      recentPosts: typeof row.id === "string" ? latestPosts.get(row.id) ?? [] : [],
+      recentPosts: snapshot?.posts ?? [],
     }];
   });
   const normalizedReviews: GrowthCoachReview[] = rows(reviewResult.data).map(row => ({

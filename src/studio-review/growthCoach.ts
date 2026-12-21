@@ -1,4 +1,33 @@
-import { buildCreatorGrowthOverview, type CreatorGrowthOverview } from "@/lib/studio/growthCoach";
+import { buildCreatorGrowthOverview, type CreatorGrowthOverview, type GrowthCoachLocale } from "@/lib/studio/growthCoach";
+import { comparisonMetrics, comparisonPrompt, comparisonSummary, type ComparisonMetric } from "@/lib/studio/postComparison";
+
+/** A comparison appended to a draft takes precedence over other keywords in that draft. */
+export function requestedComparison(message: string) {
+  const lastLine = message.trim().split("\n").at(-1);
+  return comparisonMetrics.find(metric =>
+    lastLine === comparisonPrompt(metric, "en") || lastLine === comparisonPrompt(metric, "zh-HK"));
+}
+
+export function sampleComparisonReply(metric: ComparisonMetric, locale: GrowthCoachLocale) {
+  const data = createSampleGrowthOverview().performance.featured?.comparison;
+  if (!data) return locale === "en" ? "No recent comparison is available." : "暫時未有近期比較數據。";
+  const summary = comparisonSummary(data, metric, locale);
+  const latest = data.latest[metric], previous = data.previous[metric];
+  if (locale === "en") {
+    const step = {
+      comments: "End your next post with one specific question that people can answer from experience.",
+      likes: "Show the finished result in the first image of your next post. Keep the caption style the same.",
+      interactions: "Open your next post with a question from a real comment. Keep the rest of the format the same.",
+    }[metric];
+    return `**${summary}**\n\nIn this sample, the median was ${latest} for the latest 3 posts and ${previous} for the previous 3. Newer posts have had less time to collect reactions.\n\n**Try this**\n${step} Compare results after the same amount of time. Six posts alone can’t tell us what caused the difference.`;
+  }
+  const step = {
+    comments: "下一篇結尾問一個具體問題，等大家可以分享自己嘅經驗。",
+    likes: "下一篇用第一張相展示完成品，文案風格維持不變。",
+    interactions: "下一篇用真實留言入面嘅問題做開場，其他格式維持不變。",
+  }[metric];
+  return `**${summary}**\n\n示例中，最近 3 篇貼文嘅中位數係 ${latest}，之前 3 篇係 ${previous}。新貼文累積互動嘅時間較短。\n\n**試一步**\n${step}等每篇發佈咗相同時間再比較。單靠 6 篇貼文未能判斷差異嘅原因。`;
+}
 
 /** Offline provider-shaped output. Values are illustrative and never presented as market data. */
 const SAMPLE_GROWTH_SIGNALS = [
