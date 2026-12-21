@@ -39,6 +39,23 @@ describe("review skill planner fixture", () => {
     }
   });
 
+  it("leaves explicit experiment, checklist and Sponsor outreach handoffs to their direct replies", async () => {
+    const client = createReviewPlanClient();
+    const messages = [
+      "Keep my note\nHelp me carry out this growth experiment in Creator Studio. Approved brand missions and caption context.",
+      "保留\n請幫我執行呢個成長實驗，建議我而家可以做嘅一個小步驟。品牌任務同文案背景。",
+      "Help me address one reviewer-requested change in Creator Studio. Work item: mission and caption.",
+      "請幫我處理一項品牌審核指出嘅修改。工作項目：品牌任務文案。",
+      "Help me draft a short, honest sponsor outreach message in Creator Studio. Approved brand missions and caption request.",
+      "請幫我寫一段簡短、真實嘅品牌合作邀請訊息。已通過品牌任務，想寫貼文。",
+    ];
+    for (const message of messages) {
+      expect(await client.propose({
+        message, locale: message.match(/[一-龥]/) ? "zh-HK" : "en",
+        threadId: "thread", conversationId: "conversation", contextVersion: "review:1",
+      })).toBeNull();
+    }
+  });
   it("runs selected steps, reports unavailable connected data and applies an instruction", async () => {
     const client = createReviewPlanClient();
     const plan = (await client.propose({

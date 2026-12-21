@@ -19,6 +19,7 @@ import { createSampleGrowthOverview } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
 import { createReviewGrowthExperimentThread } from "./growthExperimentThread";
 import { createReviewRevisionChecklistClient } from "./revisionChecklist";
+import { buildSponsorKit, type SponsorKit } from "@/lib/studio/sponsorKit";
 import { revisionChecklistGroups, type RevisionChecklistItem } from "@/lib/studio/revisionChecklist";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
 import type { GrowthExperimentRecord } from "@/lib/studio/growthExperiment";
@@ -95,6 +96,38 @@ When it is done, check this item off in your checklist and resubmit in Missions 
   );
 }
 
+/** Deterministic preview reply using only the fixed sample Sponsor Kit. */
+function groundedSponsorOutreachReply(kit: SponsorKit, en: boolean): string {
+  const tx = (zh: string, english: string) => en ? english : zh;
+  const gaps = kit.concerns.map(item => item.label);
+  const checklist = gaps.length
+    ? tx(`\n- 先處理尚未齊備嘅證明：${gaps.join("、")}。`, `\n- Resolve the outstanding evidence first: ${gaps.join(", ")}.`)
+    : "";
+  return tx(
+    `**品牌合作邀請 · 工作草稿**
+
+你好 [品牌名稱]：
+
+${kit.intro} 想了解你哋近期有冇合適嘅合作計劃，方便分享合作簡介同預算範圍嗎？
+
+發送前：
+- 補上品牌名稱同合作目的。
+- 逐項核對草稿內容同已齊備證明。${checklist}
+
+呢個係草稿，需要你自己核對同發送；品牌仍然自行決定係唔係回覆或合作。`,
+    `**Sponsor outreach draft · working copy**
+
+Hi [brand name],
+
+${kit.intro} I would like to learn whether you have an upcoming collaboration that fits my content. Could you share your brief and budget range?
+
+Before sending:
+- Replace the brand placeholder and add the collaboration goal.
+- Check the draft against the confirmed evidence.${checklist}
+
+This is a draft. You review and send the message yourself, and the brand still decides whether to reply or collaborate.`,
+  );
+}
 /** Deterministic preview reply. It repeats confirmed campaign fields and asks for anything missing. */
 function groundedCampaignReply(step: string, campaign: CampaignContext, en: boolean, message: string,
   confirmedDirection: CampaignPlanDirection | null): string {
@@ -216,6 +249,9 @@ function sampleReply(detail: StudioDetail, message: string, brand: StudioBrand |
     const requested = revisionChecklistGroups(createSampleGrowthOverview(), en ? "en" : "zh-HK")
       .flatMap(group => group.items).find(item => message.includes(item.text));
     if (requested) return groundedRevisionChecklistReply(requested, en);
+  }
+  if (/(?:^|\n)(?:Help me draft a short, honest sponsor outreach message in Creator Studio\.|請幫我寫一段簡短、真實嘅品牌合作邀請訊息)/.test(message)) {
+    return groundedSponsorOutreachReply(buildSponsorKit(createSampleGrowthOverview(), en ? "en" : "zh-HK"), en);
   }
   const growthTopic = detectGrowthCoachTopic(message);
   if (growthTopic) return growthCoachCopy(createSampleGrowthOverview(), en ? "en" : "zh-HK")[growthTopic].answer;

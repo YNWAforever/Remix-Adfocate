@@ -233,7 +233,7 @@ export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, grow
     {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.revisionChecklist || review?.growthExperiment || review?.sponsorKit ? <>
       {review.revisionChecklist && <RevisionChecklistCapsule overview={growth} client={review.revisionChecklist} brandId={brandId ?? null} onAsk={askCoach}/>}
       {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach} memory={review.memory}/>}
-      {review.sponsorKit && <SponsorKitCapsule overview={growth}/>}
+      {review.sponsorKit && <SponsorKitCapsule overview={growth} onAsk={askCoach}/>}
     </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
     <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
       {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}

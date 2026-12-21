@@ -22,6 +22,7 @@ type CompletePlanTurn = (input: {
 }) => boolean;
 
 const DEMO_WAIT_MS = 250;
+const DIRECT_HANDOFF = /(?:^|\n)(?:Help me (?:carry out this growth experiment|address one reviewer-requested change|draft a short, honest sponsor outreach message) in Creator Studio\.|請幫我(?:執行呢個成長實驗|處理一項品牌審核指出嘅修改|寫一段簡短、真實嘅品牌合作邀請訊息))/;
 
 function runFingerprint(input: PlanRunInput) {
   return JSON.stringify({
@@ -38,6 +39,7 @@ function runFingerprint(input: PlanRunInput) {
 }
 
 function proposal(input: PlanProposalInput): StudioPlan | null {
+  if (DIRECT_HANDOFF.test(input.message)) return null;
   const en = input.locale === "en";
   const message = input.message;
   const steps: SkillPlanStep[] = [];

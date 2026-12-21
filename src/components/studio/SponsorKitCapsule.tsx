@@ -1,19 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, ClipboardCopy, Download, FileText, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, ClipboardCopy, Download, FileText, MessageSquare, RotateCcw } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
-import { buildSponsorKit } from "@/lib/studio/sponsorKit";
+import { buildSponsorKit, sponsorOutreachPrompt } from "@/lib/studio/sponsorKit";
 import { useStudioText } from "./StudioPrimitives";
 import "./sponsor-kit.css";
 
 const COPY_STATE = { idle: "idle", copied: "copied", error: "error" } as const;
 
 /** Evidence-bounded Sponsor Kit preview. Production omits it unless the disconnected review enables it. */
-export function SponsorKitCapsule({ overview }: { overview: CreatorGrowthOverview }) {
+export function SponsorKitCapsule({ overview, onAsk }: {
+  overview: CreatorGrowthOverview;
+  onAsk: (prompt: string) => boolean | void;
+}) {
   const tx = useStudioText();
   const { lang } = useI18n();
   const en = lang === "en";
-  const kit = useMemo(() => buildSponsorKit(overview, en ? "en" : "zh-HK"), [overview, en]);
+  const locale = en ? "en" : "zh-HK";
+  const kit = useMemo(() => buildSponsorKit(overview, locale), [overview, locale]);
   const [open, setOpen] = useState(false);
   const [intro, setIntro] = useState(kit.intro);
   const [edited, setEdited] = useState(false);
@@ -30,6 +34,12 @@ export function SponsorKitCapsule({ overview }: { overview: CreatorGrowthOvervie
     } catch { setCopyState("error"); }
   }
   function reset() { setIntro(kit.intro); setEdited(false); setCopyState("idle"); }
+  function askStudio() {
+    const prompt = sponsorOutreachPrompt(intro, locale, kit.concerns.map(item => item.label));
+    if (!prompt) return;
+    const accepted = onAsk(prompt);
+    if (accepted !== false) setOpen(false);
+  }
 
   const readyCount = kit.evidence.length - kit.concerns.length;
   const downloadHref = "data:text/plain;charset=utf-8," + encodeURIComponent(intro.trim() + "\n");
@@ -50,7 +60,8 @@ export function SponsorKitCapsule({ overview }: { overview: CreatorGrowthOvervie
       </label>
       <div className="cs-kit-meta"><small>{edited ? tx("已修改", "Edited") : tx("根據已核實資料整理", "Drafted from verified facts")}</small><small aria-live="polite">{Array.from(intro).length}/1200</small></div>
       <div className="cs-kit-actions">
-        <button type="button" className="cs-kit-primary" disabled={!intro.trim()} onClick={() => void copy()}><ClipboardCopy aria-hidden="true"/>{tx("複製簡介", "Copy introduction")}</button>
+        <button type="button" className="cs-kit-primary" disabled={!intro.trim()} onClick={askStudio}><MessageSquare aria-hidden="true"/>{tx("請 Studio 幫我寫合作邀請", "Draft outreach in Studio")}</button>
+        <button type="button" className="cs-kit-secondary" disabled={!intro.trim()} onClick={() => void copy()}><ClipboardCopy aria-hidden="true"/>{tx("複製簡介", "Copy introduction")}</button>
         {intro.trim() ? <a className="cs-kit-secondary" href={downloadHref} download="creator-sponsor-introduction.txt"><Download aria-hidden="true"/>{tx("下載文字", "Download text")}</a> : null}
         {edited && <button type="button" className="cs-kit-quiet" onClick={reset}><RotateCcw aria-hidden="true"/>{tx("還原建議", "Reset")}</button>}
       </div>

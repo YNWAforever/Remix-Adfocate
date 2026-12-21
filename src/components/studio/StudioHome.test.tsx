@@ -346,6 +346,26 @@ it("does not hand off while a create command is pending", async () => {
   expect(activeToggle).toHaveAttribute("aria-expanded","true");
   expect(screen.getByText("追蹤中")).toBeVisible();
 });
+it("hands an edited sponsor introduction to Studio without losing the draft and restores it with Undo", async () => {
+  h.review = { sponsorKit: true };
+  render(<StudioStarter growth={createSampleGrowthOverview()}/>);
+  const toggle = await screen.findByRole("button", { name: /品牌合作簡介/ });
+  const box = screen.getByRole("textbox", { name: "想問甚麼？" });
+  fireEvent.change(box, { target: { value: "保留我的草稿" } });
+  fireEvent.click(toggle);
+  const editor = screen.getByRole("textbox", { name: "品牌合作簡介文字" });
+  fireEvent.change(editor, { target: { value: "我係咖啡創作者，只引用已核實資料。" } });
+  fireEvent.click(screen.getByRole("button", { name: "請 Studio 幫我寫合作邀請" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const added = (box as HTMLTextAreaElement).value;
+  expect(added).toContain("保留我的草稿" + String.fromCharCode(10) + "請幫我寫一段簡短、真實嘅品牌合作邀請訊息");
+  expect(added).toContain("我係咖啡創作者，只引用已核實資料。");
+  expect(added).toContain("尚未齊備嘅證明：已驗證社群帳號。");
+  expect(screen.getByRole("button", { name: "還原" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "還原" }));
+  expect(box).toHaveValue("保留我的草稿");
+  expect(h.mutate).not.toHaveBeenCalled();
+});
 it("checks one requested review change and hands it to Studio without losing the draft", async () => {
   h.review = { revisionChecklist: createReviewRevisionChecklistClient() };
   render(<StudioStarter growth={createSampleGrowthOverview()}/>);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSampleGrowthOverview } from "@/studio-review/growthCoach";
 import { buildCreatorGrowthOverview, type GrowthCoachAccount, type GrowthCoachInput } from "./growthCoach";
-import { buildSponsorKit } from "./sponsorKit";
+import { buildSponsorKit, sponsorOutreachPrompt } from "./sponsorKit";
 
 const account: GrowthCoachAccount = {
   platform: "instagram", handle: "islandcoffee.hk", ownerVerified: true, syncStatus: "synced", apiSyncedAt: "2026-12-19T09:00:00.000Z",
@@ -68,4 +68,19 @@ describe("evidence-backed Sponsor Kit", () => {
     expect(kit.evidence.every(item => item.state === "missing")).toBe(true);
     expect(kit.intro).not.toMatch(/approved|median|verified Instagram/i);
   });
-});
+
+  it("builds a bounded bilingual outreach prompt from the edited introduction and unresolved evidence", () => {
+    const zh = sponsorOutreachPrompt("  我係香港咖啡創作者，只引用已核實資料。  ", "zh-HK", ["已驗證社群帳號", "  ", "已驗證社群帳號"]);
+    expect(zh).toContain("先問我目標品牌同合作目的");
+    expect(zh).toContain("唔好自行加入收費、預算、受眾規模、成效或保證");
+    expect(zh).toContain("尚未齊備嘅證明：已驗證社群帳號。");
+    expect(zh).toContain("品牌合作簡介：\n我係香港咖啡創作者，只引用已核實資料。");
+    expect(zh).not.toContain("已驗證社群帳號、已驗證社群帳號");
+    const en = sponsorOutreachPrompt("My verified introduction.", "en");
+    expect(en).toContain("Ask me for the target brand and collaboration goal before adding details.");
+    expect(en).toContain("do not invent rates, budgets, audience size, performance results or guarantees");
+    expect(en).toContain("Sponsor introduction:\nMy verified introduction.");
+    expect(en).not.toContain("Unresolved evidence gaps");
+    expect(sponsorOutreachPrompt("   ", "en")).toBeNull();
+    expect((sponsorOutreachPrompt("字".repeat(1200), "zh-HK", ["一", "二", "三", "四", "五", "六", "七"]) ?? "").length).toBeLessThan(4000);
+  });});
