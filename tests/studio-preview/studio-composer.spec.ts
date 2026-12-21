@@ -501,3 +501,41 @@ for (const width of [320,375,768,1280]) {
     });
   }
 }
+
+for (const width of [320, 375, 768, 1280]) {
+  for (const lang of ["zh", "en"]) {
+    test(`reply recovery ${lang} at ${width}`, async ({ page, baseURL }) => {
+      const en = lang === "en";
+      await page.setViewportSize({ width, height: width < 400 ? 740 : 860 });
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        return url.origin === baseURL && !url.pathname.startsWith("/api/") ? route.continue() : route.abort();
+      });
+      await page.goto("/creator");
+      await expect(page).toHaveTitle("Adfocate · Creator Studio Preview");
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      const field = (name: string) => page.getByRole("textbox", { name, exact: true });
+      if (en) await button("切換語言").click();
+      const start = field(en ? "What would you like to ask?" : "想問甚麼？");
+      await start.fill(en ? "Weekend café" : "週末咖啡店");
+      await start.press("Enter");
+      const draft = field(en ? "Continue the conversation" : "繼續討論");
+      const prompt = en ? "Show a failed reply demo" : "示範中斷回覆";
+      await draft.fill(prompt);
+      await draft.press("Enter");
+      const thread = page.url();
+      const log = page.getByRole("region", { name: en ? "Messages" : "對話紀錄" });
+      const failure = log.locator(".cs-reply-failure");
+      await expect(failure).toBeVisible();
+      await expect(failure).toContainText(en ? "No reply this time" : "今次未能完成");
+      await expect(draft).toHaveValue(prompt);
+      await failure.getByRole("button", { name: en ? "Edit draft" : "編輯草稿" }).click();
+      await expect(draft).toBeFocused();
+      await failure.getByRole("button", { name: en ? "Try again" : "重試" }).click();
+      await expect(failure).toHaveCount(0);
+      await expect(log.getByText(en ? /Connected again\./ : /已重新連線。/)).toBeVisible();
+      expect(page.url()).toBe(thread);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+  }
+}

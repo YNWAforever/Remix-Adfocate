@@ -422,6 +422,7 @@ export function createReviewClient(): StudioReviewClient {
   const revisionChecklistThread = createReviewRevisionChecklistThread(revisionChecklist);
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
+  let failedReplyShown = false;
   const campaign = createReviewCampaignClient();
   const campaignPlan = createReviewCampaignPlanClient();
   const plan = createReviewPlanClient(
@@ -563,6 +564,21 @@ export function createReviewClient(): StudioReviewClient {
     reply: async (body, _handlers, reviewStep) => {
       const detail = [...conversations.values()].find(row => row.thread.conversation_id === body.conversation_id);
       if (!detail) throw unavailable();
+      if (/^(?:示範中斷回覆|Show a failed reply demo)[.!]?$/i.test(body.message.trim())) {
+        if (!failedReplyShown) {
+          failedReplyShown = true;
+          throw new ApiError(503, "provider_outcome_unknown", "Preview reply interrupted");
+        }
+        const answer = body.locale === "en"
+          ? "Connected again. Your draft is still here, so we can keep going in this conversation."
+          : "已重新連線。你的草稿仍然保留，可以繼續這段討論。";
+        const created_at = now();
+        detail.messages.push(
+          {id:id(),role:"user",content:body.message,created_at,reviewStep},
+          {id:id(),role:"assistant",content:answer,created_at},
+        );
+        return {persistence:"saved",answer,conversation_id:body.conversation_id,request_id:body.client_request_id ?? id()};
+      }
       const brandId = detail.thread.brand_id ?? null;
       const brand = profiles.get(brandId);
       const activeMemories = memory.activeTexts(brandId);
