@@ -210,13 +210,63 @@ it("retries a terminal unknown turn with a fresh request id",async()=>{
   h.chat.mockRejectedValueOnce(new ApiError(503,"provider_outcome_unknown","unknown"));
   h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
   render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查 slow skill"}});
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我查 slow skill"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
-  await waitFor(()=>expect(screen.getByRole("button",{name:"重試"})).toBeVisible());
-  fireEvent.click(screen.getByRole("button",{name:"重試"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("今次未能完成。文字已保留，重試會建立新要求。")).toBeVisible();
+  expect(within(log).getByRole("button",{name:"編輯草稿"})).toBeVisible();
+  expect(input).toHaveValue("幫我查 slow skill");
+  fireEvent.click(within(log).getByRole("button",{name:"編輯草稿"}));
+  expect(input).toHaveFocus();
+  fireEvent.click(within(log).getByRole("button",{name:"重試"}));
   await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
   expect(h.chat.mock.calls[1][0]).toMatchObject({message:"幫我查 slow skill"});
   expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("retries a transient reply failure with the same request and keeps the draft",async()=>{
+  h.chat.mockRejectedValueOnce(new ApiError(503,"busy","retry"));
+  h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"保留這段草稿"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText(/暫時未能回覆（busy）/)).toBeVisible();
+  expect(input).toHaveValue("保留這段草稿");
+  fireEvent.click(within(log).getByRole("button",{name:"重試"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
+  expect(h.chat.mock.calls[1][0].client_request_id).toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("offers a retry inside the thread when a reply does not start and clears it on edit",async()=>{
+  h.chat.mockResolvedValueOnce({code:"MODEL_UNAVAILABLE",error:"unavailable"});
+  h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我準備短片"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("未能開始回覆。文字已保留，請再試一次。")).toBeVisible();
+  fireEvent.change(input,{target:{value:"新的方向"}});
+  expect(within(log).queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
+  fireEvent.change(input,{target:{value:"幫我準備短片"}});
+  expect(within(log).queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
+  expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("offers a fresh retry after a pending result becomes unknown",async()=>{
+  vi.spyOn(api,"apiFetch").mockResolvedValue({state:"unknown",request_id:"req-check"} as never);
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我查未完成事項"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("今次未能完成。文字已保留，重試會建立新要求。")).toBeVisible();
+  expect(input).toHaveValue("幫我查未完成事項");
+  expect(within(log).getByRole("button",{name:"重試"})).toBeVisible();
 });
 it("recovers a streamed error before reservation without checking an undefined identifier",async()=>{
   h.chat.mockResolvedValueOnce({code:"RATE_LIMITED",error:"wait"});
@@ -227,6 +277,7 @@ it("recovers a streamed error before reservation without checking an undefined i
   expect(await screen.findByText("請稍候再送出。文字已保留。")).toBeVisible();
   expect(input).toHaveValue("Give me options");
   expect(screen.queryByRole("button",{name:"查看結果"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
 });
 it("offers a single explicit retry for a terminal stream outcome",async()=>{
   h.chat.mockResolvedValueOnce({code:"provider_outcome_unknown",persistence:"unknown",request_id:"req-ended"});
@@ -862,6 +913,26 @@ it("sends a private selection reference without sending or clearing the chat not
     await waitFor(()=>expect(h.invalidate).toHaveBeenCalled());
     expect(note).toHaveValue("未送出的文字");
     expect(h.mutate).not.toHaveBeenCalled();
+  } finally { cleanup(); restore(); }
+});
+it("does not insert a failed hidden edit instruction into the composer", async () => {
+  const restore = mockStudioDialog();
+  try {
+    const note = renderFollowUps("第一段，保留。\n第二段，改寫。\n第三段，保留。");
+    h.chat.mockRejectedValueOnce(new ApiError(503,"provider_outcome_unknown","unknown"));
+    fireEvent.click(screen.getByRole("button",{name:"局部改寫"}));
+    const source = screen.getByRole("textbox",{name:"選取要改寫的文字"}) as HTMLTextAreaElement;
+    source.focus();
+    const at = source.value.indexOf("第二段");
+    source.setSelectionRange(at,at+3);
+    fireEvent.select(source);
+    fireEvent.change(screen.getByRole("textbox",{name:"想怎樣改？"}),{target:{value:"用更短的句子"}});
+    fireEvent.click(screen.getByRole("button",{name:"改寫成新版本"}));
+    const log = await screen.findByRole("region",{name:"對話紀錄"});
+    expect(await within(log).findByRole("button",{name:"編輯草稿"})).toBeVisible();
+    fireEvent.click(within(log).getByRole("button",{name:"編輯草稿"}));
+    expect(note).toHaveValue("");
+    expect(note).toHaveFocus();
   } finally { cleanup(); restore(); }
 });
 
