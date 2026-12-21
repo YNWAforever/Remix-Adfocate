@@ -9,6 +9,8 @@ import type { Hook } from "./hookGen.js";
 const VERCEL_AI_GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
 const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
+export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+const OPENCODE_GO_ASSISTANT_USER_AGENT = "Adfocate-Studio-Assistant/1.0";
 
 /**
  * Log a provider's refusal so it can be diagnosed from the runtime logs: status, host, model
@@ -264,6 +266,8 @@ export type ChatCompletionOptions = {
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
   headers?: Readonly<Record<string, string>>;
+  /** Stable conversation or request ID used by providers that route on a session header. */
+  sessionId?: string;
 };
 
 /** Chat completion against one explicit endpoint. Callers control which provider receives the key. */
@@ -357,5 +361,21 @@ export async function chatCompleteAt(
 export async function chatComplete(
   opts: ChatCompletionOptions,
 ): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
-  return chatCompleteAt(required(chatEndpoint(), "AI chat"), opts);
+  const endpoint = required(chatEndpoint(), "AI chat");
+  const { sessionId, ...request } = opts;
+  if (endpoint.baseUrl === OPENCODE_GO_BASE_URL) {
+    const session = sessionId?.trim();
+    if (!session || session.length > 128 || /[\s\r\n]/.test(session)) {
+      throw new Error("OpenCode Go requires a valid session ID in x-opencode-session.");
+    }
+    return chatCompleteAt(endpoint, {
+      ...request,
+      headers: {
+        ...request.headers,
+        "User-Agent": OPENCODE_GO_ASSISTANT_USER_AGENT,
+        "x-opencode-session": session,
+      },
+    });
+  }
+  return chatCompleteAt(endpoint, request);
 }

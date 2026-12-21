@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { chatCompleteAt } from "../llm.js";
+import { chatCompleteAt, OPENCODE_GO_BASE_URL } from "../llm.js";
 import type { AssistantProvider } from "./chat.js";
 
-export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+export { OPENCODE_GO_BASE_URL };
 export const OPENCODE_GO_DEFAULT_MODEL = "deepseek-v4.1-flash";
 export const OPENCODE_GO_USER_AGENT = "Adfocate-Studio-Shadow-Evaluation/1.0";
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
