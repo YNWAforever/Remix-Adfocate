@@ -2680,6 +2680,38 @@ it("keeps an active growth experiment actionable inside the same chat thread", a
   expect((await review.memory.list(null)).memories.some(memory => memory.text === "多咗人問產品詳情。")).toBe(true);
 });
 
+it("keeps the revision checklist actionable only inside the checklist-launched chat thread", async () => {
+  const review = createReviewClient();
+  if (!review.revisionChecklist) throw new Error("Missing review revision checklist client");
+  const overview = createSampleGrowthOverview();
+  h.growth = { data: overview, isError: false, isPending: false, isFetching: false, refetch: vi.fn() };
+  h.detail = { ...h.detail!, thread: { ...h.detail!.thread, initial_prompt: "一般貼文討論" } };
+  const view = render(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  expect(screen.queryByRole("button", { name: /重新提交前核對/ })).toBeNull();
+  h.detail = { ...h.detail!, thread: { ...h.detail!.thread, initial_prompt: "保留跟進筆記\n請幫我處理一項品牌審核指出嘅修改。工作項目：New drink opening · Reel" } };
+  view.rerender(<StudioReview.Provider value={review}><StudioWorkspace threadId="thread"/></StudioReview.Provider>);
+  const composer = screen.getByRole("textbox", { name: "繼續討論" });
+  fireEvent.change(composer, { target: { value: "保留跟進筆記" } });
+  const toggle = await screen.findByRole("button", { name: /重新提交前核對/ });
+  fireEvent.click(toggle);
+  const checklist = toggle.closest(".cs-chk") as HTMLElement;
+  const items = within(checklist).getAllByRole("listitem");
+  fireEvent.click(within(items[0]).getByRole("checkbox", { name: "清楚標明付費合作關係。" }));
+  await waitFor(() => expect(toggle).toHaveTextContent("已核對 1/2 項修改"));
+  fireEvent.click(within(items[1]).getByRole("button", { name: "請 Studio 幫我" }));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect((composer as HTMLTextAreaElement).value).toContain("保留跟進筆記" + String.fromCharCode(10) + "請幫我處理一項品牌審核指出嘅修改");
+  expect((composer as HTMLTextAreaElement).value).toContain("在最後行動邀請前展示完整產品。");
+  expect(screen.getByText("已加入草稿")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "復原加入" }));
+  expect(composer).toHaveValue("保留跟進筆記");
+  fireEvent.click(toggle);
+  const reopenedItems = within(checklist).getAllByRole("listitem");
+  fireEvent.click(within(reopenedItems[1]).getByRole("checkbox", { name: "在最後行動邀請前展示完整產品。" }));
+  await waitFor(() => expect(toggle).toHaveTextContent("已核對全部 2 項修改"));
+  expect(within(checklist).getByRole("checkbox", { name: "清楚標明付費合作關係。" })).toBeChecked();
+  expect(h.mutate).not.toHaveBeenCalled();
+});
 describe("growth coach query states", () => {
   it("shows a loading snapshot while keeping the home composer usable", () => {
     h.growth = { data: undefined, isError: false, isPending: true, isFetching: true, refetch: vi.fn() };

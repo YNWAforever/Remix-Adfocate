@@ -122,7 +122,7 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistoryQuery("");
   }, [brandId]);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
-  const growthVisible = Boolean(owner) && (!threadId || Boolean(review?.growthExperiment));
+  const growthVisible = Boolean(owner) && (!threadId || Boolean(review?.growthExperiment || review?.revisionChecklistThread));
   const growthOverview = useStudioGrowthOverview(growthVisible, owner);
   const growthState = !growthVisible ? null : growthOverview.isError ? "unavailable" as const : growthOverview.data ? null : growthOverview.isPending ? "loading" as const : null;
   const brandKey = ["studio", "brands", getWorkspaceSlug(), owner] as const;
@@ -396,6 +396,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
   const { lang } = useI18n();
   const review = useStudioReview();
   const GrowthExperimentThread = review?.growthExperimentThread;
+  const RevisionChecklistThread = review?.revisionChecklistThread;
   const planClient = review?.plan ?? previewPlanClient;
   const apiFetch = review?.request ?? liveRequest;
   const scrollArea = useRef<HTMLDivElement>(null);
@@ -1440,7 +1441,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     return true;
   }
 
-  function askExperiment(text: string): boolean {
+  function askWithDraft(text: string): boolean {
     if (busy) return false;
     const added = appendToDraft(text);
     if (!added) setTooLong(true);
@@ -1840,7 +1841,8 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
       {outputs}
     </BriefWorkspace>}
     <form className="cs-composer" onSubmit={e => { e.preventDefault(); void send(); }}>
-      {GrowthExperimentThread && growth && <GrowthExperimentThread overview={growth} brandId={detail.thread.brand_id ?? null} onAsk={askExperiment}/>}
+      {GrowthExperimentThread && growth && <GrowthExperimentThread overview={growth} brandId={detail.thread.brand_id ?? null} onAsk={askWithDraft}/>}
+      {RevisionChecklistThread && growth && <RevisionChecklistThread overview={growth} brandId={detail.thread.brand_id ?? null} onAsk={askWithDraft} sourcePrompt={detail.thread.initial_prompt || detail.messages.find(message => message.role === "user")?.content || null}/>}
       {planState && planClient && <SkillPlanCard key={planState.plan.token} plan={planState.plan}
         phase={planState.phase} results={planState.results} error={planState.error}
         instruction={planState.instruction ?? ""} onInstructionChange={value => setPlanState(current => current ? { ...current, instruction: value } : current)}
