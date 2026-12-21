@@ -13,6 +13,13 @@ const account: GrowthCoachAccount = {
 const review = { missionTitle: "Weekend café reel", status: "approved", qualityRating: 4, reviewerNotes: "Add captions so the reel works without sound. Keep each step short.", reviewedAt: "2026-12-18T04:00:00.000Z", pointsAwarded: 350 };
 const input = (overrides: Partial<GrowthCoachInput> = {}): GrowthCoachInput => ({ sample: false, generatedAt: "2026-12-20T09:00:00.000Z", level: "L1", categories: ["咖啡"], accounts: [account], reviews: [review], ...overrides });
 const allSuggestions = (overview: ReturnType<typeof buildCreatorGrowthOverview>) => [...suggestGrowthExperiments(overview, "en"), ...suggestGrowthExperiments(overview, "zh-HK")];
+const comparisonOverview = (posts: GrowthCoachAccount["recentPosts"]) => buildCreatorGrowthOverview(input({
+  accounts: [{ ...account, recentPosts: posts }], reviews: [{ ...review, reviewerNotes: null }],
+}));
+const sixPosts = (latest: readonly [number, number][], previous: readonly [number, number][]) =>
+  [...latest, ...previous].map(([likeCount, commentCount], index) => ({
+    postedAt: `2026-12-${String(18 - index).padStart(2, "0")}T02:00:00.000Z`, likeCount, commentCount,
+  }));
 
 describe("growth experiment suggestions", () => {
   it("recommends an active reviewer change first, captures deadline urgency and offers measured alternatives", () => {
@@ -78,12 +85,69 @@ describe("growth experiment suggestions", () => {
     expect(suggestions[0].checkGuidance).toContain("single change is easier to compare");
   });
 
+  it("turns a higher six-post comparison into a replication experiment with the measured baseline", () => {
+    const overview = comparisonOverview(sixPosts([[100, 20], [90, 10], [80, 0]], [[50, 5], [40, 5], [30, 5]]));
+    expect(overview.performance.featured?.comparison).toMatchObject({
+      latest: { interactions: 100 }, previous: { interactions: 45 },
+    });
+    const en = suggestGrowthExperiments(overview, "en");
+    expect(en.map(item => [item.goal, item.recommended])).toEqual([["comparison_follow_up", true], ["answer_question", false]]);
+    expect(en[0]).toMatchObject({ title: "Test whether the recent lift holds" });
+    expect(en[0].action).toContain("format and topic close to your latest three");
+    expect(en[0].measure).toContain("latest-three median of 100 interactions");
+    expect(en[0].baseline).toBe("Latest 3 posts: median 100 interactions. Previous 3: 45.");
+    expect(en[0].checkGuidance).toContain("Six posts alone do not show what caused the change");
+    expect(en[0].why).toContain("higher median of public interactions");
+    const zh = suggestGrowthExperiments(overview, "zh-HK")[0];
+    expect(zh).toMatchObject({ goal: "comparison_follow_up", title: "測試近期升幅可否延續" });
+    expect(zh.measure).toContain("最近三篇嘅中位數 100 次互動");
+    expect(zh.baseline).toContain("之前 3 篇係 45 次");
+    expect(zh.checkGuidance).toContain("單靠六篇貼文未能確定原因");
+  });
+
+  it("asks for one controlled change after a lower comparison and keeps the existing pattern test on ties", () => {
+    const lower = suggestGrowthExperiments(comparisonOverview(
+      sixPosts([[40, 5], [30, 5], [20, 5]], [[100, 20], [90, 10], [80, 0]]),
+    ), "en");
+    expect(lower.map(item => item.goal)).toEqual(["comparison_follow_up", "answer_question"]);
+    expect(lower[0]).toMatchObject({ title: "Test one change from your earlier posts" });
+    expect(lower[0].action).toContain("Apply only that change to your next post");
+    expect(lower[0].baseline).toBe("Latest 3 posts: median 35 interactions. Previous 3: 100.");
+    expect(lower[0].checkGuidance).toContain("does not prove the change caused it");
+    expect(lower[0].why).toContain("lower median of public interactions");
+    const tied = suggestGrowthExperiments(comparisonOverview(
+      sixPosts([[120, 0], [80, 0], [60, 0]], [[90, 0], [80, 0], [70, 0]]),
+    ), "en");
+    expect(tied.map(item => item.goal)).toEqual(["answer_question"]);
+  });
+
+  it("keeps an active reviewer change ahead of a comparison and skips comparison direction for stale data", () => {
+    const revisions = [{
+      workItemTitle: "Reel edit", roundNumber: 1, decisionAt: "2026-12-19T04:00:00.000Z", responseDeadline: "2026-12-22T10:00:00.000Z",
+      changes: [{ category: "quality" as const, text: "Show the product earlier.", required: true, position: 0 }],
+    }];
+    const overview = buildCreatorGrowthOverview(input({
+      accounts: [{ ...account, recentPosts: sixPosts([[100, 20], [90, 10], [80, 0]], [[50, 5], [40, 5], [30, 5]]) }],
+      reviews: [{ ...review, reviewerNotes: null }], revisions,
+    }));
+    expect(suggestGrowthExperiments(overview, "en").map(item => item.goal)).toEqual(["reviewer_change", "comparison_follow_up", "answer_question"]);
+    const stale = buildCreatorGrowthOverview(input({
+      generatedAt: "2026-12-25T09:00:00.000Z",
+      accounts: [{ ...account, recentPosts: sixPosts([[100, 20], [90, 10], [80, 0]], [[50, 5], [40, 5], [30, 5]]) }],
+      reviews: [{ ...review, reviewerNotes: null }],
+    }));
+    expect(stale.performance.featured?.comparison).toBeUndefined();
+    expect(suggestGrowthExperiments(stale, "en").some(item => item.goal === "comparison_follow_up")).toBe(false);
+  });
+
   it("keeps every generated action and explanation inside the editable bounds in both languages", () => {
     const variants = [
       buildCreatorGrowthOverview(input()), buildCreatorGrowthOverview(input({ accounts: [], categories: [], reviews: [] })),
       buildCreatorGrowthOverview(input({ reviews: [] })), buildCreatorGrowthOverview(input({ categories: [] })),
       buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts: account.recentPosts.slice(0, 1) }] })),
       buildCreatorGrowthOverview(input({ accounts: [{ ...account, recentPosts: [{ postedAt: null, likeCount: 10, commentCount: 2 }, { postedAt: null, likeCount: 9, commentCount: 3 }, { postedAt: null, likeCount: 8, commentCount: 4 }] }], reviews: [] })),
+      comparisonOverview(sixPosts([[100, 20], [90, 10], [80, 0]], [[50, 5], [40, 5], [30, 5]])),
+      comparisonOverview(sixPosts([[40, 5], [30, 5], [20, 5]], [[100, 20], [90, 10], [80, 0]])),
     ];
     for (const overview of variants) for (const suggestion of allSuggestions(overview)) {
       expect(Array.from(suggestion.title).length).toBeLessThanOrEqual(80);

@@ -35,24 +35,24 @@ describe("GrowthExperimentCapsule", () => {
     expect((editor as HTMLTextAreaElement).value).toContain("清楚標明付費合作關係");
     expect((editor as HTMLTextAreaElement).value).not.toContain(".。");
     expect(screen.getByRole("radio", { name: /先處理一項審核修改/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /回答一個真實受眾問題/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: /測試近期升幅可否延續/ })).toHaveAttribute("aria-checked", "false");
     expect(screen.getByText(/流程目標/)).toBeVisible();
   });
 
   it("lets the creator choose and edit a different suggestion without mutating it until confirm", async () => {
     const { client } = await openCapsule();
-    fireEvent.click(screen.getByRole("radio", { name: /回答一個真實受眾問題/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /測試近期升幅可否延續/ }));
     const editor = screen.getByRole("textbox", { name: "實驗內容" });
-    expect((editor as HTMLTextAreaElement).value).toContain("打開最高互動近期貼文嘅留言");
-    expect(screen.getByText(/近期 8 篇貼文，中位數 83/)).toBeVisible();
-    fireEvent.change(editor, { target: { value: "  用自己拍嘅片段回答其中一條真實問題。  " } });
-    expect(editor).toHaveValue("  用自己拍嘅片段回答其中一條真實問題。  ");
+    expect((editor as HTMLTextAreaElement).value).toContain("用同最近三篇相近嘅格式同主題再發佈一篇貼文");
+    expect(screen.getByText(/最近 3 篇嘅中位數係 114 次互動，之前 3 篇係 82 次/)).toBeVisible();
+    fireEvent.change(editor, { target: { value: "  再發一條同近期風格相近嘅咖啡貼文並核對互動。  " } });
+    expect(editor).toHaveValue("  再發一條同近期風格相近嘅咖啡貼文並核對互動。  ");
     expect((await client.read(null)).active).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
     expect(await screen.findByText("追蹤中")).toBeVisible();
-    expect(screen.getAllByText("回答一個真實受眾問題").length).toBeGreaterThan(0);
-    expect(screen.getByText("用自己拍嘅片段回答其中一條真實問題。")).toBeVisible();
-    expect((await client.read(null)).active).toMatchObject({ goal: "answer_question", action: "用自己拍嘅片段回答其中一條真實問題。" });
+    expect(screen.getAllByText("測試近期升幅可否延續").length).toBeGreaterThan(0);
+    expect(screen.getByText("再發一條同近期風格相近嘅咖啡貼文並核對互動。")).toBeVisible();
+    expect((await client.read(null)).active).toMatchObject({ goal: "comparison_follow_up", action: "再發一條同近期風格相近嘅咖啡貼文並核對互動。" });
     expect(screen.queryByRole("textbox", { name: "實驗內容" })).toBeNull();
   });
 
@@ -219,13 +219,13 @@ describe("GrowthExperimentCapsule", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "第一次觀察" } });
     fireEvent.click(screen.getByRole("button", { name: "好咗" }));
     expect(await screen.findByRole("status")).toHaveTextContent("已記錄結果 · 好咗");
-    fireEvent.click(screen.getByRole("radio", { name: /回答一個真實受眾問題/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /測試近期升幅可否延續/ }));
     fireEvent.click(screen.getByRole("button", { name: "確認實驗" }));
     expect(await screen.findByText("追蹤中")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "記錄結果" }));
     fireEvent.change(screen.getByRole("textbox", { name: "你留意到咩？（可選）" }), { target: { value: "第二次觀察" } });
     fireEvent.click(screen.getByRole("button", { name: "差不多" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 差不多 · 回答一個真實受眾問題"));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("已記錄結果 · 差不多 · 測試近期升幅可否延續"));
     const past = screen.getByRole("region", { name: "過去實驗" });
     expect(within(past).getByText("先處理一項審核修改")).toBeVisible();
     expect(within(past).getByText("好咗")).toBeVisible();

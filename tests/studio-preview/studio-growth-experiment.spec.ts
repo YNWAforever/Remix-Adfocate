@@ -25,8 +25,9 @@ for (const width of [320, 375, 768, 1280]) {
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
       const editor = snapshot.getByRole("textbox", { name: en ? "Experiment action" : "實驗內容", exact: true });
       await expect(editor).toHaveValue(en ? /New drink opening · Reel/ : /New drink opening · Reel/);
-      await snapshot.getByRole("radio", { name: en ? /Answer one real audience question/ : /回答一個真實受眾問題/ }).click();
-      await expect(editor).toHaveValue(en ? /Open the comments on your strongest recent post/ : /打開最高互動近期貼文嘅留言/);
+      await snapshot.getByRole("radio", { name: en ? /Test whether the recent lift holds/ : /測試近期升幅可否延續/ }).click();
+      await expect(editor).toHaveValue(en ? /Publish one more post using a format and topic close to your latest three/ : /用同最近三篇相近嘅格式同主題再發佈一篇貼文/);
+      await expect(snapshot).toContainText(en ? /Latest 3 posts: median 114 interactions. Previous 3: 82./ : /最近 3 篇嘅中位數係 114 次互動，之前 3 篇係 82 次/);
       const ownAction = en ? "Use my own café clip to answer one real viewer question this week." : "用我自己拍嘅咖啡片段，今週回答一條真實觀眾問題。";
       await editor.fill(ownAction);
       await expect(start).toHaveValue(ownDraft);
