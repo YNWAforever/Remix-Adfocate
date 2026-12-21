@@ -103,4 +103,15 @@ describe("RevisionChecklistCapsule", () => {
     const { container } = render(<RevisionChecklistCapsule overview={overview} client={createReviewRevisionChecklistClient()} brandId={null} onAsk={vi.fn()}/>);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("uses the thread placement while keeping the same reviewer checklist and handoff", async () => {
+    const ask = vi.fn();
+    const { container } = render(<RevisionChecklistCapsule overview={createSampleGrowthOverview()} client={createReviewRevisionChecklistClient()} brandId={null} onAsk={ask} placement="thread"/>);
+    const toggle = await screen.findByRole("button", { name: /重新提交前核對/ });
+    expect(container.firstChild).toHaveClass("cs-chk-thread");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("checkbox", { name: "清楚標明付費合作關係。" })).toBeVisible();
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]).getByRole("button", { name: "請 Studio 幫我" }));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
 });

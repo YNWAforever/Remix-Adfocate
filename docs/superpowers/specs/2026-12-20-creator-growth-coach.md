@@ -17,12 +17,12 @@ mission and fresh performance facts, plus a confirmed-experiment handoff to the
 same chat composer that preserves unsent text. The preview-only **Before you
 resubmit** checklist for active reviewer-requested changes is also merged.
 Reflection notes, compact completed-experiment history, one-step outcome undo,
-the in-thread experiment companion and explicit reflection saving into brand
-memory are merged. This branch adds an editable Sponsor Kit outreach handoff into
-the same chat composer and a draft-only scripted working copy in the preview.
-Official Muse entitlement, a live adapter, private asset storage and a production
-review UI remain unverified or unimplemented. No external provider is enabled or
-called.
+the in-thread experiment companion, explicit reflection saving into brand memory
+and the editable Sponsor Kit outreach handoff with its draft-only scripted
+working copy are merged. This branch keeps the reviewer-change checklist
+available inside the checklist-launched chat thread. Official Muse entitlement, a
+live adapter, private asset storage and a production review UI remain unverified
+or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -262,7 +262,7 @@ evidence, and careful causal language before automatic outcome comparisons.
 ## Revision checklist preview
 
 The merged Growth Coach answer already uses structured active review requests.
-This branch projects the same bounded `feedback.revisions` data into
+The preview projects the same bounded `feedback.revisions` data into
 `RevisionChecklistCapsule`, another collapsed row in the Growth Coach footer that
 appears only when at least one reviewer-requested change exists.
 
@@ -289,12 +289,25 @@ appears only when at least one reviewer-requested change exists.
   composer text is never treated as instructions. The reply says the creator must
   check the item and resubmit in Missions themselves.
 
-Production Studio supplies no `revisionChecklist` client, so this row is absent.
-The preview client and deterministic reply markers are excluded from the
-production bundle. This slice adds no route, migration, storage, write tool,
-provider call or real submission path. Durable checklist storage still needs
-owner-scoped access, review-round revision matching, replay safety and staging
-validation.
+In preview chat threads launched from a checklist handoff, the same checklist
+also appears as a compact collapsed companion inside the composer. It renders
+only when the thread's stored initial prompt carries the review checklist handoff
+marker, so opening an unrelated thread leaves its composer unchanged. Checking an
+item updates the same per-brand preview state used by the Growth Coach home row.
+**Ask Studio for help / 請 Studio 幫我** inserts the selected change into the current
+thread composer using the shared draft-preserving addition and **Undo addition /
+復原加入** flow. On mobile the companion hides behind the brief sheet alongside
+the existing plan controls. The in-thread component is injected through
+`StudioReviewClient.revisionChecklistThread`, so `StudioWorkspace` has no static
+preview component import. Preview thread growth data is enabled only when a
+preview thread companion capability exists; production behavior is unchanged.
+
+Production Studio supplies no `revisionChecklist` or
+`revisionChecklistThread` capability, so both rows are absent. The preview client
+and deterministic reply markers are excluded from the production bundle. This
+slice adds no route, migration, storage, write tool, provider call or real
+submission path. Durable checklist storage still needs owner-scoped access,
+review-round revision matching, replay safety and staging validation.
 
 ## Sponsor Kit preview
 

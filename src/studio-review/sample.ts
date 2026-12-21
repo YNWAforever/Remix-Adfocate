@@ -19,6 +19,7 @@ import { createSampleGrowthOverview } from "./growthCoach";
 import { createReviewGrowthExperimentClient } from "./growthExperiment";
 import { createReviewGrowthExperimentThread } from "./growthExperimentThread";
 import { createReviewRevisionChecklistClient } from "./revisionChecklist";
+import { createReviewRevisionChecklistThread } from "./revisionChecklistThread";
 import { buildSponsorKit, type SponsorKit } from "@/lib/studio/sponsorKit";
 import { revisionChecklistGroups, type RevisionChecklistItem } from "@/lib/studio/revisionChecklist";
 import { detectGrowthCoachTopic, growthCoachCopy } from "@/lib/studio/growthCoach";
@@ -416,6 +417,7 @@ export function createReviewClient(): StudioReviewClient {
   const memory = createReviewMemoryClient();
   const growthExperimentThread = createReviewGrowthExperimentThread(growthExperiment, memory);
   const revisionChecklist = createReviewRevisionChecklistClient();
+  const revisionChecklistThread = createReviewRevisionChecklistThread(revisionChecklist);
   const profiles = new Map<string | null, StudioBrand>();
   const conversations = new Map<string, StudioDetail>();
   const campaign = createReviewCampaignClient();
@@ -553,6 +555,7 @@ export function createReviewClient(): StudioReviewClient {
     growthExperiment,
     growthExperimentThread,
     revisionChecklist,
+    revisionChecklistThread,
     sponsorKit: true,
     request: async <T>(path: string, init: RequestInit = {}) => structuredClone(dispatch(path,init)) as T,
     reply: async (body, _handlers, reviewStep) => {

@@ -12,12 +12,14 @@ import { useStudioText } from "./StudioPrimitives";
 import "./revision-checklist.css";
 
 /** Disconnected preview capability. Production renders nothing unless an approved checklist client is supplied. */
-export function RevisionChecklistCapsule({ overview, client, brandId, onAsk }: {
+export function RevisionChecklistCapsule({ overview, client, brandId, onAsk, placement = "home" }: {
   overview: CreatorGrowthOverview;
   client: RevisionChecklistClient;
   brandId: string | null;
   onAsk: (prompt: string) => boolean | void;
+  placement?: "home" | "thread";
 }) {
+  const thread = placement === "thread";
   const tx = useStudioText();
   const { lang } = useI18n();
   const en = lang === "en";
@@ -73,7 +75,7 @@ export function RevisionChecklistCapsule({ overview, client, brandId, onAsk }: {
   }
 
   if (!items.length) return null;
-  if (loading) return <div className="cs-chk cs-chk-compact" role="status"><ListChecks aria-hidden="true"/><span>{tx("正在整理審核清單…", "Loading review checklist…")}</span></div>;
+  if (loading) return thread ? null : <div className="cs-chk cs-chk-compact" role="status"><ListChecks aria-hidden="true"/><span>{tx("正在整理審核清單…", "Loading review checklist…")}</span></div>;
   if (error === "load") return <div className="cs-chk cs-chk-compact cs-chk-error" role="alert"><ListChecks aria-hidden="true"/><span>{tx("暫時未能載入審核清單。", "The review checklist is unavailable right now.")}</span></div>;
 
   const valid = new Set(itemIds);
@@ -84,7 +86,7 @@ export function RevisionChecklistCapsule({ overview, client, brandId, onAsk }: {
     ? tx(`已核對全部 ${total} 項修改`, `All ${total} ${total === 1 ? "change" : "changes"} checked`)
     : tx(`已核對 ${done}/${total} 項修改`, `${done} of ${total} ${total === 1 ? "change" : "changes"} checked`);
 
-  return <div className="cs-chk">
+  return <div className={thread ? "cs-chk cs-chk-thread" : "cs-chk"}>
     <button type="button" className="cs-chk-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
       <span className="cs-chk-icon" aria-hidden="true"><ListChecks/></span>
       <span className="cs-chk-summary">

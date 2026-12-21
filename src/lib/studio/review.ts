@@ -22,6 +22,7 @@ export type StudioReviewClient = {
   growthExperiment?: GrowthExperimentClient;
   growthExperimentThread?: ComponentType<{ overview: CreatorGrowthOverview; brandId: string | null; onAsk: (prompt: string) => boolean | void }>;
   revisionChecklist?: RevisionChecklistClient;
+  revisionChecklistThread?: ComponentType<{ overview: CreatorGrowthOverview; brandId: string | null; onAsk: (prompt: string) => boolean | void; sourcePrompt?: string | null }>;
   sponsorKit?: boolean;
   // Isolated, read-only examples for destinations that require a real account.
   examples?: Record<string, {
