@@ -1,12 +1,51 @@
 # KOCmax 全產品重製計畫 v2
 
-日期：2026-10-31 HKT。狀態：供使用者審閱，未開始正式實作。
+日期：2026-10-31 HKT；最後核對：2026-12-22 HKT（`main` `7ebcdc39`）。狀態：設計方向沿用；實作已分片合併，受功能旗標與資料庫發布閘門控制。正式 production migration、pilot、真實 provider 連線，以及部分 W11／W12 缺口仍為 HOLD 或未驗收。
 
 本計畫取代 2026-10-29 計畫中依賴舊分支、只先改創作者首頁、把 brief 通過當作發獎、以及最後才處理公開／營運入口的安排。舊文件保留為歷史。
 
 設計依據：[全產品設計文件](../specs/2026-10-31-kocmax-full-product-design.md)。基準 [main a20b29e](https://github.com/YNWAforever/Remix-Adfocate/commit/a20b29e2691929f47b26ea9505082bb0882fc404)。任何實作開始前，先再查一次 main 是否前進；重新合併差異，不從舊 `81b6104` 分支硬接。
 
 配套：[最新更新與功能保留對照](../specs/2026-10-31-kocmax-function-audit.md) · [63 個手機／桌面畫面清單](../specs/2026-10-31-kocmax-screen-inventory.md)。可互動概念與稽核 CSV 在本次任務的設計資料夾，全部使用示例資料。
+
+## 0. 2026-12-22 核對結果
+
+本節與第 8 節是現行狀態；第 1–7 節保留 2026-10-31 的原始範圍、工作包與驗收條件。原案內的「未開始實作」等敘述是當時狀態；如與本節衝突，以本節及其引用證據為準。
+
+### 基準與移植結論
+
+- 現行基準是 `main` `7ebcdc39`（2026-12-22），不是舊 `claude/ai-error-logging` checkout 或未提交的本機快照。
+- 2026-12-22 比對舊本機 Studio 快照與現行 `main`：所有有差異的 Studio 程式內容都已存在於 `main` 歷史中的較早提交，之後由 12 月 13–22 日的提交演進取代；沒有可獨立移植的未合併 Studio 程式。舊快照只多了本機 Supabase port 位移與已被取代的歷史計畫文件，均不移植。
+- 現行功能旗標集中在 `src/lib/features.ts`；伺服器另有各自的 preview／pilot／release 閘門。沒有因為合併文件而新增 production 權限、migration 或 provider 設定。
+
+### 工作包狀態
+
+| 工作包 | 目前狀態 | 已見證據／未完成閘門 |
+|---|---|---|
+| W01 基準與保護網 | 保護網已就位；正式發布 **HOLD** | `.github/workflows/ci.yml` 的 build、integration 與 provider acceptance 保留；[Phase 3 release review](../../operations/phase3-release-review.md) 的 16 個閘門全部 HOLD，`accepted: false`。 |
+| W02 設計系統、導覽與 shell | 已合併，旗標控制 | Adfocate 品牌 tokens、Creator Studio shell、角色導覽、響應式與無障礙介面已合併；`STUDIO_SHELL`／`STUDIO_THREADS` 決定是否開啟。 |
+| W03 公開網站與訪客轉換 | 已合併，preview 受旗標 | 品牌公開頁、註冊後返回目的地與 `PUBLIC_MISSION_PREVIEW` 已存在；聯絡表單只開啟郵件草稿，不宣稱伺服器已收件。 |
+| W04 身份、onboarding、隱私與連接入口 | 已合併 | 登入／magic link、onboarding、consent gate、資料匯出、帳戶刪除與連接入口已合併；新資料表必須納入匯出與清理。 |
+| W05 討論串與上下文 | 已合併；品牌／活動持久化仍在 proposal | 單一對話、歷史、搜尋、復原上次草稿、可確認偏好與品牌記憶 UI 已合併。`studio_brand_profiles`、`studio_campaign_contexts`、`studio_campaign_plans` 的 SQL 仍隔離於 `supabase/proposals/`。 |
+| W06 證據與 Brief | 已合併 | 來源、證據、私人 brief、已存成果、分享前版本檢查與撤權後遮罩已合併；正式 schema 套用仍受 W01 發布閘門約束。 |
+| W07 原任務提交與審核整合 | 已合併；production HOLD | Active mission workspace、proof review、要求修改、重交與 legacy workflow 並存；[protected delta](../../operations/phase3-protected-delta.md) 只涵蓋既有 assignment XP 變更，仍為 HOLD。 |
+| W08 結算、徽章與獎賞 | 已合併；production HOLD | 獎勵合約、pending handoff、唯一結算、積分與兌換冪等流程已合併；現金 payout／提款執行仍不在已驗收範圍，production migration／pilot 未批准。 |
+| W09 營運待辦、CRM 與管理 | 已合併 | Capability landing、分頁佇列、proof／completion／reward review、staff access、CRM、版本檢查與 audit 已合併。 |
+| W10 學院、內容、個人頁與活動 | 核心已合併；活動規劃切片為 preview | Academy、內容、profile/passport、活動與 match 流程已存在；campaign context／plan 卡片目前是 preview prototype。 |
+| W11 品牌與服務缺口 | 部分完成 | 品牌任務、資源、品牌認證與現金任務 staff publish guard 已存在；品牌成果投影、完整客服個案流程與 payout 仍未見 production 驗收證據。 |
+| W12 第一批 MCP 技能 | 部分完成，受閘門控制 | IG／Drive 的權限、證據、MCP registry 與 OAuth 介面已存在；真實 provider scopes、HK 覆蓋、正式連接與 pilot 仍未批准或未驗收。 |
+
+### 2026-12-15 至 12-22 Studio 切片
+
+| 切片 | 目前狀態 | 尚未驗收／上線閘門 |
+|---|---|---|
+| 品牌資料與 Memory Hub | API、UI、品牌隔離、preflight／postflight 與離線備份還原演練已合併 | [品牌資料發布審查](../../review/2026-12-13-studio-brand-release.md) 仍為 production **HOLD**；需要獨立品牌-only 發布路徑、staging、備份還原、RPO／RTO、指定操作者與審核者及最後批准。 |
+| Skill Planner | 共用 planning contract、120 案例 baseline、shadow adapter 與 guarded preview admission 已合併 | 第二次 OpenCode Go 量測為 **114/120**、95% 一致、0 invalid、0 timeout，仍有 6 個 routing mismatch；其後 prompt 已收緊，但第三次量測被 HTTP 429 阻擋。[新一輪量測與 preview 啟用](../../review/2026-12-16-opencode-go-shadow-evaluation.md) 仍待完成，production 未啟用。 |
+| Campaign context／plan | 對話中 campaign 卡、可編輯 plan、完成進度、undo 與 host-injected preview 已合併 | `studio_campaign_contexts`（`20261217001000`）與 `studio_campaign_plans`（`20261218001000`）仍是非 active proposal；local pilot 需明確環境與 allowlist，production 預設關閉。 |
+| Growth Coach／experiments／sponsor kit／review checklist | 只讀表現、審核意見、趨勢與關鍵字投影、近期貼文比較、sponsor kit、experiment 原型與 reviewer checklist 已合併 | 真實趨勢 feed、Muse entitlement、live adapter、私人 asset storage 與 production review UI 未完成；目前使用離線示例或本機狀態，無外部 provider 啟用。 |
+| 復原上次編輯與回覆復原 | tab-local 最後草稿指標、同串失敗回覆復原與 OpenCode Go session／key 修正已合併至 `7ebcdc39` | [真實 provider smoke test 案例](../../operations/studio-chatbot-test-cases.md) 仍待部署後執行；不能以 fixture 或 unit test 代替。 |
+
+> 2026-12-15 的 Brand Memory Hub／Skill Planner 規格與 12 月中期的部分文件仍保留「PROPOSED」字樣作設計歷史；現行狀態以本節所列合併提交、feature gate 與 12 月 13 日／16 日發布審查為準。`docs/review/05-roadmap.md` 是 2026-10-29/30 的歷史修復路線圖，不是目前發布授權。
 
 ## 1. 這次先交甚麼
 
@@ -171,8 +210,12 @@
 
 若出現跨角色資料暴露、私人來源誤分享、雙重入帳、錯把 pending 當可用、取消／刪除造成負債遺失，停止擴大並回退入口。沒有這類事故也仍須驗證體驗是否容易完成；不以增加使用時長、強迫連續登入或不必要通知作成長策略。
 
-## 8. 目前未驗收的事項
+## 8. 目前未驗收的事項（2026-12-22 核對）
 
-本次的概念瀏覽／測試不是 production acceptance。未驗證：正式部署是否等於 a20b29e、9 個新 migrations 是否已在正式 DB 套用、production RLS/ACL、真實創作者／staff sessions、SMTP/redirect allow-list、真實 IG/Drive scopes、HK 指標覆蓋、法務文字與保留期。
-
-這些項目安排在獲准實作與試行階段，不阻礙先審閱完整設計。使用者本次的限制仍然有效：未確認前不修改正式程式或建立真實連接。
+- **正式資料庫發布與 pilot：** [Phase 3 release review](../../operations/phase3-release-review.md) 的 16 個保護閘門全部 HOLD；role、freeze、RPO／RTO、報告集與外層批准仍缺，沒有 production SQL、pilot enablement 或真實資料寫入授權。
+- **三個 Studio SQL proposal：** `studio_brand_profiles`、`studio_campaign_contexts`、`studio_campaign_plans` 仍在 `supabase/proposals/`，不在 `supabase/migrations/` 或發布 manifest。不得把歷史 migration 目錄套到共用資料庫，也不得修補 migration history 來讓檢查通過。
+- **品牌記憶發布：** 2026-12-13 只讀檢查看到 21 筆 history、零 blocker、零其他 thread lock，但 brand objects 仍未安裝。需要獨立品牌-only 發布路徑、代表性 staging、fresh backup／restore、鎖與復原時間量測、指定操作者、獨立審核者及明確批准。
+- **Skill Planner 與模型品質：** prompt 收緊後仍需一次完整的 OpenCode Go 120 案例量測；上次因 HTTP 429 未完成。Preview admission 需要 preview 環境、明確 server flag、精確 actor allowlist 與 host-injected provider；production 沒有啟用。真實模型品質、延遲與工具路由不能由 fixture 結果替代。
+- **Campaign context／plan：** 只有 preview prototype、in-memory/local pilot 與 inactive SQL proposal。正式路由、持久化、RLS／ACL 與還原演練仍待另一個受保護 release 批准；目前 production composition 不安裝 pilot 或 preview client。
+- **真實 provider 與連接能力：** Instagram／Google Drive 的真實帳號類型、scopes、HK／繁中資料覆蓋、rate limit、撤權與 token expiry 尚未形成 production acceptance。Growth Coach 的真實趨勢 feed、Muse entitlement、live adapter 與私人 asset storage 也未驗收；目前沒有外部 provider 被啟用。
+- **部署與營運證據：** production deployment commit、Vercel alias、migration ledger、RLS／ACL、真實 creator／staff sessions、SMTP／redirect allow-list、法務文字、保留期與客服流程都需要另外的正式環境證據。CI、本機測試與示例畫面不能代替 production acceptance。
