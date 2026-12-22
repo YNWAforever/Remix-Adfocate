@@ -22,6 +22,12 @@ export default defineConfig({
       // Component tests exercise the full login UI (WhatsApp + Google + email).
       VITE_ENABLE_WHATSAPP: "true",
       VITE_ENABLE_GOOGLE: "true",
+      // Local preview flags must not change test routing; tests opt in explicitly.
+      VITE_STUDIO_SHELL: "false",
+      VITE_STUDIO_THREADS: "false",
+      VITE_PUBLIC_MISSION_PREVIEW: "false",
+      VITE_STUDIO_SKILL_PLANNER_PREVIEW: "false",
+      VITE_STUDIO_FIXTURE: "false",
     },
   },
 });
