@@ -116,7 +116,11 @@ adminCampaignRoutes.post("/campaigns/:id/publish", async (c) => {
 // Attach / detach mission -----------------------------------------------------------------------
 adminCampaignRoutes.post("/campaigns/:id/missions", async (c) => {
   const id = c.req.param("id");
-  const { mission_id } = await c.req.json<{ mission_id: string }>().catch(() => ({ mission_id: "" }));
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { mission_id?: unknown }
+    : {};
+  const mission_id = typeof body.mission_id === "string" ? body.mission_id : "";
   const svc = serviceClient();
   const { data: campaign } = await svc.from("campaigns").select("id, workspace_id, status").eq("id", id).maybeSingle();
   if (!campaign) return c.json({ error: "not_found", code: "not_found" }, 404);

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { serviceClient } from "../lib/supabase.js";
 import { shapeRadar } from "../lib/radar.js";
 import type { AdminEnv } from "../lib/staffAuth.js";
+import { dbError } from "../lib/httpErrors.js";
 
 const DAY_MS = 86_400_000;
 const VALID_DAYS = [30] as const; // only 30d in Slice 2; extend later
@@ -78,9 +79,8 @@ adminRadarRoutes.get("/radar", async (c) => {
     participantsQ,
   ]);
 
-  for (const r of [allSubs, overdue, rising, newCreators, participants]) {
-    if (r.error) return c.json({ error: r.error.message, code: "db_error" }, 500);
-  }
+  const failed = [allSubs, overdue, rising, newCreators, participants].find((result) => result.error);
+  if (failed?.error) return dbError(c, failed.error, "db_error", 500);
 
   const radar = shapeRadar({
     now,

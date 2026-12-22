@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const h = vi.hoisted(() => ({ fetchSubmissions: vi.fn(), approveSubmission: vi.fn(), rejectSubmission: vi.fn() }));
-vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, staff: { userId: "u1", email: "a@x" }, reportAuthError: vi.fn() }) }));
+const h = vi.hoisted(() => ({ fetchSubmissions: vi.fn(), approveSubmission: vi.fn(), rejectSubmission: vi.fn(), reportAuthError: vi.fn() }));
+vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, staff: { userId: "u1", email: "a@x" }, reportAuthError: h.reportAuthError }) }));
 vi.mock("@/components/admin/AdminWorkspaceContext", () => ({ useAdminWorkspace: () => ({ workspace: "", setWorkspace: vi.fn() }) }));
 vi.mock("@/lib/admin", () => ({
   fetchSubmissions: h.fetchSubmissions,
@@ -14,6 +14,7 @@ vi.mock("@/lib/admin", () => ({
 }));
 
 import { Route } from "./admin.submissions";
+import { AdminAuthError } from "@/lib/admin";
 
 function r() {
   const C = Route.options.component as React.ComponentType;
@@ -21,7 +22,10 @@ function r() {
 }
 
 describe("admin submissions tab", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState({}, "", "/admin/submissions");
+  });
 
   it("approves a submission with a quality rating", async () => {
     h.fetchSubmissions.mockResolvedValue({
@@ -89,5 +93,60 @@ describe("admin submissions tab", () => {
     fireEvent.click(screen.getByLabelText("拒絕"));
     await waitFor(() => expect(h.rejectSubmission).toHaveBeenCalledWith("s1", "畫面太暗"));
     confirm.mockRestore();
+  });
+
+  it.each([
+    ["approved", "已核准", "只供檢視"],
+    ["rejected", "未獲接納", "只供檢視"],
+    ["joined", "已參加", "等待提交"],
+    ["applied", "已申請", "等待申請審核"],
+  ] as const)("keeps a non-actionable deep-linked %s submission read-only", async (status, statusLabel, readOnlyLabel) => {
+    window.history.replaceState({}, "", "/admin/submissions?submission_id=decided");
+    h.fetchSubmissions.mockResolvedValue({
+      submissions: [{
+        id: "decided", creator_id: "c1", status, content_urls: ["https://ig.com/p/x"], submitted_at: null,
+        overdue: true, review_deadline: new Date(Date.now() - 3_600_000).toISOString(),
+        creators: { display_name: "Amy" }, missions: { slug: "m1", title: "夏日面膜", points_reward: 100 },
+      }],
+    });
+    r();
+    await screen.findByText("Amy");
+    expect(h.fetchSubmissions).toHaveBeenCalledWith("submitted", "", "decided", false);
+    expect(screen.getByText(statusLabel)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://ig.com/p/x" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("批准")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("拒絕")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("品質評分")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("審批備註")).not.toBeInTheDocument();
+    expect(screen.queryByText("已逾期")).not.toBeInTheDocument();
+    expect(screen.getByText(readOnlyLabel)).toBeInTheDocument();
+  });
+
+  it("hides evidence correction warnings and actions for an already decided submission", async () => {
+    h.fetchSubmissions.mockResolvedValue({
+      submissions: [{
+        id: "decided", creator_id: "c1", status: "approved", content_urls: ["wwww"], submitted_at: null,
+        legacy_evidence_sql_valid: false,
+        creators: { display_name: "Amy" }, missions: { slug: "m1", title: "夏日面膜", points_reward: 100 },
+      }],
+    });
+    r();
+    await screen.findByText("Amy");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "要求修正網址" })).not.toBeInTheDocument();
+  });
+
+  it("routes a 401 mutation failure back to staff authentication", async () => {
+    h.fetchSubmissions.mockResolvedValue({
+      submissions: [{
+        id: "s1", creator_id: "c1", status: "submitted", content_urls: ["https://ig.com/p/x"], submitted_at: null,
+        creators: { display_name: "Amy" }, missions: { slug: "m1", title: "夏日面膜", points_reward: 100 },
+      }],
+    });
+    h.approveSubmission.mockRejectedValueOnce(new AdminAuthError("unauthorized"));
+    r();
+    await screen.findByText("Amy");
+    fireEvent.click(screen.getByLabelText("批准"));
+    await waitFor(() => expect(h.reportAuthError).toHaveBeenCalledWith(expect.any(AdminAuthError)));
   });
 });

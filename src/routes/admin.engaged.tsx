@@ -22,7 +22,7 @@ function EngagedTab() {
     if (q.error instanceof AdminAuthError) reportAuthError(q.error);
   }, [q.error, reportAuthError]);
 
-  if (q.isLoading) return <p className="text-sm">{t("common.loading")}</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">{t("common.loading")}</p>;
   if (q.data?.creators.length === 0) return <p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.engagedEmpty")}</p>;
 
   return (

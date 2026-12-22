@@ -26,9 +26,8 @@ export const adminOperatorCrmRoutes = new Hono<AdminEnv>();
 
 function operatorContext(c: Context<AdminEnv>) {
   const staff = c.get("staff");
-  // Break-glass (shared secret) keeps honoring the legacy client headers so the existing
-  // secret-based tests + emergency curl preserve their attribution. Real JWT staff always
-  // get their unspoofable identity (B3b removes the break-glass branch entirely).
+  // Defensive compatibility for the retired shared-secret shape. The admin middleware
+  // never sets viaSecret now; real staff always use their authenticated identity.
   if (staff.viaSecret) {
     return {
       operatorId: c.req.header("x-operator-id")?.trim() || "shared-secret",

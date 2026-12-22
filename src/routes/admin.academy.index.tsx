@@ -29,7 +29,7 @@ function AcademyList() {
         <option value="">{tx("全部", "All")}</option>{(["guide_doc", "track", "playbook", "resource"] as const).map((value) => <option key={value} value={value}>{label(CONTENT_KIND_LABELS, value)}</option>)}
       </select>
       <RequestFeedback error={query.error} stale={Boolean(data)} retry={() => void query.refetch()} />
-      {query.isLoading ? <p role="status" className="text-sm text-[var(--color-soft-ink)]">…</p>
+      {query.isLoading ? <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
         : !query.isError && data?.items.length === 0 ? <p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.academy.empty")}</p>
         : data?.items.length ? (
           <StudioTable className="w-full border-collapse text-sm">

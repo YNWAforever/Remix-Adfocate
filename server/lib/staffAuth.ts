@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-/** Authenticated admin identity set on the Hono context by requireStaff.
- *  viaSecret === true means the break-glass shared secret was used (no real user). */
+/** Authenticated admin identity set on the Hono context by the admin middleware.
+ *  `viaSecret` is a retired legacy marker: no active route sets it, and every
+ *  workspace/capability check still fails closed if it is present. */
 export type StaffIdentity = { userId: string | null; email: string; viaSecret?: boolean; active?: boolean };
 
 /** Hono Env for the admin sub-apps (separate from the creator Env in server/app.ts). */

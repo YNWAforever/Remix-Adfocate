@@ -34,7 +34,7 @@ function GuideHub() {
       <RequestFeedback error={me.error} retry={() => void me.refetch()} />
 
       {q.isLoading ? (
-        <p className="text-sm text-[var(--color-soft-ink)]">…</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
       ) : bundle ? (
         <>
           <section className="space-y-2">

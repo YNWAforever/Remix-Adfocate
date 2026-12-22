@@ -50,7 +50,7 @@ function BrandMissionsList() {
         <Link to="/brand/missions/new" className="ml-auto rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-3 py-1 font-heading font-bold">+ {t("app.brand.newMission")}</Link>
       </div>
 
-      {list.isLoading ? <p className="text-sm">載入中…</p> : null}
+      {list.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
       {data?.missions.length === 0 ? <p className="text-sm text-[var(--color-soft-ink)]">尚未有任務。</p> : null}
 
       <div className="space-y-3">

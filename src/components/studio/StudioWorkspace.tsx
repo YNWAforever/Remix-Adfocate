@@ -1395,7 +1395,9 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     !brand.profile.reviewedMessageIds?.includes(lastUser.id) && candidate && !duplicateMemory &&
     memoryTotal < MAX_MEMORIES && !memoryFixture?.loading && !memoryFixture?.error);
   const chipMemoryCount = memoryFixture
-    ? memoryFixture.loading && !memoryFixture.memories.length ? "…" : String(activeMemoryCount)
+    ? memoryFixture.loading && !memoryFixture.memories.length
+      ? tx("載入中…", "Loading…")
+      : String(activeMemoryCount)
     : String(brand?.profile.memories.length ?? 0);
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
   const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && chatVisible;

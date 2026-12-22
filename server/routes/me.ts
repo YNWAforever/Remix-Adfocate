@@ -50,7 +50,12 @@ meBootstrap.post("/bootstrap", async (c) => {
   const jwt = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!jwt) return c.json({ error: "Missing bearer token", code: "no_auth" }, 401);
 
-  const { slug, ref } = await c.req.json<{ slug: string; ref?: string }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { slug?: unknown; ref?: unknown }
+    : {};
+  const slug = typeof body.slug === "string" ? body.slug.trim() : "";
+  const ref = typeof body.ref === "string" && body.ref.trim() ? body.ref.trim() : null;
   if (!slug) return c.json({ error: "Missing slug", code: "no_workspace" }, 400);
 
   const user = makeUserClient(jwt);
@@ -66,7 +71,7 @@ meBootstrap.post("/bootstrap", async (c) => {
     process.env.BOOTSTRAP_WORKSPACE_SLUGS,
     process.env.VITE_DEFAULT_WORKSPACE,
   );
-  if (!allowed.has(slug.trim().toLowerCase())) return unknownWorkspace();
+  if (!allowed.has(slug.toLowerCase())) return unknownWorkspace();
 
   const svc = serviceClient();
   const { data: ws } = await svc.from("workspaces").select("id").eq("slug", slug).single();
@@ -85,7 +90,7 @@ meBootstrap.post("/bootstrap", async (c) => {
     p_workspace: ws.id,
     p_display_name: displayName,
     p_phone: e164,
-    p_ref: ref || null,
+    p_ref: ref,
   });
   if (bootstrapError?.code === "PT404") return unknownWorkspace();
   if (bootstrapError?.code === "PT401") return c.json({ error: "Account deleted", code: "account_deleted" }, 401);
@@ -125,7 +130,10 @@ meRoutes.get("/", async (c) => {
 meRoutes.put("/profile", async (c) => {
   let body: { display_name?: string; categories?: string[]; social_handles?: SocialHandle[] } = {};
   try {
-    body = await c.req.json();
+    const parsed = await c.req.json<unknown>();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as typeof body;
+    }
   } catch {
     // Empty or non-JSON body → treat as a no-op (the empty-patch guard below returns the current row).
   }

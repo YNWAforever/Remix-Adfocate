@@ -74,6 +74,7 @@ export function validateCampaign(
   input: CampaignInput,
   mode: "draft" | "publish",
 ): ValidationResult {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as CampaignInput;
   const errors: Record<string, string> = {};
   if (!nonEmpty(input.workspace_id)) errors.workspace_id = "必填";
   if (!nonEmpty(input.slug)) errors.slug = "必填";
@@ -101,6 +102,7 @@ export function validateEdit(
   patch: CampaignInput,
   hasEngagement: boolean,
 ): ValidationResult {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) patch = {} as CampaignInput;
   const errors: Record<string, string> = {};
   const published = existing.status !== "draft";
   const locked = published || hasEngagement; // config frozen once live or once anyone has joined

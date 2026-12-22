@@ -34,12 +34,12 @@ const hoisted = vi.hoisted(() => ({
 vi.mock("@/lib/queries/kocmax", () => ({
   useMission: () => hoisted.mission,
   useMyMissions: () => hoisted.my,
-  useJoinMission: () => ({ mutateAsync: hoisted.join, isPending: false, isError: hoisted.joinError !== null, error: hoisted.joinError }),
+  useJoinMission: () => ({ mutate: hoisted.join, isPending: false, isError: hoisted.joinError !== null, error: hoisted.joinError }),
   useSubmitMission: (...args: unknown[]) => {
     hoisted.useSubmitMission(...args);
     return { mutateAsync: hoisted.submit, isPending: false };
   },
-  useApplyMission: () => ({ mutateAsync: hoisted.apply, isPending: false, isError: hoisted.applyError !== null, error: hoisted.applyError }),
+  useApplyMission: () => ({ mutate: hoisted.apply, isPending: false, isError: hoisted.applyError !== null, error: hoisted.applyError }),
   useMe: () => hoisted.me,
   useMissionMatch: () => hoisted.matches,
 }));
@@ -96,7 +96,9 @@ describe("Mission detail writes", () => {
   it("shows the submit form once joined", () => {
     hoisted.my.data = [{ id: "s1", status: "joined", content_urls: [], points_awarded: 0, created_at: "", missions: { slug: "m1", title: "美容試用", points_reward: 300, mission_type: "ugc" } }];
     renderDetail();
-    expect(screen.getByPlaceholderText(/貼上你的內容連結/)).toBeInTheDocument();
+    const input = screen.getByPlaceholderText(/貼上你的內容連結/);
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveAccessibleName("你的提交");
   });
 
   it("links active joined missions to the workspace without mounting the legacy submission form", () => {
@@ -119,6 +121,26 @@ describe("Mission detail writes", () => {
     fireEvent.change(screen.getByPlaceholderText(/貼上你的內容連結/), { target: { value: "https://ig.com/p/a" } });
     fireEvent.click(screen.getByRole("button", { name: "提交內容" }));
     await waitFor(() => expect(hoisted.submit).toHaveBeenCalledWith({ content_urls: ["https://ig.com/p/a"], request_id: expect.any(String) }));
+  });
+
+  it("shows a localized validation error for invalid work URLs", () => {
+    hoisted.my.data = [{ id: "s1", status: "joined", content_urls: [], points_awarded: 0, created_at: "", missions: { slug: "m1", title: "美容試用", points_reward: 300, mission_type: "ugc" } }];
+    renderDetail();
+    fireEvent.change(screen.getByRole("textbox", { name: "你的提交" }), { target: { value: "not-a-url" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交內容" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("請填寫完整的 HTTP(S) 作品網址，並移除帳號密碼等資料。");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("Enter complete HTTP");
+    expect(hoisted.submit).not.toHaveBeenCalled();
+  });
+
+  it("blocks oversized evidence lists before sending them to the server", () => {
+    hoisted.my.data = [{ id: "s1", status: "joined", content_urls: [], points_awarded: 0, created_at: "", missions: { slug: "m1", title: "美容試用", points_reward: 300, mission_type: "ugc" } }];
+    renderDetail();
+    const urls = Array.from({ length: 21 }, (_, index) => `https://ig.com/p/${index}`).join("\n");
+    fireEvent.change(screen.getByRole("textbox", { name: "你的提交" }), { target: { value: urls } });
+    fireEvent.click(screen.getByRole("button", { name: "提交內容" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("最多填寫 20 條完整 HTTP(S) 網址，每條最多 2,048 字元。");
+    expect(hoisted.submit).not.toHaveBeenCalled();
   });
 
   it("retains edited correction URLs through a failed background read and recovery", async () => {
@@ -246,11 +268,17 @@ describe("Mission detail writes", () => {
     await waitFor(() => expect(hoisted.apply).toHaveBeenCalled());
   });
 
-  it("shows 審批中 once an application is pending", () => {
+  it("shows 申請待審 once an application is pending", () => {
     hoisted.mission.data.access_type = "application";
     hoisted.my.data = [{ id: "s1", status: "applied", content_urls: [], points_awarded: 0, created_at: "", missions: { slug: "m1", title: "美容試用", points_reward: 300, mission_type: "ugc" } }];
     renderDetail();
-    expect(screen.getByText("審批中")).toBeInTheDocument();
+    expect(screen.getByText("申請待審")).toBeInTheDocument();
+  });
+
+  it("shows 作品審核中 while submitted work is under review", () => {
+    hoisted.my.data = [{ id: "s1", status: "under_review", content_urls: ["https://ig.com/p/a"], points_awarded: 0, created_at: "", missions: { slug: "m1", title: "美容試用", points_reward: 300, mission_type: "ugc" } }];
+    renderDetail();
+    expect(screen.getByText("作品審核中")).toBeInTheDocument();
   });
 
   it("shows 未獲接受 for a declined application", () => {
@@ -309,7 +337,7 @@ describe("Mission detail writes", () => {
     hoisted.joinError = new ApiError(409, "verification_required", "verification required");
     renderDetail();
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("驗證社交帳號以解鎖此任務")).toBeInTheDocument();
+    expect(screen.getByText("驗證 Instagram 或 Threads 帳號以解鎖此任務")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /立即驗證/i });
     expect(link).toHaveAttribute("href", "/creator/profile");
   });

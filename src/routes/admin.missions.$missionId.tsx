@@ -30,6 +30,7 @@ function EditMission() {
     mutationFn: ({ body, version }: { body: MissionDraftInput; version: string }) =>
       updateMission(missionId, { ...body, expected_updated_at: version }),
     onSuccess: () => { editorNavigation.saved(); return navigate({ to: "/admin/missions" }); },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const [tab, setTab] = useState<"edit" | "manage">(
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "manage" ? "manage" : "edit",
@@ -77,7 +78,7 @@ function EditMission() {
     </div>
   );
   if (accessUnavailable && !(authed && tab === "edit" && authorizedEditorKey === editorIdentity && q.data)) return accessState;
-  if (q.isLoading) return <p className="text-sm">載入中…</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">載入中…</p>;
   if (!q.data) return <p className="text-sm text-red-600">找不到任務。</p>;
   const m = q.data.mission;
   const engaged = (m.filled ?? 0) > 0; // server is authoritative; this drives the disabled hints

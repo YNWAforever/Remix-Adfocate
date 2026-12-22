@@ -14,6 +14,11 @@ const tiers = (xs: Partial<PrizeTier>[]): PrizeTier[] =>
   xs.map((x) => ({ rank_from: 1, rank_to: 1, cash: 0, points: 0, xp: 0, ...x }));
 
 describe("validatePrizeTiers", () => {
+  it("treats a non-object JSON body as empty input", () => {
+    expect(validateCampaign(null as never, "publish").ok).toBe(false);
+    expect(validateEdit({ ...base, id: "c1", status: "draft", updated_at: "v1" } as unknown as CampaignRecord, [] as never, false).ok).toBe(true);
+  });
+
   it("accepts ascending non-overlapping ranges", () => {
     expect(validatePrizeTiers(tiers([{ rank_from: 1, rank_to: 1, cash: 500 }, { rank_from: 2, rank_to: 3, cash: 200 }])).ok).toBe(true);
   });

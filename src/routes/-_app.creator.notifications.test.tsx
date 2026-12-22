@@ -43,5 +43,13 @@ describe("Notifications page", () => {
     renderPage();
     expect(screen.getByText("內容已通過！")).toBeInTheDocument();
     expect(screen.getByText(/夏日開箱/)).toBeInTheDocument();
+    expect(screen.getByText("未讀")).toHaveClass("sr-only");
+  });
+
+  it("omits the unread label for a read notification", () => {
+    h.list = { data: { items: [item({ read_at: "2026-06-23T01:00:00Z" })], unread_count: 0 }, isLoading: false, isError: false };
+    renderPage();
+    expect(screen.getByText("內容已通過！")).toBeInTheDocument();
+    expect(screen.queryByText("未讀")).not.toBeInTheDocument();
   });
 });

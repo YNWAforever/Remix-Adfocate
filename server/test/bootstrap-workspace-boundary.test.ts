@@ -36,7 +36,7 @@ vi.mock("../lib/supabase", () => ({
 
 import { meBootstrap } from "../routes/me";
 const app = new Hono().route("/api/me", meBootstrap);
-const bootstrap = (slug = "pilot-a", ref?: string) => app.request("/api/me/bootstrap", {
+const bootstrap = (slug: unknown = "pilot-a", ref?: unknown) => app.request("/api/me/bootstrap", {
   method: "POST",
   headers: { Authorization: "Bearer offline-transport-only", "Content-Type": "application/json" },
   body: JSON.stringify({ slug, ref, creatorId: "untrusted-body-identity" }),
@@ -96,6 +96,18 @@ describe("bootstrap route and atomic RPC contract (mock transport, no real Auth)
   it("preserves the workspace allowlist before the privileged call", async () => {
     expect((await bootstrap("demo")).status).toBe(404);
     expect(h.calls).toEqual([]);
+  });
+  it("rejects malformed or non-string slugs without touching the database", async () => {
+    expect((await bootstrap(42)).status).toBe(400);
+    expect((await bootstrap("   ")).status).toBe(400);
+    const malformed = await app.request("/api/me/bootstrap", {
+      method: "POST",
+      headers: { Authorization: "Bearer offline-transport-only", "Content-Type": "application/json" },
+      body: "{",
+    });
+    expect(malformed.status).toBe(400);
+    expect(h.calls).toEqual([]);
+    expect(h.tables).toEqual([]);
   });
   it("preserves the phone-primary display name and E.164 formatting", async () => {
     h.email = ""; h.phone = "85255550123";

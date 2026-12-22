@@ -3,8 +3,10 @@ import { RequestFeedback } from "@/components/RequestFeedback";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Flag } from "lucide-react";
 import { useStaffAccess } from "@/components/admin/StaffAccessContext";
+import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { REVIEW_STATUS_LABELS, RISK_LABELS, useAdminText } from "@/lib/adminLabels";
 import {
+  AdminAuthError,
   postCreatorReview,
   fetchCreatorDetail,
   type AdminRiskLevel,
@@ -25,6 +27,7 @@ type ReviewActionPanelProps = {
 
 export function ReviewActionPanel({ creator, variant = "compact", workspace, onSuccess }: ReviewActionPanelProps) {
   const access=useStaffAccess();
+  const { reportAuthError } = useAdminAuth();
   const requestWorkspace = workspace ?? access?.access?.workspace?.id ?? "";
   const queryClient = useQueryClient();
   const { tx, label } = useAdminText();
@@ -77,9 +80,13 @@ export function ReviewActionPanel({ creator, variant = "compact", workspace, onS
       await queryClient.invalidateQueries({ queryKey: ["admin-creators-review"] });
       onSuccess?.();
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
 
-  const comparison = useMutation({ mutationFn: () => fetchCreatorDetail(creator.id, requestWorkspace) });
+  const comparison = useMutation({
+    mutationFn: () => fetchCreatorDetail(creator.id, requestWorkspace),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
+  });
   const conflict = mutation.error && "status" in mutation.error && mutation.error.status === 409;
   const unknown = Boolean(mutation.error && !conflict && command.current);
   const recovery = <>

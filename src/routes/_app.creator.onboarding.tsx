@@ -116,12 +116,14 @@ function Wizard() {
     trackActivationEvent("onboarding_step_viewed", { locale: lang, step });
   }, [lang, serverConfirmedStep, step]);
 
-  const effectiveOnboarding = reward
-    ? { onboarding_step: 5, onboarding_completed: true, completion_pct: 100 }
-    : status.data;
   const activation = useMemo(
-    () => deriveCreatorActivation({ me: me.data, onboarding: effectiveOnboarding }),
-    [effectiveOnboarding, me.data],
+    () => deriveCreatorActivation({
+      me: me.data,
+      onboarding: reward
+        ? { onboarding_step: 5, onboarding_completed: true, completion_pct: 100 }
+        : status.data,
+    }),
+    [me.data, reward, status.data],
   );
   const returnTo = safeCreatorReturn(new URLSearchParams(window.location.search).get("next"));
   const completedReward = reward ?? (status.data?.onboarding_completed ? { referral_code: me.data?.referral_code ?? "—" } : null);
@@ -275,20 +277,20 @@ function Wizard() {
 
   if (status.error && !status.data) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center p-4">
+      <section className="mx-auto flex min-h-screen max-w-md items-center p-4">
         <div className="w-full space-y-3 text-center" role="alert">
           <p>{t("common.loadError")}</p>
           <button type="button" className="btn-primary" onClick={() => void status.refetch()}>{t("common.retry")}</button>
         </div>
-      </main>
+      </section>
     );
   }
 
   if (status.isLoading || serverConfirmedStep === null) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center p-4">
+      <section className="mx-auto flex min-h-screen max-w-md items-center p-4">
         <p className="w-full text-center text-sm text-[var(--color-soft-ink)]" role="status">{t("app.onboarding.loading")}</p>
-      </main>
+      </section>
     );
   }
 

@@ -17,7 +17,7 @@ export function NewsFeed() {
     <div className="mx-auto max-w-3xl space-y-3 p-4 lg:max-w-5xl">
       <h1 className="font-display text-xl font-bold">{t("app.news.title")}</h1>
       {isLoading ? (
-        <p className="text-sm">…</p>
+        <p role="status" className="text-sm">{t("common.loading")}</p>
       ) : !data?.items.length ? (
         <p className="text-sm text-[var(--color-soft-ink)]">{t("app.news.empty")}</p>
       ) : (

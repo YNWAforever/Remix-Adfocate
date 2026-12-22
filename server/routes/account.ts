@@ -74,7 +74,10 @@ accountRoutes.get("/export", async (c) => {
  * removed. Idempotent: a retry after a partial failure completes the remaining steps.
  */
 accountRoutes.post("/delete", async (c) => {
-  const body = await c.req.json<{ confirm?: unknown }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { confirm?: unknown }
+    : {};
   if (body.confirm !== "DELETE") return c.json({ error: "Type DELETE to confirm", code: "confirmation_required" }, 400);
   const svc = serviceClient();
   const userId = c.get("userId");

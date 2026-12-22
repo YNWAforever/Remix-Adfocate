@@ -84,6 +84,7 @@ function AuthorizedNewMissionEditor({ scope, canManage }: { scope: EditorScope; 
       if (!currentAuthority.current) return;
       editorNavigation.saved(); return navigate({ to: "/admin/missions" });
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const workspaces = ws.data?.workspaces.filter(item => item.id === scope.workspaceId) ?? [];
   return (
@@ -100,7 +101,7 @@ function AuthorizedNewMissionEditor({ scope, canManage }: { scope: EditorScope; 
           <button type="button" className="underline" disabled={!canManage} onClick={() => void ws.refetch()}>重試載入</button>
         </div>
       ) : (
-        <p className="text-sm text-[var(--color-soft-ink)]">載入中…</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">載入中…</p>
       )}
     </div>
   );

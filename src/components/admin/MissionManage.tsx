@@ -45,7 +45,7 @@ export function MissionManage({ missionId }: { missionId: string }) {
   const approve = useMutation({ mutationFn: (id: string) => approveSubmission(id, {}), onSuccess: invalidate, onError: onErr });
   const reject = useMutation({ mutationFn: (v: { id: string; notes: string }) => rejectSubmission(v.id, v.notes), onSuccess: invalidate, onError: onErr });
 
-  if (q.isLoading) return <p className="text-sm">載入中…</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">載入中…</p>;
   if (!q.data) return <p className="text-sm text-red-600">找不到任務活動。</p>;
   const a = q.data;
 

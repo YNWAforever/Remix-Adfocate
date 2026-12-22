@@ -125,7 +125,7 @@ function ResetPassword() {
         : () => void completeSignIn();
 
   return (
-    <main className="s-auth relative flex min-h-screen items-center justify-center px-6">
+    <section className="s-auth relative flex min-h-screen items-center justify-center px-6">
       <div className="dot-pattern absolute inset-0 opacity-30" aria-hidden="true" />
       <div className="pastel-card relative z-10 w-full max-w-sm space-y-5 p-8">
         <span className="sticker">{STUDIO_SHELL ? "KOCmax" : "Adfocate"}</span>
@@ -242,6 +242,6 @@ function ResetPassword() {
           </p>
         )}
       </div>
-    </main>
+    </section>
   );
 }

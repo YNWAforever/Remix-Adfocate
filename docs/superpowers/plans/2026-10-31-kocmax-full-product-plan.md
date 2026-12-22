@@ -1,6 +1,6 @@
 # KOCmax 全產品重製計畫 v2
 
-日期：2026-10-31 HKT；最後核對：2026-12-22 HKT（`main` `7ebcdc39`）。狀態：設計方向沿用；實作已分片合併，受功能旗標與資料庫發布閘門控制。正式 production migration、pilot、真實 provider 連線，以及部分 W11／W12 缺口仍為 HOLD 或未驗收。
+日期：2026-10-31 HKT；最後核對：2026-12-22 HKT（`main` `901eaa09`；後續修復仍在工作樹）。狀態：設計方向沿用；已合併部分受功能旗標與資料庫發布閘門控制。正式 production migration、pilot、真實 provider 連線，以及部分 W11／W12 缺口仍為 HOLD 或未驗收。
 
 本計畫取代 2026-10-29 計畫中依賴舊分支、只先改創作者首頁、把 brief 通過當作發獎、以及最後才處理公開／營運入口的安排。舊文件保留為歷史。
 
@@ -14,9 +14,25 @@
 
 ### 基準與移植結論
 
-- 現行基準是 `main` `7ebcdc39`（2026-12-22），不是舊 `claude/ai-error-logging` checkout 或未提交的本機快照。
+- 現行基準是 `main` `901eaa09`（2026-12-22），已包含 #335 masterplan 核對與 #336 本機 Studio 測試旗標／產物忽略修復；`7ebcdc39` 是其前一個 Studio 修復基線。不是舊 `claude/ai-error-logging` checkout 或未提交的本機快照。
 - 2026-12-22 比對舊本機 Studio 快照與現行 `main`：所有有差異的 Studio 程式內容都已存在於 `main` 歷史中的較早提交，之後由 12 月 13–22 日的提交演進取代；沒有可獨立移植的未合併 Studio 程式。舊快照只多了本機 Supabase port 位移與已被取代的歷史計畫文件，均不移植。
 - 現行功能旗標集中在 `src/lib/features.ts`；伺服器另有各自的 preview／pilot／release 閘門。沒有因為合併文件而新增 production 權限、migration 或 provider 設定。
+
+### 2026-12-22 後續稽核修復（工作樹，未提交／未合併）
+
+以下修復在 `codex/fix-staff-deep-links-decisions` 工作樹完成，並經本機型別、lint、build 及針對性測試核對；不代表已提交、合併或 production 驗收。
+
+| 發現／區域 | 已完成修復 | 尚未完成／邊界 |
+|---|---|---|
+| F-034、F-050 | `safeStaffReturn` 保留 `/admin`、`/operator` 與其 query/hash，登入門禁及 callback 共用；品牌邀請接受前檢查已確認電郵，品牌 callback 在 StrictMode 只交換一次並區分未驗證電郵；修正 retired shared-secret 相關註解／runbook，smoke test 移出 route 命名空間。 | `brand_invites.token` 明文欄位未改；雜湊需經受保護的 additive migration 與發布閘門，不可改寫 migration 歷史。 |
+| F-037 | 員工 submissions 佇列只對 `submitted`／`under_review` 顯示批准、婉拒、評分、備註與修正操作；其他狀態唯讀；server overdue 與 badge 只計待審 state。 | — |
+| F-040、F-035 | Join/Apply/Hook 生成改用已處理錯誤的 mutation；品牌／admin／operator 多個 401 mutation 轉交 staff re-auth；品牌導覽提供登出、session 過期／無存取狀態，登出或 401 清除品牌 query cache。 | 未知網絡結果仍按各表單保留輸入與安全重試；未新增 provider 或 production 設定。 |
+| F-024、F-025、F-027、F-033 | Onboarding/profile 加入 Threads；`/my` 分開申請待審、作品審核中、已拒絕與已過期，已拒絕／婉拒／過期不顯示假待領積分，active workspace link 覆蓋審核後階段；proof form 中英雙語、手機 sticky submit 移至 bottom-36；補 textarea label、未讀文字、單一 main landmark 與 loading `role=status`。 | 非 connectable 平台仍只可自填，不會冒充已驗證；F-023 仍未修。 |
+| F-028、提交邊界 | Onboarding social/connect 驗證型別、長度與 followers 並按平台冪等 upsert；submission URL 最多 20 條、每條 2,048 字元，`submission_data` 上限 4,000 字元；bootstrap、consent、delete、submit 等 JSON 物件檢查；舊 evidence 顯示仍可唯讀。 | 未全面導入 zod 或新增 DB CHECK（需受保護 migration）；未改歷史 migration。 |
+| F-020、載入狀態 | Studio 今日任務與 admin campaign deadline 改經 HKT 格式化日期；剩餘 bare ellipsis 與主要 loading 補狀態語意。 | 純日期驗證與已註明的 UTC calendar-date 顯示保留原邏輯。 |
+| F-032、F-042 | 助手唯讀工具不再把 DB 錯誤訊息交給模型；admin mission duplicate／radar 的 DB failure 改經 `dbError`；proof URL 以 `node:https` 自訂 lookup 綁定最後一次 DNS 檢查通過的公開地址，redirect 每跳重新解析並重新綁定。 | Draft asset storage policy 的 `upload_grant_expires_at` 收緊仍需受保護 migration；未做真實 provider 或 production URL 驗收。 |
+
+**本輪驗證邊界：** `npm run type-check`、`npm run build` 通過；`npm run lint` 0 errors、5 個既有 React Hook warning；多輪針對性 Vitest 通過（auth return、品牌 session、員工／品牌佇列、onboarding、submission、proof URL SSRF、assistant tool redaction、proof form、Studio panels、日期分組與 smoke renders）。未執行或啟用 production migration、pilot、真實 provider 或受保護整合環境。
 
 ### 工作包狀態
 
@@ -212,6 +228,8 @@
 
 ## 8. 目前未驗收的事項（2026-12-22 核對）
 
+- **成本與濫用限制（F-023）：** `/match` 與 `/copilot` 仍未有持久化的每使用者／每 IP 配額或跨實例快取；gateway 月上限需要 provider／發布設定批准。不可用單機記憶體限流冒充 production 保證。
+- **仍需受保護 schema 的其餘缺口：** `brand_invites.token` 雜湊、draft asset storage policy 的 `upload_grant_expires_at` guard、全站 zod／DB CHECK 長度鏡像、F-028 完整 request-schema 覆蓋與其他 migration-dependent 修復均未改動既有 migration 歷史；需要獨立受保護變更與批准。
 - **正式資料庫發布與 pilot：** [Phase 3 release review](../../operations/phase3-release-review.md) 的 16 個保護閘門全部 HOLD；role、freeze、RPO／RTO、報告集與外層批准仍缺，沒有 production SQL、pilot enablement 或真實資料寫入授權。
 - **三個 Studio SQL proposal：** `studio_brand_profiles`、`studio_campaign_contexts`、`studio_campaign_plans` 仍在 `supabase/proposals/`，不在 `supabase/migrations/` 或發布 manifest。不得把歷史 migration 目錄套到共用資料庫，也不得修補 migration history 來讓檢查通過。
 - **品牌記憶發布：** 2026-12-13 只讀檢查看到 21 筆 history、零 blocker、零其他 thread lock，但 brand objects 仍未安裝。需要獨立品牌-only 發布路徑、代表性 staging、fresh backup／restore、鎖與復原時間量測、指定操作者、獨立審核者及明確批准。

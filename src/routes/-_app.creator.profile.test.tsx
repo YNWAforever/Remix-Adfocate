@@ -128,6 +128,7 @@ describe("Profile page", () => {
     fireEvent.click(screen.getByText("編輯"));
     expect(screen.getByLabelText("顯示名稱")).toBeInTheDocument();
     expect(screen.getByLabelText("Instagram 帳號")).toBeInTheDocument();
+    expect(screen.getByLabelText("Threads 帳號")).toBeInTheDocument();
   });
 
   it("locks edited input while the profile write is pending", () => {

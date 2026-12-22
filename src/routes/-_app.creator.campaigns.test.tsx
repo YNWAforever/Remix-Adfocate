@@ -110,6 +110,6 @@ describe("campaigns list route", () => {
       (ListRoute as unknown as { component: React.ComponentType }).component,
     );
 
-    expect(screen.getByText("…")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("common.loading");
   });
 });

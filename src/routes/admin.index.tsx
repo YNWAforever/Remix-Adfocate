@@ -3,6 +3,7 @@ import { ADMIN_NAV_GROUPS } from "@/components/admin/adminNavItems";
 import { canOpenStaffPage, useStaffAccess } from "@/components/admin/StaffAccessContext";
 import { STUDIO_SHELL } from "@/lib/features";
 import { StudioStaffHome } from "@/components/studio/StudioStaffHome";
+import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/admin/")({ component: STUDIO_SHELL ? StudioStaffHome : AdminLanding });
 
@@ -20,6 +21,7 @@ export function firstStaffPage(access: ReturnType<typeof useStaffAccess>): strin
 // and see a capability error; wait for the server-issued capabilities, then redirect.
 function AdminLanding() {
   const access = useStaffAccess();
-  if (access?.loading) return <p role="status" className="p-4 text-sm">…</p>;
+  const { t } = useI18n();
+  if (access?.loading) return <p role="status" className="p-4 text-sm">{t("common.loading")}</p>;
   return <Navigate to={firstStaffPage(access) as "/admin/insights"} replace />;
 }

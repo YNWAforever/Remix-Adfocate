@@ -1,6 +1,6 @@
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
-import { validateSubmissionEvidence } from "@/lib/submissionEvidence";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { submissionInputError, validateSubmissionEvidence } from "@/lib/submissionEvidence";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Lightbulb } from "lucide-react";
 import { useMission, useMyMissions, useJoinMission, useSubmitMission, useApplyMission, useMe, useMissionMatch, type MyMission } from "@/lib/queries/kocmax";
@@ -76,10 +76,10 @@ function MissionDetail() {
 
   const STATUS_LABEL = useMemo<Record<string, string>>(
     () => ({
-      applied: t("app.mission.statusApplied"),
+      applied: t("app.mission.statusApplicationPending"),
       joined: t("app.mission.statusJoined"),
-      submitted: t("app.mission.statusApplied"),
-      under_review: t("app.mission.statusApplied"),
+      submitted: t("app.mission.statusWorkUnderReview"),
+      under_review: t("app.mission.statusWorkUnderReview"),
       approved: t("app.mission.statusApproved"),
       rejected: t("app.mission.statusRejected"),
       expired: t("app.mission.statusExpired"),
@@ -130,9 +130,9 @@ function MissionDetail() {
             <>
               <MissionCommitmentSummary mission={m.data} locale={lang} />
               {isApplication ? (
-                <button onClick={() => apply.mutateAsync()} disabled={apply.isPending || mine.isError || mine.isFetching} className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 text-center font-heading font-bold text-[var(--color-ink)]">{apply.isPending ? t("common.processing") : t("app.mission.applyCta")}</button>
+                <button onClick={() => apply.mutate()} disabled={apply.isPending || mine.isError || mine.isFetching} className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 text-center font-heading font-bold text-[var(--color-ink)]">{apply.isPending ? t("common.processing") : t("app.mission.applyCta")}</button>
               ) : (
-                <button onClick={() => join.mutateAsync()} disabled={join.isPending || mine.isError || mine.isFetching} className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 text-center font-heading font-bold text-[var(--color-ink)]">{join.isPending ? t("common.processing") : t("app.mission.joinCta")}</button>
+                <button onClick={() => join.mutate()} disabled={join.isPending || mine.isError || mine.isFetching} className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 text-center font-heading font-bold text-[var(--color-ink)]">{join.isPending ? t("common.processing") : t("app.mission.joinCta")}</button>
               )}
             </>
           ) : sub.status === "joined" ? (
@@ -203,6 +203,7 @@ function MissionDetail() {
 function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], disabled = false }: { missionSlug: string; submissionId?: string; initialUrls?: string[]; disabled?: boolean }) {
   const submit = useSubmitMission(missionSlug);
   const { t } = useI18n();
+  const inputId = useId();
   const [urls, setUrls] = useState(initialUrls.join("\n"));
   const [validationError, setValidationError] = useState("");
   const submitCode = submit.error instanceof ApiError ? submit.error.code : null;
@@ -216,7 +217,8 @@ function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], dis
     if (disabled || submit.isPending) return;
     const list = urls.split("\n").map((url) => url.trim()).filter(Boolean);
     const evidence = validateSubmissionEvidence(list);
-    if (!evidence.ok) { setValidationError("請填寫完整的 HTTP(S) 作品網址。 / Enter complete HTTP(S) work URLs without credentials."); return; }
+    if (!evidence.ok) { setValidationError(t("app.mission.errorInvalidUrls")); return; }
+    if (submissionInputError(evidence.urls)) { setValidationError(t("app.mission.errorSubmissionLimits")); return; }
     setValidationError("");
     try { await submit.mutateAsync({ content_urls: evidence.urls, request_id: crypto.randomUUID() }); setUrls(""); }
     catch { /* Mutation error is rendered below; retain the input. */ }
@@ -224,7 +226,7 @@ function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], dis
 
   return (
     <section className="pastel-card space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4">
-      <h3 className="font-heading font-bold">{t("app.mission.yourSubmission")}</h3>
+      <h3 id={inputId} className="font-heading font-bold">{t("app.mission.yourSubmission")}</h3>
       {validationError && <p role="alert">{validationError}</p>}
       {submitCode === "revision_limit_reached" ? (
         <p role="alert">{t("app.mission.errorRevisionLimit")}</p>
@@ -236,7 +238,7 @@ function LegacySubmissionForm({ missionSlug, submissionId, initialUrls = [], dis
         <RequestFeedback error={submit.error} />
       )}
       {errorSupport && <a href={errorSupport} target="_blank" rel="noreferrer" className="font-bold underline">{t("app.mission.supportCta")}</a>}
-      <textarea value={urls} onChange={(event) => setUrls(event.target.value)} rows={3} placeholder={t("app.mission.urlPlaceholder")} className="w-full rounded-[var(--radius)] border-2 border-[var(--color-ink)] p-2 text-sm" />
+      <textarea aria-labelledby={inputId} value={urls} onChange={(event) => setUrls(event.target.value)} rows={3} placeholder={t("app.mission.urlPlaceholder")} className="w-full rounded-[var(--radius)] border-2 border-[var(--color-ink)] p-2 text-sm" />
       <button onClick={submitUrls} disabled={disabled || submit.isPending} className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-3 text-center font-heading font-bold text-[var(--color-ink)]">{submit.isPending ? t("app.mission.submitting") : t("app.mission.submitContent")}</button>
     </section>
   );
