@@ -34,7 +34,7 @@ function ContentList() {
       </select>
       <RequestFeedback error={q.error} stale={Boolean(data)} retry={() => void q.refetch()} />
       {q.isLoading ? (
-        <p className="text-sm text-[var(--color-soft-ink)]">…</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
       ) : !q.isError && data?.items.length === 0 ? (
         <p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.content.empty")}</p>
       ) : data?.items.length ? (

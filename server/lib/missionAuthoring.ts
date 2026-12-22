@@ -177,6 +177,7 @@ export function validateMission(
   mode: "draft" | "publish",
   today?: string,
 ): ValidationResult {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as MissionInput;
   const errors: Record<string, string> = {};
 
   // Required in BOTH modes (mission_type is NOT NULL with no default in the DB).
@@ -227,6 +228,7 @@ export function validateEdit(
   patch: MissionInput,
   hasEngagement: boolean,
 ): ValidationResult {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) patch = {} as MissionInput;
   const errors: Record<string, string> = {};
   const has = (k: keyof MissionInput) => Object.prototype.hasOwnProperty.call(patch, k);
 

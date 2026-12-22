@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { finishAuth } from "@/lib/auth-flow";
 import { useI18n } from "@/lib/i18n";
 import { getDeviceCategory, trackActivationEvent } from "@/lib/activationAnalytics";
-import { classifyAuthError, hasUnsafeAuthPathChars, type AuthFeedbackState } from "@/lib/authFeedback";
+import { classifyAuthError, safeStaffReturn, type AuthFeedbackState } from "@/lib/authFeedback";
 
 export const Route = createFileRoute("/_app/auth/callback")({ component: Callback });
 
@@ -64,13 +64,13 @@ function Callback() {
           return;
         }
         const next = params.get("next");
-        const staffNext = next && /^\/admin(\/|$)/.test(next) && !hasUnsafeAuthPathChars(next) ? new URL(next, window.location.origin) : null;
-        // Only an exact /admin or /admin/* path skips creator bootstrap (the staff Google
-        // sign-in flow). A strict match avoids /adminfoo and keeps a genuine creator flow
-        // from accidentally skipping bootstrap on a crafted next param.
-        if (staffNext?.origin === window.location.origin && /^\/admin(\/|$)/.test(staffNext.pathname)) {
+        const staffNext = safeStaffReturn(next);
+        // Only an exact /admin or /operator path (and descendants) skips creator
+        // bootstrap (the staff Google sign-in flow). A strict match avoids /adminfoo
+        // and keeps a genuine creator flow from skipping bootstrap on a crafted next param.
+        if (staffNext) {
           // Staff Google login: do not run creator bootstrap (which would create a creator row).
-          navigate({ to: staffNext.pathname + staffNext.search + staffNext.hash });
+          navigate({ to: staffNext });
           return;
         }
         method = authMethod(data.session?.user.app_metadata.provider);
@@ -97,7 +97,7 @@ function Callback() {
 
   if (feedback) {
     return (
-      <main className="relative flex min-h-screen items-center justify-center px-6">
+      <section className="relative flex min-h-screen items-center justify-center px-6">
         <div className="dot-pattern absolute inset-0 opacity-30" aria-hidden="true" />
         <div className="pastel-card relative z-10 w-full max-w-sm space-y-5 p-8 text-center">
           <span className="sticker">ADFOCATE</span>
@@ -106,11 +106,11 @@ function Callback() {
           </h1>
           <AuthFeedback feedback={feedback} onRetry={() => void runCallback()} />
         </div>
-      </main>
+      </section>
     );
   }
   return (
-    <main className="relative flex min-h-screen items-center justify-center px-6">
+    <section className="relative flex min-h-screen items-center justify-center px-6">
       <div className="dot-pattern absolute inset-0 opacity-30" aria-hidden="true" />
       <div className="pastel-card relative z-10 w-full max-w-sm space-y-5 p-8 text-center">
         <span className="sticker">ADFOCATE</span>
@@ -125,6 +125,6 @@ function Callback() {
           {tx("Securing your session", "正在建立連線")}
         </p>
       </div>
-    </main>
+    </section>
   );
 }

@@ -12,7 +12,7 @@ import { LevelUpModal } from "@/components/LevelUpModal";
 import { NotificationToaster } from "@/components/NotificationToaster";
 import { ConsentGate } from "@/components/ConsentGate";
 import { useI18n } from "@/lib/i18n";
-import { STUDIO_SHELL } from "@/lib/features";
+import { STUDIO_SHELL, STUDIO_THREADS } from "@/lib/features";
 import { StudioShell } from "@/components/studio/StudioShell";
 
 export const Route = createFileRoute("/_app")({
@@ -64,6 +64,9 @@ function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => { if (ws.data?.theme) applyTheme(ws.data.theme); }, [ws.data]);
   const showNav = !(path === "/creator/login" || path.startsWith("/auth/") || path.startsWith("/creator/onboarding"));
+  if (STUDIO_THREADS && /^\/creator(?:\/chats)?\/?$/.test(path)) {
+    return <><div className="studio conversation"><Outlet/></div><LevelUpModal/><ConsentGate enabled/><NotificationToaster/></>;
+  }
   if (STUDIO_SHELL && showNav) return <><StudioShell><Outlet/></StudioShell><LevelUpModal/><ConsentGate enabled/><NotificationToaster/></>;
   return (
     // pb-36 (not pb-20) reserves room for both the fixed BottomNav (~64px) and the

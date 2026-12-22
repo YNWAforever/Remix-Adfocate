@@ -16,6 +16,7 @@ import { adminInsightsRoutes } from "./adminInsights.js";
 import { adminRadarRoutes } from "./adminRadar.js";
 import { adminBrandInviteRoutes } from "./adminBrandInvites.js";
 import { adminCampaignRoutes } from "./adminCampaigns.js";
+import { adminGiftRoutes } from "./adminGifts.js";
 import { adminAcademyRoutes } from "./adminAcademy.js";
 import { adminActiveMissionRoutes } from "./adminActiveMissions.js";
 import { adminRewardHandoffRoutes } from "./adminRewardHandoffs.js";
@@ -28,13 +29,13 @@ import { adminAssistantRoutes } from "./adminAssistant.js";
 import { staffMissionAssistRoutes } from "./assistant.js";
 import { dbError } from "../lib/httpErrors.js";
 
-/** Operator/brand admin endpoints. B3a: real per-staff Google login (staff_users),
- *  with the legacy shared secret kept as a one-release break-glass fallback (removed in B3b). */
+/** Operator/brand admin endpoints. Every request requires an authenticated staff session
+ *  resolved through staff_users; the retired shared-secret path is rejected. */
 export const adminRoutes = new Hono<AdminEnv>();
 
 adminRoutes.use("*", async (c, next) => {
-  // Break-glass (B3b removes this block): the shared secret still grants full access and
-  // keeps the existing secret-based test suite + emergency curl working.
+  // Fail explicitly if a caller still sends the retired break-glass header. A matching
+  // secret is never treated as authentication.
   const secret = process.env.ADMIN_SECRET;
   if (secret && c.req.header("x-admin-secret") === secret) {
     return c.json({ error: "A staff user session is required", code: "staff_session_required" }, 401);
@@ -148,6 +149,7 @@ adminRoutes.route("/", adminInsightsRoutes);
 adminRoutes.route("/", adminRadarRoutes);
 adminRoutes.route("/", adminBrandInviteRoutes);
 adminRoutes.route("/", adminCampaignRoutes);
+adminRoutes.route("/", adminGiftRoutes);
 adminRoutes.route("/", adminAcademyRoutes);
 adminRoutes.route("/active-missions", adminActiveMissionRoutes);
 adminRoutes.route("/mcp", adminMcpRoutes);
@@ -194,8 +196,9 @@ adminRoutes.get("/submissions", async (c) => {
   try {
     const nowMs = Date.now();
     const submissions = (await enrichAdminMissionRows(svc, data ?? [])).map((row) => {
+      const pending = ["submitted", "under_review"].includes(String((row as { status?: unknown }).status ?? ""));
       const deadline = (row as { review_deadline?: string | null }).review_deadline;
-      return { ...row, overdue: Boolean(deadline && Date.parse(deadline) < nowMs) };
+      return { ...row, overdue: pending && Boolean(deadline && Date.parse(deadline) < nowMs) };
     });
     return c.json({ submissions, overdue_count: overdueRows.data.length });
   } catch (err) {
@@ -205,15 +208,19 @@ adminRoutes.get("/submissions", async (c) => {
 });
 
 adminRoutes.post("/submissions/:id/approve", async (c) => {
-  const body = await c.req
-    .json<{ notes?: string; quality_rating?: number }>()
-    .catch(() => ({}) as { notes?: string; quality_rating?: number });
-  const notes = body.notes ?? null;
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { notes?: unknown; quality_rating?: unknown }
+    : {};
+  if (body.notes !== undefined && body.notes !== null && typeof body.notes !== "string") {
+    return c.json({ error: "notes must be a string", code: "bad_request" }, 400);
+  }
+  const notes = typeof body.notes === "string" && body.notes.trim() ? body.notes.trim() : null;
   const raw = body.quality_rating;
-  if (raw !== undefined && raw !== null && (!Number.isInteger(raw) || raw < 1 || raw > 5)) {
+  if (raw !== undefined && raw !== null && (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1 || raw > 5)) {
     return c.json({ error: "quality_rating must be an integer 1-5", code: "bad_rating" }, 400);
   }
-  const rating = raw ?? null;
+  const rating = typeof raw === "number" ? raw : null;
   const svc = serviceClient();
   const evidence = await svc.rpc("get_legacy_correction_evidence", { p_workspace: c.get("authorizedWorkspace").workspaceId, p_submission: c.req.param("id") });
   if (evidence.error) return c.json({ error: "Evidence lookup unavailable", code: "evidence_unavailable" }, 503);
@@ -234,16 +241,22 @@ adminRoutes.post("/submissions/:id/approve", async (c) => {
 });
 
 adminRoutes.post("/submissions/:id/request-correction", async (c) => {
-  const body = await c.req.json<{ note?: string; request_id?: string; expected_revision?: number }>().catch(() => ({} as { note?: string; request_id?: string; expected_revision?: number }));
-  if (!body.note?.trim() || !body.request_id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.request_id)
-    || !Number.isSafeInteger(body.expected_revision) || body.expected_revision! < 0) return c.json({ error: "A reason, request UUID and revision are required", code: "bad_request" }, 400);
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { note?: unknown; request_id?: unknown; expected_revision?: unknown }
+    : {};
+  const note = typeof body.note === "string" ? body.note.trim() : "";
+  const requestId = typeof body.request_id === "string" ? body.request_id : "";
+  const expectedRevision = typeof body.expected_revision === "number" ? body.expected_revision : Number.NaN;
+  if (!note || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
+    || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0) return c.json({ error: "A reason, request UUID and revision are required", code: "bad_request" }, 400);
   const scope = c.get("authorizedWorkspace");
   const svc = serviceClient();
   try {
     // Existing receipts must reach the locked command for exact replay/payload
     // comparison even after replacement URLs and a newer revision were saved.
     const receipt = await svc.from("legacy_evidence_corrections").select("request_id")
-      .eq("workspace_id", scope.workspaceId).eq("operator_id", scope.userId).eq("request_id", body.request_id).maybeSingle();
+      .eq("workspace_id", scope.workspaceId).eq("operator_id", scope.userId).eq("request_id", requestId).maybeSingle();
     if (receipt.error) return c.json({ error: "Correction request unavailable; retry the same request", code: "correction_unavailable" }, 503);
     if (!receipt.data) {
       const evidence = await svc.rpc("get_legacy_correction_evidence", { p_workspace: scope.workspaceId, p_submission: c.req.param("id") });
@@ -252,13 +265,13 @@ adminRoutes.post("/submissions/:id/request-correction", async (c) => {
       if (typeof evidence.data.sql_valid !== "boolean" || !Number.isSafeInteger(evidence.data.evidence_revision)) return c.json({ error: "Evidence validation unavailable; retry the same request", code: "correction_unavailable" }, 503);
       // A changed revision can mean the original request just committed after
       // the receipt read. The locked command checks its receipt before staleness.
-      if (evidence.data.evidence_revision === body.expected_revision && evidence.data.sql_valid && validateSubmissionEvidence(evidence.data.content_urls).ok) return c.json({ error: "Stored work URLs are valid; this correction is unavailable", code: "wrong_state" }, 409);
+      if (evidence.data.evidence_revision === expectedRevision && evidence.data.sql_valid && validateSubmissionEvidence(evidence.data.content_urls).ok) return c.json({ error: "Stored work URLs are valid; this correction is unavailable", code: "wrong_state" }, 409);
     }
   } catch {
     return c.json({ error: "Correction request unavailable; retry the same request", code: "correction_unavailable" }, 503);
   }
   const result = await svc.rpc("request_legacy_evidence_correction", { p_workspace: scope.workspaceId, p_operator: scope.userId,
-    p_submission: c.req.param("id"), p_request: body.request_id, p_expected_revision: body.expected_revision, p_note: body.note.trim() });
+    p_submission: c.req.param("id"), p_request: requestId, p_expected_revision: expectedRevision, p_note: note });
   if (result.error) {
     const code = result.error.message;
     if (["EVIDENCE_STALE", "IDEMPOTENCY_CONFLICT", "wrong_state"].includes(code)) return c.json({ error: "Record changed; reload and compare your retained input", code }, 409);
@@ -420,15 +433,21 @@ adminRoutes.post("/social/:accountId/verify", async (c) => {
 });
 
 adminRoutes.post("/gifts/:id/codes", async (c) => {
-  const body = await c.req.json<{ codes?: string[] }>().catch(() => ({} as { codes?: string[] }));
-  const codes = (body.codes ?? []).map((s) => s.trim()).filter(Boolean);
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { codes?: unknown }
+    : {};
+  if (!Array.isArray(body.codes) || body.codes.some((code) => typeof code !== "string")) {
+    return c.json({ error: "codes must be an array of strings", code: "bad_request" }, 400);
+  }
+  const codes = body.codes.map((code) => (code as string).trim()).filter(Boolean);
   if (codes.length === 0) return c.json({ error: "no codes", code: "empty_codes" }, 400);
   const giftId = c.req.param("id");
   const svc = serviceClient();
 
   const { data: g, error: gErr } = await svc
     .from("redemption_gifts")
-    .select("id, workspace_id, stock_remaining")
+    .select("id, workspace_id")
     .eq("id", giftId)
     .maybeSingle();
   if (gErr) return dbError(c, gErr, "db_error", 500);
@@ -442,10 +461,17 @@ adminRoutes.post("/gifts/:id/codes", async (c) => {
     return dbError(c, insErr, "db_error", 500);
   }
 
-  // Bump stock by the batch size (single operator → no contention on this read-modify-write).
+  // Set stock to the codes left to give out, counted after the insert, rather than adding to a
+  // value read earlier: a concurrent add or redemption would otherwise be overwritten.
+  const { count, error: countErr } = await svc
+    .from("redemption_codes")
+    .select("id", { count: "exact", head: true })
+    .eq("gift_id", giftId)
+    .eq("status", "available");
+  if (countErr) return dbError(c, countErr, "db_error", 500);
   const { error: updErr } = await svc
     .from("redemption_gifts")
-    .update({ stock_remaining: (g.stock_remaining ?? 0) + codes.length })
+    .update({ stock_remaining: count ?? 0 })
     .eq("id", giftId);
   if (updErr) return dbError(c, updErr, "db_error", 500);
   return c.json({ added: codes.length });

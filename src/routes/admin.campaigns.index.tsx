@@ -9,6 +9,7 @@ import {
 import { RequestFeedback, useCanShowPreviousData } from "@/components/RequestFeedback";
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
+import { formatCreatorDate } from "@/lib/creatorFormatting";
 
 export const Route = createFileRoute("/admin/campaigns/")({ component: CampaignsList });
 
@@ -58,7 +59,7 @@ function CampaignsList() {
       </div>
 
       <RequestFeedback error={list.error} stale={Boolean(visible)} retry={() => void list.refetch()} />
-      {list.isLoading ? <p className="text-sm">載入中…</p> : null}
+      {list.isLoading ? <p role="status" className="text-sm">載入中…</p> : null}
       {!list.isError && visible?.campaigns.length === 0 ? <p className="text-sm text-[var(--color-soft-ink)]">此品牌尚未有挑戰。</p> : null}
 
       <div className="space-y-3">
@@ -69,7 +70,7 @@ function CampaignsList() {
                 <p className="font-heading font-bold">{c.title}</p>
                 <span className="rounded-full border-2 border-[var(--color-ink)] px-2 py-0.5 text-xs font-bold">{STATUS_LABEL[c.status] ?? c.status}</span>
               </div>
-              <p className="text-xs text-[var(--color-soft-ink)]">{c.slug} · 目標 {c.goal_target} · {(c.prize_tiers?.length ?? 0)} 個獎品階級 · {c.ends_at ? c.ends_at.slice(0, 10) : "無截止"}</p>
+              <p className="text-xs text-[var(--color-soft-ink)]">{c.slug} · 目標 {c.goal_target} · {(c.prize_tiers?.length ?? 0)} 個獎品階級 · {c.ends_at ? formatCreatorDate(c.ends_at, "zh") ?? c.ends_at : "無截止"}</p>
             </div>
             <div className="flex shrink-0 flex-wrap gap-2">
               <button onClick={() => navigate({ to: "/admin/campaigns/$id", params: { id: c.id } })} className="rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 font-heading font-bold">編輯</button>

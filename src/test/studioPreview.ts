@@ -7,6 +7,7 @@ import { journeyFixture, previewMe, previewSpent, previewScreens } from "./studi
 import type { Session, AuthChangeEvent } from "@supabase/supabase-js";
 import type { ActiveMissionWorkspace, WorkflowState, WorkItemState } from "../lib/activeMission";
 import type { StudioDetail, StudioSection } from "../lib/studio/types";
+import { parseBrandProfile, type StudioBrand } from "../lib/studio/brand";
 import { buildSharedCaption, sourceInput, redactRevokedIntegrationOutputs } from "../lib/studio/policy";
 import { createIntegrationPreview } from "./studioIntegrationPreview";
 import {missionPublishFixture,missionPublishIds} from "./missionPublishPreview";
@@ -57,6 +58,8 @@ const creatorRole = () => role === "creator" || role === "new_creator" || peerId
 // new_creator remains the original owner's onboarding scenario, not a peer persona.
 const principal = ():FixtureOwner => peerIdentity() ?? { workspaceId:ws, creatorId:role === "creator" || role === "new_creator" ? creator : id(100+["workspace_admin","operator","reviewer","finance_viewer","brand","content_editor","new_creator"].indexOf(role)) };
 const ownerKey = (owner:FixtureOwner) => `${owner.workspaceId}:${owner.creatorId}`;
+const profiles = new Map<string, StudioBrand[]>();
+const ownerBrands = () => profiles.get(ownerKey(principal())) ?? [];
 const ownsOriginal = () => ownerKey(principal()) === ownerKey({workspaceId:ws,creatorId:creator});
 const studioStates = new Map<string,StudioFixtureState>([[ownerKey({workspaceId:ws,creatorId:creator}), {owner:{workspaceId:ws,creatorId:creator},threads,receipts,integration:integrationPreview,me:previewMe}]]);
 function studioState():StudioFixtureState {
@@ -115,6 +118,45 @@ function assistantFixtureStream(reply:unknown) {
   return new Response(body,{status:200,headers:{"Content-Type":"text/event-stream","Cache-Control":"no-store"}});
 }
 const fail = (code:string,status=409) => result({code,error:code},status);
+function isLocalPlanRequest(path:string, method:string, body:Record<string,unknown>) {
+  return (path==="/assistant/plans/context"&&method==="GET")
+    || (/^\/studio\/threads\/[^/]+\/context-version$/.test(path)&&method==="GET")
+    || (path==="/assistant/plans/propose"&&method==="POST")
+    || (path==="/assistant/chat"&&method==="POST"&&Boolean(body.plan)&&Array.isArray(body.selected_step_ids));
+}
+async function forwardLocalPlan(url:URL, init:RequestInit|undefined, path:string, method:string, body:Record<string,unknown>):Promise<Response|null> {
+  if(!isLocalPlanRequest(path,method,body))return null;
+  if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname))return fail("LOCAL_PLAN_HARNESS_UNAVAILABLE",503);
+  const state=studioState();
+  const contextThreadId=/^\/studio\/threads\/([^/]+)\/context-version$/.exec(path)?.[1]??"";
+  const conversationId=path==="/assistant/plans/context"?url.searchParams.get("conversation_id")??"":typeof body.conversation_id==="string"?body.conversation_id:"";
+  const threadId=contextThreadId?decodeURIComponent(contextThreadId):state.threads.find(entry=>entry.thread.conversation_id===conversationId)?.thread.id??"";
+  if(!threadId||foreignThread(threadId,contextThreadId?false:true))return fail("STUDIO_OWNER_REQUIRED",403);
+  const detail=state.threads.find(entry=>entry.thread.id===threadId);
+  if(!detail)return fail("NOT_FOUND",404);
+  const headers=new Headers(init?.headers);
+  headers.set("X-Local-Plan-Harness","1");
+  const response=await localNativeFetch(url,{...init,headers});
+  if(path==="/assistant/chat"&&response.ok){
+    const reply=await response.clone().json().catch(()=>null) as Record<string,unknown>|null;
+    if(reply){
+      const requestId=typeof reply.request_id==="string"?reply.request_id:String(body.client_request_id??"");
+      const answer=typeof reply.answer==="string"?reply.answer:"";
+      if(requestId&&answer&&!detail.messages.some(message=>message.id===`assistant-${requestId}`)){
+        const createdAt=new Date().toISOString();
+        const tools=Array.isArray(reply.tools_used)?reply.tools_used.filter((tool):tool is string=>typeof tool==="string"):[];
+        const plan=reply.plan_receipt&&typeof reply.plan_receipt==="object"
+          ? reply.plan_receipt as NonNullable<StudioDetail["messages"][number]["plan"]> : undefined;
+        detail.messages.push(
+          {id:`user-${requestId}`,role:"user",content:String(body.message??""),created_at:createdAt},
+          {id:`assistant-${requestId}`,role:"assistant",content:answer,created_at:createdAt,...(tools.length?{tools}:{}),...(plan?{plan}:{})},
+        );
+      }
+      if(requestId)state.receipts.set(requestId,{fingerprint:String(body.message??""),result:reply});
+    }
+  }
+  return response;
+}
 const currentItem = () => workspace.workItems[0];
 const settled = () => workspace.pendingReward?.status==="settled";
 
@@ -127,7 +169,9 @@ async function studioCommand(body:Record<string,unknown>):Promise<Response> {
   const prior=receipts.get(request);if(prior)return prior.fingerprint===fingerprint?result({result:prior.result}):fail("IDEMPOTENCY_CONFLICT");
   let value:unknown;
   if(action==="create_thread") {
-    const thread={id:crypto.randomUUID(),title:String(p.title),initial_prompt:String(p.initialPrompt??""),topic:p.topic as StudioDetail["thread"]["topic"],mission_id:p.missionId?String(p.missionId):null,conversation_id:crypto.randomUUID(),revision:0,created_at:now};
+    const brand_id = typeof p.brandId === "string" ? p.brandId : null;
+    if (brand_id && !ownerBrands().some(b => b.id === brand_id)) return fail("NOT_FOUND",404);
+    const thread={id:crypto.randomUUID(),brand_id,title:String(p.title),initial_prompt:String(p.initialPrompt??""),topic:p.topic as StudioDetail["thread"]["topic"],mission_id:p.missionId?String(p.missionId):null,conversation_id:crypto.randomUUID(),revision:0,created_at:now};
     threads.unshift({thread,sources:[],briefs:[],shares:[],messages:[]});value=thread;
   } else {
     const detail=threads.find(t=>t.thread.id===p.threadId);if(!detail)return fail("NOT_FOUND",404);
@@ -160,6 +204,8 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
   if(/^\/(my-missions|creator-growth|publish)(\/|$)/.test(path)&&!ownsOriginal())return fail("STUDIO_OWNER_REQUIRED",403);
   if(path.startsWith("/studio/threads/")&&foreignThread(path.split("/")[3]))return fail("STUDIO_OWNER_REQUIRED",403);
   const {threads,receipts,integration:integrationPreview}=studioState();
+  const planResponse=await forwardLocalPlan(url,init,path,method,body);
+  if(planResponse)return planResponse;
   if(path.startsWith("/admin/")) {
     if(creatorRole()||role==="brand"||role==="brand_member")return fail("NOT_STAFF",403);
     const requirement=staffRouteRequirement(method,path.slice(7));
@@ -209,7 +255,23 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
   if(path==="/missions/my")return result({submissions:[{id:sub,status:currentItem().currentSubmittedVersionId?"submitted":"joined",content_urls:[],points_awarded:settled()?400:0,created_at:now,creator_workflow_mode:"active_workspace",active_workflow_id:sub,missions:mission}]});
   if(path===`/missions/${mission.slug}`)return result(mission);
   if(path==="/studio/badges")return result({badges:settled()?[{id:id(90),badge_key:"first_verified_creation"}]:[]});
-  if(path==="/studio/threads")return result({threads:threads.map(t=>t.thread),nextPage:null});
+  if (path === "/studio/brands") {
+    const brands = ownerBrands();
+    if (method === "GET") return result({ brands });
+    const profile = parseBrandProfile(body.profile);
+    if (method !== "PUT" || !profile || (body.id !== null && typeof body.id !== "string")) return fail("INVALID_INPUT",400);
+    const revision = brands.find(b => b.id === body.id)?.revision ?? 0;
+    if (body.revision !== revision) return fail("STALE_BRAND",409);
+    const brand = { id: body.id, revision: revision + 1, profile };
+    profiles.set(ownerKey(principal()), [...brands.filter(b => b.id !== body.id), brand]);
+    return result(brand);
+  }
+  if (path==="/studio/library") {
+    const entries=threads.filter(({thread,briefs})=>(thread.brand_id ?? null)===url.searchParams.get("brand") && briefs.length)
+      .map(({thread,briefs})=>({id:thread.id,title:thread.title,version:briefs[0].version,savedAt:briefs[0].created_at}));
+    return result({entries,nextPage:null});
+  }
+  if(path==="/studio/threads")return result({threads:threads.map(t=>t.thread).filter(t => (t.brand_id ?? null) === url.searchParams.get("brand")),nextPage:null});
   if(path.startsWith("/studio/threads/")){const detail=threads.find(t=>t.thread.id===path.split("/").at(-1));return detail?result(redactRevokedIntegrationOutputs(detail)):fail("NOT_FOUND",404);}
   if(path==="/studio/commands") {try{return await studioCommand(body);}catch(error){return fail(error instanceof Error?error.message:"INVALID_INPUT",400);}}
   if(path==="/assistant/chat" || path==="/assistant/chat/stream") {
@@ -218,7 +280,11 @@ async function dispatchFixture(input:RequestInfo|URL,init?:RequestInit):Promise<
     const key=String(body.client_request_id), prior=receipts.get(key);if(prior)return path.endsWith("/stream")?assistantFixtureStream(prior.result):result(prior.result);
     let sources: Awaited<ReturnType<typeof integrationPreview.modelSources>>;
     try { sources=await integrationPreview.modelSources(detail,key); } catch { return fail("SOURCE_PERMISSION_REQUIRED",403); }
-    const answer=sources.length ? `【模擬回覆 · 未驗證】問題：${String(body.message)}\n${sources.map(source=>`${source.title}：${source.content.slice(0,500)}\n來源：${source.platform} · ${source.integration?.source_version} · ${source.observed_at} · 地區／語言未驗證`).join("\n\n")}\n建議將觀察轉為真實體驗的拍攝方向；以上只是示例，不代表香港市場實測。保存後仍需逐段確認接收者與分享權。` : "【本機示例回覆】可以先拍一段真實試飲感受：開場交代問題，中段呈現份量與味道，結尾清楚標示合作關係。請先加入來源，再另開私人 Brief。社交成效未連接／未驗證；這段建議未提交任務，也未發放積分。";
+    const profile=ownerBrands().find(b => b.id === (detail.thread.brand_id ?? null))?.profile;
+    const coffee = /咖啡|coffee|café|開張|新店/i.test(detail.thread.title);
+    const answer=sources.length ? `【模擬回覆 · 未驗證】問題：${String(body.message)}\n${sources.map(source=>`${source.title}：${source.content.slice(0,500)}\n來源：${source.platform} · ${source.integration?.source_version} · ${source.observed_at} · 地區／語言未驗證`).join("\n\n")}\n建議將觀察轉為真實體驗的拍攝方向；以上只是示例，不代表香港市場實測。保存後仍需逐段確認接收者與分享權。` : coffee && !detail.messages.length ? `【本機示例回覆】${profile?.name || "新店"}的第一篇貼文，想從哪個角度開始？\n\nA. 用第一杯手沖咖啡的香氣做開場\nB. 介紹主理人的開店故事\nC. 帶大家走一圈，找出店內最舒服的座位`
+      : coffee ? `【本機示例回覆】**${profile?.name || "新店"} · 開張短片**\n\n${String(body.message).includes("主理人") ? "先影店主推門，配一句「我開呢間舖，係想大家朝早有個地方慢慢飲杯咖啡。」" : String(body.message).includes("座位") ? "鏡頭由窗邊座位帶入吧檯，邀請大家揀個自己最鍾意嘅位置。" : "由第一杯手沖開始，先聽水聲，再影咖啡慢慢滴落杯。"}\n\n- **0–5 秒** 用現場收音開場。\n- **5–20 秒** 切到店主沖咖啡嘅近鏡，講一個開店小故事。\n- **20–30 秒** 影低門面，邀請街坊嚟坐低飲杯咖啡。\n\n開張日期同地址確認後，先加落片尾。`
+      : "【本機示例回覆】可以先拍一段真實試飲感受：開場交代問題，中段呈現份量與味道，結尾清楚標示合作關係。請先加入來源，再另開私人 Brief。社交成效未連接／未驗證；這段建議未提交任務，也未發放積分。";
     const messageTime = new Date().toISOString();
     detail.messages.push({id:crypto.randomUUID(),role:"user",content:String(body.message),created_at:messageTime},{id:crypto.randomUUID(),role:"assistant",content:answer,created_at:messageTime});
     const reply={conversation_id:detail.thread.conversation_id,request_id:key,answer,persistence:"saved",citations:sources.map(source=>({id:source.id,title:source.title,source:"integration_mock_unverified"})),limitations:["local_fixture"]};receipts.set(key,{fingerprint:String(body.message),result:reply});
@@ -265,9 +331,9 @@ async function fixtureFetch(input:RequestInfo|URL,init?:RequestInit):Promise<Res
   }
   const path=url.pathname.replace(/^\/api/, ""), method=init?.method??(input instanceof Request?input.method:"GET");
   const identity=/^\/(workspace|me$|me\/consents|me\/bootstrap|onboarding\/status|admin\/(me|access|workspaces)$|brand\/me$)/.test(path);
-  if(scenario==="studio_login_required" && path.startsWith("/studio/"))return fail("LOCAL_STUDIO_LOGIN_REQUIRED",401);
+  if(scenario==="studio_login_required" && (path.startsWith("/studio/")||path.startsWith("/assistant/plans/")))return fail("LOCAL_STUDIO_LOGIN_REQUIRED",401);
   if(scenario==="source_login_required" && path.startsWith("/me/integrations"))return fail("LOCAL_SOURCE_LOGIN_REQUIRED",401);
-  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path==="/assistant/chat/stream" || path.startsWith("/assistant/requests/") || path.startsWith("/assistant/progress/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
+  if(scenario==="studio_command_login_required" && (path==="/studio/commands" || path==="/assistant/chat" || path==="/assistant/chat/stream" || path.startsWith("/assistant/requests/") || path.startsWith("/assistant/progress/") || path.startsWith("/assistant/plans/")))return fail("LOCAL_STUDIO_COMMAND_LOGIN_REQUIRED",401);
   if(!identity && scenario==="error")return fail("LOCAL_EXAMPLE_UNAVAILABLE",503);
   if(!identity && scenario==="denied")return fail("STAFF_CAPABILITY_REQUIRED",403);
   if(!identity && scenario==="stale" && method!=="GET")return fail(path.includes("content")||path.includes("academy")||path.includes("missions")?"STALE_EDIT":"WORKFLOW_STALE",409);

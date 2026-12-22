@@ -1,4 +1,4 @@
-import { BadgeCheck, Check } from "lucide-react";
+import { BadgeCheck, Check, WandSparkles } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -7,6 +7,16 @@ import "./studio.css";
 import "./adfocate-brand.css";
 
 export function useStudioText() { const { lang } = useI18n(); return (zh: string, en: string) => lang === "en" ? en : zh; }
+export function StudioToolButton({ onOpen, disabled }: { onOpen: () => void; disabled: boolean }) {
+  const tx = useStudioText();
+  return <button type="button" className="cs-quiet cs-compose-tools"
+    aria-label={tx("在對話中加入工具", "Add tools to chat")} aria-haspopup="dialog"
+    aria-keyshortcuts="Control+/ Meta+/" title={tx("創作工具", "Creative tools") + " (Ctrl+/ · ⌘+/)"}
+    disabled={disabled} onClick={onOpen}>
+    <WandSparkles aria-hidden="true"/><span>{tx("工具", "Tools")}</span>
+  </button>;
+}
+
 /** Official adFocate artwork (never retyped). Inside the creator app KOCmax follows as a subordinate typographic lockup (Brand Guideline v1.5 p.22). */
 export function StudioLogo({ home = "/creator", product = home !== "/" }: { home?: string; product?: boolean }) { return <Link to={home} className="s-logo" aria-label={product ? "Adfocate KOCmax" : "Adfocate"}><img className="s-logo-img" src="/brand/adfocate-logo-color.png" alt="" width={124} height={32}/>{product && <span className="s-kocmax" aria-hidden>KOC<b>max</b></span>}</Link>; }
 // Brand Guideline v1.5 allows one motif: the Adfocate ring and disc. It replaces the old sprout mascot.

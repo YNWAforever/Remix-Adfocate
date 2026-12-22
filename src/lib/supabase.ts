@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-if (!supabaseUrl || !supabaseAnonKey) {
+if ((!supabaseUrl || !supabaseAnonKey) && !import.meta.env.STUDIO_SAMPLE_BUILD) {
   // Fail soft: the public marketing pages must still render when the auth env
   // is absent (e.g. a Vercel Preview deploy without VITE_SUPABASE_* set).
   // Without this guard, createClient throws "supabaseUrl is required" at module
@@ -16,8 +16,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 export const supabase = createClient(
-  supabaseUrl ?? "https://placeholder.supabase.co",
-  supabaseAnonKey ?? "placeholder-anon-key",
+  // The disconnected preview accepts both omitted and explicitly empty settings.
+  supabaseUrl || "https://placeholder.supabase.co",
+  supabaseAnonKey || "placeholder-anon-key",
   {
     auth: {
       // Google + magic-link arrive as `?code=` (PKCE). The callback exchanges it

@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const h = vi.hoisted(() => ({ fetchApplications: vi.fn(), acceptApplication: vi.fn(), declineApplication: vi.fn() }));
-vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, staff: { userId: "u1", email: "a@x" }, reportAuthError: vi.fn() }) }));
+const h = vi.hoisted(() => ({ fetchApplications: vi.fn(), acceptApplication: vi.fn(), declineApplication: vi.fn(), reportAuthError: vi.fn() }));
+vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, staff: { userId: "u1", email: "a@x" }, reportAuthError: h.reportAuthError }) }));
 vi.mock("@/components/admin/AdminWorkspaceContext", () => ({ useAdminWorkspace: () => ({ workspace: "", setWorkspace: vi.fn() }) }));
 vi.mock("@/lib/admin", () => ({
   fetchApplications: h.fetchApplications,
@@ -18,6 +18,7 @@ vi.mock("@/components/operator/OperatorBadges", () => ({
 }));
 
 import { Route } from "./admin.applications";
+import { AdminAuthError } from "@/lib/admin";
 
 function r() {
   const C = Route.options.component as React.ComponentType;
@@ -107,5 +108,16 @@ describe("admin applications tab", () => {
     await waitFor(() => expect(h.declineApplication).toHaveBeenCalledTimes(2));
     expect(h.declineApplication.mock.calls[1]).toEqual(["a1", "Updated reason", expect.any(String)]);
     expect(h.declineApplication.mock.calls[1][2]).not.toBe(h.declineApplication.mock.calls[0][2]);
+  });
+
+  it("routes a 401 decision failure back to staff authentication", async () => {
+    h.fetchApplications.mockResolvedValue({
+      applications: [{ id: "a1", creators: { display_name: "Amy" }, missions: { title: "Test mission" } }],
+    });
+    h.acceptApplication.mockRejectedValueOnce(new AdminAuthError("unauthorized"));
+    r();
+    await screen.findByText("Amy");
+    fireEvent.click(screen.getByLabelText("接受"));
+    await waitFor(() => expect(h.reportAuthError).toHaveBeenCalledWith(expect.any(AdminAuthError)));
   });
 });

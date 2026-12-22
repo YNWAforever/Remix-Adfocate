@@ -76,13 +76,16 @@ export function AdminSkillsPage() {
       setError(null);
       void refresh();
     },
-    onError: (cause) => setError(cause instanceof AdminRequestError && cause.code === "mcp_disabled" ? "disabled" : "failed"),
+    onError: (cause) => {
+      if (cause instanceof AdminAuthError) { reportAuthError(cause); return; }
+      setError(cause instanceof AdminRequestError && cause.code === "mcp_disabled" ? "disabled" : "failed");
+    },
   });
 
   if (list.error instanceof AdminRequestError && (list.error.code === "mcp_disabled" || list.error.status === 404)) {
     return <div className={card}><p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.skillsDisabled")}</p></div>;
   }
-  if (list.isLoading) return <p className="text-sm">{t("common.loading")}</p>;
+  if (list.isLoading) return <p role="status" className="text-sm">{t("common.loading")}</p>;
 
   const servers = list.data?.servers ?? [];
   return (

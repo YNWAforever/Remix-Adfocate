@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
+import { safeStaffReturn } from "@/lib/authFeedback";
 import type { AdminStaff } from "./AdminAuthContext";
 import { StaffMfaChallenge } from "./StaffMfaChallenge";
 
@@ -124,11 +125,14 @@ export function StaffAuthGate({ children, refreshKey = 0, onIdentityChange }: { 
     return () => { requests.current++; data.subscription.unsubscribe(); };
   }, [check, refreshKey, onIdentityChange, reconcileSignOut]);
 
-  const signIn = () =>
-    supabase.auth.signInWithOAuth({
+  const signIn = () => {
+    const path = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const next = safeStaffReturn(path) ?? "/admin";
+    void supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/admin` },
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
     });
+  };
 
   const unavailable = (
     <div role="alert" className="mx-auto max-w-sm space-y-3 p-6 text-center">

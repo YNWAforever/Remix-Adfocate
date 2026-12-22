@@ -42,7 +42,7 @@ describe("assistant tools", () => {
     };
     const from = vi.fn((table: string) => {
       const chain: Record<string, unknown> = {
-        select: () => chain, eq: () => chain, in: () => chain, order: () => chain, limit: () => chain,
+        select: () => chain, eq: () => chain, is: () => chain, in: () => chain, order: () => chain, limit: () => chain,
         then: (res: (value: { data: unknown; error: null }) => unknown) => Promise.resolve({ data: tables[table], error: null }).then(res),
       };
       return chain;
@@ -86,5 +86,21 @@ describe("assistant tools", () => {
   it("returns an error string for an unknown tool", async () => {
     const out = await runTool("definitely_not_a_tool", "{}", {} as unknown as Parameters<typeof runTool>[2]);
     expect(out.toLowerCase()).toContain("unknown tool");
+  });
+
+  it("redacts database error details from model-visible tool output", async () => {
+    const from = vi.fn(() => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        limit: () => chain,
+        then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { message: "secret relation internal_table violated" } }).then(resolve),
+      };
+      return chain;
+    });
+    const out = await runTool("get_my_points", "{}", { from } as unknown as Parameters<typeof runTool>[2]);
+    expect(out).toBe('{"error":"tool_unavailable"}');
+    expect(out).not.toContain("secret");
+    expect(out).not.toContain("internal_table");
   });
 });

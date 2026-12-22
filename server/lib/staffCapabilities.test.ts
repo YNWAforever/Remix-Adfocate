@@ -32,3 +32,8 @@ it("D18 all mounted business routes have a capability requirement",()=>{
 it("D18 unrecognized methods and paths fail closed, including inside known scopes",()=>{
  for(const [method,path] of [["POST","me"],["GET","me/private"],["POST","academy/unmapped-action"],["POST","reward-handoffs/unmapped-action"],["POST","unmapped"]])expect(staffRouteRequirement(method,path)).toEqual({kind:"deny"});
 });
+it("rewards: finance viewers may list gifts; only reward settings may create, edit or add codes",()=>{
+ expect(staffRouteRequirement("GET","gifts")).toEqual({kind:"workspace",anyOf:["reward.read"]});
+ for(const [method,path] of [["POST","gifts"],["PATCH","gifts/g1"],["POST","gifts/g1/codes"]])expect(staffRouteRequirement(method,path),`${method} ${path}`).toEqual({kind:"workspace",anyOf:["reward.settings"]});
+ expect(staffRouteRequirement("DELETE","gifts/g1")).toEqual({kind:"deny"});
+});

@@ -43,6 +43,7 @@ function levelErr(v: unknown): string | null {
 }
 
 export function validateAcademyInput(input: AcademyInput): { errors: Record<string, string> } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as AcademyInput;
   const errors: Record<string, string> = {};
   if (!(ACADEMY_KINDS as readonly string[]).includes(input.kind)) errors.kind = "請選擇有效的內容類型";
   if (!input.title_zh || !input.title_zh.trim()) errors.title_zh = "請輸入中文標題";
@@ -54,6 +55,7 @@ export function validateAcademyInput(input: AcademyInput): { errors: Record<stri
 }
 
 export function validateAcademyEdit(input: AcademyEditInput): { errors: Record<string, string> } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as AcademyEditInput;
   const errors: Record<string, string> = {};
   const has = (k: keyof AcademyEditInput) => Object.prototype.hasOwnProperty.call(input, k);
   if (has("kind") && !(ACADEMY_KINDS as readonly string[]).includes(input.kind as string)) errors.kind = "請選擇有效的內容類型";

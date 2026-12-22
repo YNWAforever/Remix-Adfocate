@@ -14,7 +14,7 @@ function NewsDetail() {
     queryKey: contentKeys.newsItem(slug, lang),
     queryFn: () => fetchNewsItem(slug, lang),
   });
-  if (isLoading) return <div className="p-4 text-sm">…</div>;
+  if (isLoading) return <div role="status" className="p-4 text-sm">{t("common.loading")}</div>;
   if (!data) return <div className="p-4 text-sm">{t("app.news.empty")}</div>;
   return (
     <article className="mx-auto max-w-2xl space-y-4 p-4">

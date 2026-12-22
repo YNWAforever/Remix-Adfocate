@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 
 const hoisted = vi.hoisted(() => ({
-  gen: { mutateAsync: vi.fn(), isPending: false, isError: false, data: undefined as unknown },
+  gen: { mutate: vi.fn(), isPending: false, isError: false, data: undefined as unknown },
   me: { data: { social_handles: [{ platform: "tiktok", handle: "@x" }] } as unknown },
 }));
 vi.mock("@/lib/queries/kocmax", () => ({
@@ -27,7 +27,7 @@ describe("HookPanel", () => {
     vi.clearAllMocks();
     hoisted.gen.isPending = false; hoisted.gen.isError = false; hoisted.gen.data = undefined;
     hoisted.me.data = { social_handles: [{ platform: "tiktok", handle: "@x" }] };
-    hoisted.gen.mutateAsync.mockResolvedValue(undefined);
+    hoisted.gen.mutate.mockReset();
   });
 
   it("defaults the platform to the creator's primary handle", () => {
@@ -35,10 +35,10 @@ describe("HookPanel", () => {
     expect(screen.getByRole("button", { name: "TikTok" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("generates hooks with the selected platform", async () => {
+  it("generates hooks with the selected platform", () => {
     render(<HookPanel missionSlug="m1" />);
     fireEvent.click(screen.getByText("生成"));
-    await waitFor(() => expect(hoisted.gen.mutateAsync).toHaveBeenCalledWith({ mission_slug: "m1", platform: "tiktok" }));
+    expect(hoisted.gen.mutate).toHaveBeenCalledWith({ mission_slug: "m1", platform: "tiktok" });
   });
 
   it("renders 5 hooks with angle pills, source badge, and copy buttons", () => {

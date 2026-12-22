@@ -1,4 +1,4 @@
-import { Sprout } from "@/components/studio/StudioPrimitives";
+import { StudioAccess, StudioSampleWelcome } from "@/components/studio/StudioAccess";
 import { BrandLockup } from "@/components/BrandLockup";
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -44,19 +44,19 @@ function feedbackForError(error: unknown): AuthFeedbackState {
   });
 }
 
-/** Branded full-bleed shell: dot canvas + centered pastel card. */
 function AuthShell({ children }: { children: React.ReactNode }) {
   const { lang, setLang } = useI18n();
   const tx = (en: string, zh: string) => (lang === "en" ? en : zh);
+  if (STUDIO_SHELL) return <StudioAccess>{children}</StudioAccess>;
   return (
-    <div className={`${STUDIO_SHELL ? "studio s-auth " : ""}relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--color-paper)] px-4 py-10`}>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[var(--color-paper)] px-4 py-10">
       <div
         aria-hidden
         className="dot-pattern pointer-events-none absolute inset-0 z-0 opacity-30"
       />
       <div className="relative z-10 w-full max-w-md">
         <div className="mb-4 flex items-center justify-between">
-          <BrandLockup product={STUDIO_SHELL} />
+          <BrandLockup />
           <button
             type="button"
             onClick={() => setLang(lang === "en" ? "zh" : "en")}
@@ -66,13 +66,18 @@ function AuthShell({ children }: { children: React.ReactNode }) {
             EN · 繁
           </button>
         </div>
-        <div className="pastel-card p-6 sm:p-8">{STUDIO_SHELL && <div className="s-auth-art"><Sprout small /><p>{tx("A little space for your next big idea.", "給下一個靈感，一點成長空間。")}</p></div>}{children}</div>
+        <div className="pastel-card p-6 sm:p-8">{children}</div>
       </div>
     </div>
   );
 }
 
 function Login() {
+  if (import.meta.env.STUDIO_SAMPLE_BUILD) return <StudioSampleWelcome/>;
+  return <CreatorLogin/>;
+}
+
+function CreatorLogin() {
   const { t, lang } = useI18n();
   const tx = (en: string, zh: string) => (lang === "en" ? en : zh);
   const navigate = useNavigate();
@@ -134,9 +139,9 @@ function Login() {
   if (!WHATSAPP_LOGIN) {
     return (
       <AuthShell>
-        <span className="sticker">{tx("CREATOR ACCESS", "創作者登入")}</span>
+        {!STUDIO_SHELL && <span className="sticker">{tx("CREATOR ACCESS", "創作者登入")}</span>}
         <h1 className="mt-4 font-display text-3xl font-bold text-[var(--color-ink)]">
-          {STUDIO_SHELL ? (lang === "en" ? "Welcome to KOCmax" : "開始你的 KOCmax 旅程") : t("app.login.title")}
+          {STUDIO_SHELL ? tx("Creator Studio", "創作工作室") : t("app.login.title")}
         </h1>
         <PasswordAuth />
       </AuthShell>
@@ -145,9 +150,9 @@ function Login() {
 
   return (
     <AuthShell>
-      <span className="sticker">{tx("CREATOR ACCESS", "創作者登入")}</span>
+      {!STUDIO_SHELL && <span className="sticker">{tx("CREATOR ACCESS", "創作者登入")}</span>}
       <h1 className="mt-4 font-display text-3xl font-bold text-[var(--color-ink)]">
-        {STUDIO_SHELL ? (lang === "en" ? "Welcome to KOCmax" : "開始你的 KOCmax 旅程") : t("app.login.title")}
+        {STUDIO_SHELL ? tx("Sign in to Creator Studio", "登入創作工作室") : t("app.login.title")}
       </h1>
       {stage === "phone" ? (
         <form onSubmit={sendOtp} className="mt-4 space-y-3" aria-busy={busy}>

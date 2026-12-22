@@ -31,7 +31,9 @@ adminAssistantRoutes.get("/reliability", async c => {
   const scope = c.get("authorizedWorkspace");
   const store = serviceClient();
   const [requests, proposals] = await Promise.all([
+    // Ephemeral edit previews intentionally have no persisted chat outcome.
     store.from("assistant_requests").select("state,created_at,request_id")
+      .neq("context_version", "studio-draft-edit-v1")
       .eq("workspace_id", scope.workspaceId)
       .order("created_at", { ascending: false }).limit(1000),
     store.from("assistant_proposal_audit").select("outcome,created_at")

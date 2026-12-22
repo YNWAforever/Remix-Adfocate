@@ -28,7 +28,7 @@ function Passport() {
   if (passport.isLoading) {
     return (
       <div className="mx-auto max-w-lg p-4">
-        <p className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
       </div>
     );
   }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { LockKeyhole, Send } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { Link, useBlocker } from "@tanstack/react-router";
+import { ArrowRight, ArrowUp, ChevronDown, ClipboardList, ImagePlus, ListChecks, Undo2 } from "lucide-react";
+import { extendDraft, isToolShortcut, useStudioActions } from "./studioActions";
 import { useBalance, useMe, useMissions } from "@/lib/queries/kocmax";
 import { ApiError } from "@/lib/api";
 import { STUDIO_THREADS } from "@/lib/features";
@@ -8,20 +9,27 @@ import { STUDIO_TEMPLATES } from "@/lib/studio/templates";
 import { useStudioBadges, useStudioCommand, useStudioThreads } from "@/lib/studio/queries";
 import { useI18n } from "@/lib/i18n";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
-import type { StudioThread, StudioTopic } from "@/lib/studio/types";
+import type { StudioThread } from "@/lib/studio/types";
 import type { GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
-import { GROWTH_SKILLS } from "@/lib/creatorGrowth/skillManifest";
+import { conversationSubject, inferTopic } from "@/lib/studio/conversation";
+import { useStudioReview } from "@/lib/studio/review";
 import { GrowthSkillCards } from "./GrowthSkillCards";
+import { GrowthCoachCard, GrowthCoachStateCard, type GrowthCoachCardState } from "./GrowthCoachCard";
+import { GrowthExperimentCapsule } from "./GrowthExperimentCapsule";
+import { RevisionChecklistCapsule } from "./RevisionChecklistCapsule";
+import { SponsorKitCapsule } from "./SponsorKitCapsule";
+import type { CreatorGrowthOverview } from "@/lib/studio/growthCoach";
 import { StudioContinueCard } from "./StudioContinueCard";
 import { StudioRecentThreads } from "./StudioRecentThreads";
 import { StudioRewardCard } from "./StudioRewardCard";
 import { StudioStats } from "./StudioStats";
 import { StudioTodayStep } from "./StudioTodayStep";
-import { Sprout, StudioError, StudioLoginRequired, useStudioText } from "./StudioPrimitives";
+import { Sprout, StudioToolButton, StudioError, StudioLoginRequired, useStudioText } from "./StudioPrimitives";
+import { CampaignCapsule } from "./CampaignCapsule";
 
-export function StudioHome() {
+export function StudioHome({ progressOnly = false }: { progressOnly?: boolean } = {}) {
   const tx = useStudioText(), me = useMe(), balance = useBalance();
-  const history = useStudioThreads(0, STUDIO_THREADS);
+  const history = useStudioThreads(0, STUDIO_THREADS && !progressOnly);
   const badges = useStudioBadges();
   // An unset profile name can fall back to the sign-in email; never greet anyone by their address.
   const rawName = me.data?.display_name?.trim();
@@ -32,6 +40,7 @@ export function StudioHome() {
   // A later refetch failure must not uncover cached data after a 401.
   useEffect(() => { if (readLoginRequired) setLoginRequired(true); }, [readLoginRequired]);
   if (loginRequired || readLoginRequired) return <StudioLoginRequired/>;
+  if (progressOnly) return <div className="s-stack cs-progress"><StudioStats me={me} balance={balance}/><StudioContinueCard/><StudioTodayStep/><StudioRewardCard/></div>;
   return <div className="s-stack">
     <StudioStats me={me} balance={balance}/>
     {me.isError && <StudioError onRetry={() => void me.refetch()}/>}
@@ -63,43 +72,142 @@ export function StudioHome() {
   </div>;
 }
 
-type TemplateDraft = { prompt: string; topic: StudioTopic; skill: GrowthSkillId | null };
-
-export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => void } = {}) {
-  const tx = useStudioText(), navigate = useNavigate(), missions = useMissions();
+export function StudioStarter({ onLoginRequired, brandId, onCreate, growth, growthState, growthRetrying, onRetryGrowth }: {
+  onLoginRequired?: () => void; brandId?: string | null; onCreate?: (thread: StudioThread) => void; growth?: CreatorGrowthOverview | null;
+  growthState?: GrowthCoachCardState | null; growthRetrying?: boolean; onRetryGrowth?: () => void;
+} = {}) {
+  const review = useStudioReview();
+  const actions = useStudioActions();
+  const tx = useStudioText(), missions = useMissions(undefined, review?.request);
   const { lang } = useI18n();
-  const [prompt, setPrompt] = useState(""), [missionId, setMissionId] = useState(""), [topic, setTopic] = useState<StudioTopic>("creation");
-  const [selectedSkill, setSelectedSkill] = useState<GrowthSkillId | null>(null);
+  const [missionId, setMissionId] = useState("");
   const [showAllTemplates, setShowAllTemplates] = useState(false);
-  const [appliedTemplate, setAppliedTemplate] = useState<string | null>(null);
-  const draftBeforeTemplate = useRef<TemplateDraft | null>(null);
+  const [draft, setDraft] = useState("");
+  const [picks, setPicks] = useState<{ id: string; text: string }[]>([]);
+  const [beforeAddition, setBeforeAddition] = useState<{
+    draft: string; picks: typeof picks; priorMission?: string;
+  } | null>(null);
+  const [tooLong, setTooLong] = useState(false);
+  // Keep the original note intact. After a manual edit the whole text belongs to the creator.
+  const prompt = [draft, ...picks.map(pick => pick.text)].filter(Boolean).join("\n");
+  function edit(text: string) {
+    setDraft(text);
+    setBeforeAddition(null);
+    setPicks([]);
+    setTooLong(false);
+  }
+  function askCoach(text: string) {
+    if (command.isPending) return false;
+    const alreadyAdded = prompt === text || prompt.startsWith(text + "\n")
+      || prompt.endsWith("\n" + text) || prompt.includes("\n" + text + "\n");
+    if (alreadyAdded) {
+      setTooLong(false);
+      questionRef.current?.focus();
+      return true;
+    }
+    const next = extendDraft(prompt, text);
+    if (next === null) {
+      setTooLong(true);
+      questionRef.current?.focus();
+      return false;
+    }
+    setBeforeAddition({ draft, picks, priorMission: missionId });
+    setDraft(next);
+    setPicks([]);
+    setTooLong(false);
+    requestAnimationFrame(() => {
+      const field = questionRef.current;
+      if (!field) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+    return true;
+  }
   const command = useStudioCommand<StudioThread>();
   const intent = useRef<{ fingerprint: string; id: string } | null>(null);
+  const submitting = useRef(false);
   const [loginRequired, setLoginRequired] = useState(false);
   const questionRef = useRef<HTMLTextAreaElement>(null);
-  const focusQuestion = () => questionRef.current?.focus({ preventScroll: true });
+  // A saved brief can pre-fill the composer when a creator opens a fresh chat
+  // from the library. The storage is tab-local and cleared once consumed.
+  useEffect(() => {
+    let carried = "";
+    try {
+      carried = sessionStorage.getItem("studio.reuseBrief") ?? "";
+      if (carried) sessionStorage.removeItem("studio.reuseBrief");
+    } catch { carried = ""; }
+    if (!carried) return;
+    setDraft(carried); setBeforeAddition(null); setPicks([]); setTooLong(false);
+    requestAnimationFrame(() => questionRef.current?.focus());
+    // Read on mount only. The sessionStorage key is removed immediately.
+  }, []);
+  const selected = missions.data?.find(mission => mission.id === missionId);
+  useImperativeHandle(actions?.composer, () => ({
+    insert(item) {
+      const next = extendDraft(prompt, item.text);
+      if (next === null || command.isPending) return false;
+      const linkedId = item.missionId ?? (item.missionSlug && missions.data?.find(m=>m.slug===item.missionSlug)?.id);
+      if (item.missionSlug || item.missionId) setMissionId(linkedId ?? "");
+      edit(next);
+      setBeforeAddition({ draft, picks, priorMission: item.missionSlug || item.missionId ? missionId : undefined });
+      return true;
+    },
+  }));
+  const created = useRef(false);
+  useBlocker({
+    enableBeforeUnload: !!prompt.trim(),
+    shouldBlockFn: () => !!prompt.trim() && !created.current &&
+      !window.confirm(tx("離開並放棄這段未送出的文字？", "Discard this unsent message and leave?")),
+  });
 
-  async function start(text = prompt, selectedTopic = topic) {
-    if (!text.trim() || command.isPending || loginRequired) return;
-    const payload = { title: [...text.trim()].slice(0, 100).join(""), initialPrompt: text.trim(), topic: selectedTopic, missionId: missionId || null };
+  async function start() {
+    if (!prompt.trim() || submitting.current || command.isPending || loginRequired) return;
+    const initialPrompt = prompt.trim();
+    const title = selected?.title || conversationSubject(initialPrompt) || tx("新對話", "New chat");
+    const payload = { title: [...title].slice(0, 72).join(""), initialPrompt,
+      topic: !draft.trim() && picks.length === 1
+        ? STUDIO_TEMPLATES.find(t => t.id === picks[0].id)?.topic ?? inferTopic(initialPrompt)
+        : inferTopic(initialPrompt),
+      missionId: missionId || null, ...(brandId ? { brandId } : {}) };
     const fingerprint = JSON.stringify(payload);
-    if (intent.current && intent.current.fingerprint !== fingerprint) { intent.current = null; }
-    intent.current ??= { fingerprint, id: crypto.randomUUID() };
-    try { const response = await command.mutateAsync({ action: "create_thread", requestId: intent.current.id, payload });
-      void navigate({ to: "/creator/chats", search: { thread: response.result.id, send: true, ...(selectedSkill ? { skill: selectedSkill } : {}) } });
+    if (intent.current?.fingerprint !== fingerprint) intent.current = { fingerprint, id: crypto.randomUUID() };
+    submitting.current = true;
+    try {
+      const response = await command.mutateAsync({ action: "create_thread", requestId: intent.current.id, payload });
+      created.current = true;
+      onCreate?.(response.result);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        intent.current = null;
-        setLoginRequired(true);
-        onLoginRequired?.();
+        intent.current = null; setLoginRequired(true); onLoginRequired?.();
       }
-      // Transient failures retain input and request UUID for an explicit retry.
+      submitting.current = false;
     }
   }
-
+  function toggle(text: string, id: string) {
+    const adding = !picks.some(pick => pick.id === id);
+    if (adding && prompt.length + (prompt ? 1 : 0) + text.length > 4000) {
+      setTooLong(true);
+      questionRef.current?.focus();
+      return false;
+    }
+    setTooLong(false);
+    setPicks(adding ? [...picks, { id, text }] : picks.filter(pick => pick.id !== id));
+    questionRef.current?.focus();
+    return adding;
+  }
+  function undoAddition() {
+    if (picks.length) {
+      setPicks(picks.slice(0, -1));
+    } else if (beforeAddition) {
+      setDraft(beforeAddition.draft);
+      setPicks(beforeAddition.picks);
+      if (beforeAddition.priorMission !== undefined) setMissionId(beforeAddition.priorMission);
+      setBeforeAddition(null);
+    }
+    setTooLong(false);
+    questionRef.current?.focus();
+  }
   function chooseSkill(skillId: GrowthSkillId) {
-    const skill = GROWTH_SKILLS.find((candidate) => candidate.id === skillId);
-    if (!skill) return;
     const prompts: Record<GrowthSkillId, [string, string]> = {
       image_diagnosis: [
         "幫我看這張圖，指出構圖、文字和可改善的地方。",
@@ -118,91 +226,80 @@ export function StudioStarter({ onLoginRequired }: { onLoginRequired?: () => voi
         "Turn confirmed findings into one practical next growth step.",
       ],
     };
-    setSelectedSkill(skillId);
-    setAppliedTemplate(null);
-    setPrompt(tx(...prompts[skillId]));
-    setTopic(skillId === "post_review" || skillId === "next_growth_step" ? "performance" : "creation");
-    focusQuestion();
+    toggle(tx(...prompts[skillId]), skillId);
   }
-
-  function applyTemplate(template: (typeof STUDIO_TEMPLATES)[number]) {
-    draftBeforeTemplate.current ??= { prompt, topic, skill: selectedSkill };
-    setSelectedSkill(null);
-    setPrompt(tx(...template.prompt));
-    setTopic(template.topic);
-    setAppliedTemplate(template.id);
-    trackActivationEvent("template_applied", { locale: lang, templateId: template.id, topic: template.topic });
-    focusQuestion();
-  }
-
-  function undoTemplate() {
-    const draft = draftBeforeTemplate.current;
-    draftBeforeTemplate.current = null;
-    setAppliedTemplate(null);
-    if (!draft) return;
-    setPrompt(draft.prompt);
-    setTopic(draft.topic);
-    setSelectedSkill(draft.skill);
-    focusQuestion();
-  }
-
-  const selected = GROWTH_SKILLS.find((skill) => skill.id === selectedSkill);
   if (loginRequired) return <StudioLoginRequired/>;
-  return <div className="s-stack">
-    <form className="s-ask" onSubmit={event => { event.preventDefault(); void start(); }}>
-      <label htmlFor="studio-question" className="sr-only">{tx("想問甚麼？", "What would you like to ask?")}</label>
-      <textarea
-        id="studio-question"
-        ref={questionRef}
-        value={prompt}
-        maxLength={4000}
-        onChange={event => { setPrompt(event.target.value); if (appliedTemplate) setAppliedTemplate(null); }}
-        onKeyDown={event => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void start(); } }}
-        placeholder={tx("例如：幫我把這個試飲任務變成一段 30 秒短片…", "Help me turn this tasting mission into a 30-second video…")}
+  return <div className="cs-start">
+    {growth ? <GrowthCoachCard overview={growth} onAsk={askCoach} footer={review?.revisionChecklist || review?.growthExperiment || review?.sponsorKit ? <>
+      {review.revisionChecklist && <RevisionChecklistCapsule overview={growth} client={review.revisionChecklist} brandId={brandId ?? null} onAsk={askCoach}/>}
+      {review.growthExperiment && <GrowthExperimentCapsule overview={growth} client={review.growthExperiment} brandId={brandId ?? null} onAsk={askCoach} memory={review.memory}/>}
+      {review.sponsorKit && <SponsorKitCapsule overview={growth} onAsk={askCoach}/>}
+    </> : undefined}/> : growthState ? <GrowthCoachStateCard state={growthState} onRetry={onRetryGrowth} retrying={growthRetrying}/> : null}
+    <form className="cs-composer" onSubmit={event => { event.preventDefault(); void start(); }}>
+      {review?.campaign && <CampaignCapsule client={review.campaign} brandId={brandId ?? null}/>}
+      <textarea id="studio-question" ref={questionRef} rows={3}
+        aria-label={tx("想問甚麼？", "What would you like to ask?")} disabled={command.isPending}
+        value={prompt} maxLength={4000}
+        onChange={event => edit(event.target.value)}
+        onKeyDown={event => {
+          if (isToolShortcut(event) && actions && !command.isPending) {
+            event.preventDefault();
+            actions.show("tools");
+            return;
+          }
+          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+            event.preventDefault(); void start();
+          }
+        }}
+        placeholder={tx("問問你的表現、品牌評語或下一個想法…", "Ask about your results, brand feedback or an idea…")}
       />
-      <div className="s-grid" style={{ marginBottom: 14 }}>
-        <label><small>{tx("任務（可選）", "Mission (optional)")}</small><select value={missionId} onChange={event => setMissionId(event.target.value)}><option value="">{tx("先自由討論", "Start a free chat")}</option>{missions.data?.map(mission => <option key={mission.id} value={mission.id}>{mission.title}</option>)}</select></label>
-        <label><small>{tx("主題", "Topic")}</small><select value={topic} onChange={event => setTopic(event.target.value as StudioTopic)}><option value="creation">{tx("內容創作", "Creation")}</option><option value="missions">{tx("接任務", "Missions")}</option><option value="performance">{tx("成效檢討", "Performance")}</option><option value="rewards">{tx("積分與獎賞", "Rewards")}</option></select></label>
-      </div>
-      <div className="s-ask-footer">
-        <small><LockKeyhole size={13} aria-hidden/> {tx("討論預設私人", "Private by default")}</small>
-        {prompt.length > 3600 && <small aria-live="polite">{prompt.length}/4000</small>}
-        <button className="s-btn s-primary" disabled={!prompt.trim() || command.isPending}><Send size={16}/>{command.isPending ? tx("準備中…", "Starting…") : tx("開始討論", "Start chatting")}</button>
+      {tooLong && <p role="alert" className="cs-overflow">
+        {tx("請先縮短草稿，再加入內容。原文已保留。", "Shorten your draft to add this idea. Your text is unchanged.")}
+      </p>}
+      {prompt.length > 3600 && <small className="cs-count" aria-live="polite">{prompt.length}/4000</small>}
+      <div className="cs-controls">
+        {actions && <StudioToolButton disabled={command.isPending} onOpen={() => actions.show("tools")}/>}
+        {actions && <button type="button" className="cs-icon cs-image-launch" aria-label={tx("圖片與文案", "Image & caption")} title={tx("圖片與文案", "Image & caption")} onClick={() => actions.show("images")}><ImagePlus/></button>}
+        <label className="cs-mission"><ClipboardList/><span>{selected?.title || tx("選擇任務", "Mission")}</span><ChevronDown/>
+          <select aria-label={tx("任務（可選）", "Mission (optional)")} value={missionId} disabled={command.isPending} onChange={event => {
+            setMissionId(event.target.value);
+            setBeforeAddition(current => current ? { ...current, priorMission: undefined } : null);
+          }}>
+            <option value="">{tx("自由討論", "No mission")}</option>
+            {missions.data?.map(mission => <option key={mission.id} value={mission.id}>{mission.title}</option>)}
+          </select>
+        </label>
+        {(picks.length > 0 || beforeAddition) && <button type="button" className="cs-quiet"
+          disabled={command.isPending} onClick={undoAddition}><Undo2/>{tx("還原", "Undo")}</button>}
+        <button className="cs-send" aria-label={tx("開始討論", "Start chatting")} disabled={!prompt.trim() || command.isPending}><ArrowUp/></button>
       </div>
     </form>
-    {command.isError && command.error instanceof ApiError && command.error.code === "studio_disabled" ? <StudioError>{tx("工作室對話尚未開放，你的文字已保留。你仍可照常完成任務。", "Studio chat isn't open yet. Your text is kept, and missions work as usual.")}</StudioError> : command.isError && <StudioError>{tx("未能確認討論是否已建立。你的文字已保留；再按「開始討論」只會查看同一個要求，不會重複建立。", "We could not confirm the chat was created. Your text is kept; pressing Start again checks the same request and never creates a duplicate.")}</StudioError>}
-    <GrowthSkillCards onChooseSkill={chooseSkill} selectedSkillId={selectedSkill} disabled={command.isPending}/>
-    {selected && <div className="s-growth-selection" aria-live="polite"><span className="s-tag">{tx("已選技能", "Selected skill")}</span><div><h3>{tx(selected.titleZh, selected.titleEn)}</h3><p>{tx("只套用在這段討論。", "Applies to this chat only.")}</p></div><div className="s-growth-selection-actions"><span className="s-tag ghost">{selected.estimatedMinutes} {tx("分鐘", "min")}</span><button type="button" className="s-btn" onClick={() => setSelectedSkill(null)}>{tx("一般討論", "General chat")}</button></div></div>}
-    <div className="s-between">
-      <div>
-        <span className="s-eyebrow">{tx("提問靈感", "Prompt ideas")}</span>
-        <h2>{tx("更多提問靈感", "More ways to begin")}</h2>
-      </div>
-      {appliedTemplate ? <button type="button" className="s-btn" onClick={undoTemplate}>{tx("還原", "Undo")}</button> : null}
-    </div>
-    <div className="s-grid">
+    {command.isPending && <p role="status">{tx("正在建立對話…", "Starting your chat…")}</p>}
+    {command.isError && command.error instanceof ApiError && command.error.code === "studio_disabled" ? <StudioError>{tx("工作室對話尚未開放，你的文字已保留。你仍可照常完成任務。", "Studio chat isn't open yet. Your text is kept, and missions work as usual.")}</StudioError> : command.isError && <StudioError>{tx("未能建立對話，文字已保留。再按送出即可重試。", "Could not start your chat. Your draft is safe. Send again to retry.")}</StudioError>}
+    <div className="cs-ideas" role="group" aria-label={tx("加入創作靈感，可多選", "Add one or more ideas")}>
       {STUDIO_TEMPLATES.slice(0, showAllTemplates ? STUDIO_TEMPLATES.length : 4).map(card => {
-        const applied = appliedTemplate === card.id;
-        return <button
-          key={card.id}
-          className="s-task"
-          data-applied={applied ? "true" : "false"}
-          aria-pressed={applied}
-          disabled={command.isPending}
-          onClick={() => applyTemplate(card)}
-        >
-          <div className="s-task-icon" aria-hidden><card.icon size={20}/></div>
-          <h3>{tx(...card.title)}</h3>
-          <p>{tx(...card.prompt)}</p>
-          <div className="s-row">
-            <span className="s-tag ghost">{tx(...card.difficulty)}</span>
-            <span className="s-tag ghost">{card.minutes} {tx("分鐘", "min")}</span>
-            {applied ? <span className="s-tag">{tx("已套用", "Applied")}</span> : <span className="s-tag">{tx("積分按任務", "Mission points")}</span>}
-          </div>
+        const order = picks.findIndex(pick => pick.id === card.id);
+        const label = tx(...(card.starterLabel ?? card.title));
+        return <button type="button" className="cs-chip" key={card.id} aria-pressed={order >= 0} disabled={command.isPending}
+          aria-label={card.starterLabel ? label + " · " + tx(...card.title) : label}
+          onClick={() => {
+            if (toggle(tx(...card.prompt), card.id) && !review) {
+              trackActivationEvent("template_applied", { locale: lang, templateId: card.id, topic: card.topic });
+            }
+          }}>
+          {order >= 0 ? <span className="cs-pick-order" aria-hidden="true">{order + 1}</span> : <card.icon aria-hidden="true"/>}
+          {label}
         </button>;
       })}
+      <button type="button" className="cs-quiet" aria-expanded={showAllTemplates} onClick={() => setShowAllTemplates(value => !value)}>
+        {showAllTemplates ? tx("收起靈感", "Show fewer") : tx("更多", "More")}<ChevronDown/>
+      </button>
     </div>
-    {STUDIO_TEMPLATES.length > 4 && <button type="button" className="s-btn" onClick={() => setShowAllTemplates(value => !value)}>{showAllTemplates ? tx("收起靈感", "Show fewer") : tx(`顯示其餘 ${STUDIO_TEMPLATES.length - 4} 個靈感`, `Show ${STUDIO_TEMPLATES.length - 4} more ideas`)}</button>}
-    <small>{tx("範本不另發分。", "Templates do not award points.")}</small>
+    {showAllTemplates && <GrowthSkillCards onChooseSkill={chooseSkill} selectedIds={picks.map(pick => pick.id)} disabled={command.isPending}/>}
+    {!showAllTemplates && actions?.resume && <button className="hub-resume" onClick={()=>actions.show("work")}>
+      <span className="hub-resume-icon"><ListChecks/></span>
+      <span><small>{tx("繼續任務","Continue working")}</small><strong>{actions.resume.missions.title}</strong></span>
+      <ArrowRight/>
+    </button>}
   </div>;
 }

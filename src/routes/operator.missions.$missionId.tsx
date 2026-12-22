@@ -83,7 +83,7 @@ function OperatorMissionShortlistRoute() {
           </div>
         </div>
 
-        {shortlist.isLoading ? <p className="text-sm">{t("common.loading")}</p> : null}
+        {shortlist.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
 
         <MissionShortlistPanel missionId={missionId} rows={shortlist.data?.shortlists ?? []} />
 
@@ -106,7 +106,7 @@ function OperatorMissionShortlistRoute() {
             </label>
           </div>
 
-          {queue.isLoading ? <p className="text-sm">{t("common.loading")}</p> : null}
+          {queue.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
           {!queue.isLoading && (queue.data?.creators.length ?? 0) === 0 ? (
             <p className="text-sm text-[var(--color-soft-ink)]">{tx("沒有符合條件的創作者。", "No creators match this mission queue view.")}</p>
           ) : null}

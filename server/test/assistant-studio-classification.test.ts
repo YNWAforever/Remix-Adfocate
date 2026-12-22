@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../app.js";
 import type { AssistantProvider } from "../lib/assistant/chat.js";
+import { defaultBrand } from "../../src/lib/studio/brand.js";
 
 const clients = vi.hoisted(() => ({ user: null as unknown, store: null as unknown }));
 vi.mock("../lib/supabase.js", () => ({ makeUserClient: () => clients.user, serviceClient: () => clients.store }));
@@ -15,11 +16,12 @@ const requestId = "44444444-4444-4444-8444-444444444444";
 const derivative = "synthetic OFFLINE PROVIDER-DERIVED HISTORY";
 type Row = Record<string, unknown>;
 
-function setup(options: { studio?: boolean; classificationError?: boolean; rejectSave?: boolean; sources?: Row[] } = {}) {
+function setup(options: { studio?: boolean; classificationError?: boolean; rejectSave?: boolean; sources?: Row[]; brandId?: string; profiles?: Row[] } = {}) {
   const reads: { table: string; filters: Row }[] = [];
   const rows: Record<string, Row[]> = {
-    studio_threads: options.studio ? [{ id: "thread", conversation_id: conversation, creator_id: creator, workspace_id: workspace, title: "Offline plan", topic: "creation", mission_id: null }] : [],
+    studio_threads: options.studio ? [{ id: "thread", conversation_id: conversation, creator_id: creator, workspace_id: workspace, title: "Offline plan", topic: "creation", mission_id: null, brand_id: options.brandId }] : [],
     studio_sources: options.sources ?? [],
+    studio_brand_profiles: options.profiles ?? [],
     assistant_messages: [{ conversation_id: conversation, role: "assistant", content: options.studio ? derivative : "My manual planning history" }],
     assistant_requests: [],
   };
@@ -108,13 +110,45 @@ describe("Studio conversation classification before assistant egress", () => {
     expect(chat).toHaveBeenCalledOnce(); expect(reads).toEqual([]);
   });
 
+  it("does not read the optional profile table on a pre-brand Studio thread", async () => {
+    vi.stubEnv("STUDIO_THREADS", "true");
+    const { send, chat, reads } = setup({ studio: true });
+    expect((await send()).status).toBe(200);
+    expect(chat).toHaveBeenCalledOnce();
+    expect(reads.some(read => read.table === "studio_brand_profiles")).toBe(false);
+  });
+
+  it("does not treat an inaccessible named brand as personal or legacy", async () => {
+    vi.stubEnv("STUDIO_THREADS", "true");
+    const { send, chat, rpc } = setup({ studio: true, brandId: "not-owned" });
+    expect((await send()).status).toBe(503);
+    expect(chat).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("only sends the thread's brand and enabled preferences to the model (memory=%s)", async memoryEnabled => {
+    vi.stubEnv("STUDIO_THREADS", "true");
+    const profile = { ...defaultBrand.profile, name: "Island Coffee", memories: ["Short Cantonese captions"], memoryEnabled };
+    const { send, chat, reads } = setup({ studio: true, brandId: "brand-a", profiles: [
+      { id: "brand-b", creator_id: creator, workspace_id: workspace, revision: 1, profile: { ...profile, name: "Other brand" } },
+      { id: "brand-a", creator_id: creator, workspace_id: workspace, revision: 1, profile },
+    ] });
+    expect((await send()).status).toBe(200);
+    expect(reads).toContainEqual({ table: "studio_brand_profiles", filters: { id: "brand-a", creator_id: creator, workspace_id: workspace } });
+    const modelInput = JSON.stringify(chat.mock.calls[0][0].messages);
+    expect(modelInput).toContain("Island Coffee");
+    expect(modelInput).not.toContain("Other brand");
+    expect(modelInput.includes("Short Cantonese captions")).toBe(memoryEnabled);
+    expect(modelInput).not.toContain("brand-a");
+  });
+
   it("keeps enabled manual Studio sources on the existing scoped assistant path", async () => {
     vi.stubEnv("STUDIO_THREADS", "true");
     const { send, chat, embed, reads } = setup({ studio: true, sources: [{ id: "manual-source", thread_id: "thread", creator_id: creator, workspace_id: workspace, title: "My note", content: "My own source text", status: "unverified", revoked_at: null }] });
     const response = await send();
     expect(response.status).toBe(200);
     expect(chat).toHaveBeenCalledOnce(); expect(embed).not.toHaveBeenCalled();
-    expect(chat.mock.calls[0][0].tools?.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(["get_my_points","get_my_missions","get_my_mission_requirements","get_my_earnings","get_open_missions","get_my_redemptions","get_my_notifications","get_my_points_history","get_my_earnings_history","get_my_recent_threads","get_my_saved_briefs","get_my_review_history","get_my_wallet_ledger"]);
+    expect(chat.mock.calls[0][0].tools?.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(["get_my_points","get_my_missions","get_my_mission_requirements","get_my_earnings","get_open_missions","get_my_redemptions","get_my_notifications","get_my_points_history","get_my_earnings_history","get_my_recent_threads","get_my_saved_briefs","get_my_review_history","get_my_wallet_ledger","get_my_growth_overview"]);
     expect(JSON.stringify(chat.mock.calls[0])).toContain("My own source text");
     expect(JSON.stringify(chat.mock.calls[0])).not.toContain(derivative);
     expect(reads.some(read => read.table === "assistant_messages")).toBe(false);

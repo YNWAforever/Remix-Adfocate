@@ -1,0 +1,57 @@
+.cs-section-tools, .cs-section-undo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cs-section-tools { margin: -8px -6px 0 0; }
+.cs-section-tools label { margin-right: auto; font-weight: 600; font-size: 14px; }
+.cs-section-head { display: inline-flex; align-items: baseline; gap: 6px; margin-right: auto; }
+.cs-section-tools .cs-section-head label { margin-right: 0; }
+.cs-section-count { font-weight: 400; font-size: 12px; color: var(--s-muted); font-variant-numeric: tabular-nums; }
+.cs-section-edited { font-size: 12px; color: #92045e; background: #fff2f9; border-radius: 8px; padding: 1px 6px; }
+.cs-section-tools .cs-icon:disabled { opacity: .32; }
+.cs-section-tools .cs-section-remove { margin-left: 4px; color: #963a28; }
+.cs-section-undo {
+  justify-content: space-between;
+  border-radius: 14px;
+  background: #fff2f9;
+  padding: 4px 8px 4px 14px;
+  font-size: 14px;
+}
+.cs-section-undo .cs-quiet { color: #94045f; font-weight: 600; }
+.cs-thread .s-brief-section { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.cs-thread .s-brief-section textarea { scroll-margin-block: 66px; }
+.cs-thread .s-brief-section .s-tag { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 420px) {
+  .cs-thread .s-brief-section { padding: 12px; }
+  .cs-section-tools { margin-top: -4px; }
+}
+
+.cs-dialog.cs-brief-choice { max-width: min(400px, 94vw); }
+.cs-brief-options { display: grid; gap: 10px; padding: 0 22px 16px; overflow-y: auto; }
+.cs-brief-options blockquote {
+  margin: 0 0 6px;
+  padding-left: 12px;
+  border-left: 3px solid #ebacce;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.cs-brief-options .cs-quiet { justify-self: center; }
+
+.cs-dialog.cs-brief-conflict { max-width: min(720px, 94vw); }
+.cs-brief-compare { display: grid; gap: 12px; padding: 0 22px 18px; overflow-y: auto; min-height: 0; }
+.cs-brief-compare > p { margin: 0; font-size: 14px; color: var(--s-muted); }
+.cs-brief-versions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cs-brief-versions > section { min-width: 0; padding: 12px; border: 1px solid var(--s-line); border-radius: 14px; background: #fff8fc; }
+.cs-brief-versions h3 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.cs-brief-versions ol { display: grid; gap: 8px; margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cs-brief-compare-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cs-brief-compare-actions .s-btn { flex: 1 1 190px; justify-content: center; }
+@media (max-width: 520px) {
+  .cs-brief-versions { grid-template-columns: minmax(0, 1fr); }
+}

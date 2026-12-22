@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { validateSubmissionEvidence } from "../../src/lib/submissionEvidence.js";
+import { submissionInputError, validateSubmissionEvidence } from "../../src/lib/submissionEvidence.js";
 import { ALL_CATEGORY, missionCategoryValues } from "../../src/lib/missionCategories.js";
 import { MISSION_LIST_SELECT, serializeMission } from "../lib/missionDecision.js";
 import type { Context } from "hono";
@@ -220,7 +220,10 @@ missionRoutes.post("/:slug/join", async (c) => {
 
 /** Submit content for a joined mission. */
 missionRoutes.put("/:slug/submit", async (c) => {
-  const body = await c.req.json<{ content_urls: string[]; submission_data?: Record<string, unknown>; request_id?: string }>();
+  const raw = await c.req.json<unknown>().catch(() => null);
+  const body = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? raw as { content_urls: string[]; submission_data?: Record<string, unknown>; request_id?: string }
+    : { content_urls: [] };
   const supabase = makeUserClient(c.get("jwt"));
   const { data: m, error: mErr } = await findMissionForMode(
     supabase,
@@ -326,6 +329,11 @@ export async function submitMissionForMode(
   if (mission.creator_workflow_mode === "active_workspace") {
     return { mismatch: true, data: null, error: null };
   }
+  const inputError = submissionInputError(body.content_urls, body.submission_data);
+  if (inputError) return { mismatch: false, data: null,
+    error: Object.assign(new Error(inputError === "invalid_submission_data" ? "invalid_request" : "invalid_evidence"), {
+      code: "22023", details: "", hint: "",
+    }) };
   const evidence = validateSubmissionEvidence(body.content_urls);
   if (!evidence.ok) return { mismatch: false, data: null,
     error: Object.assign(new Error("invalid_evidence"), { code: "22023", details: "", hint: "" }) };

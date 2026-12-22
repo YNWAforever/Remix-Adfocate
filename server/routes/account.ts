@@ -4,6 +4,7 @@ import { serviceClient } from "../lib/supabase.js";
 import { dbError } from "../lib/httpErrors.js";
 import { PROFILE_MEDIA_BUCKET } from "../lib/profileMedia/types.js";
 import { fetchAllPages } from "../lib/queryPaging.js";
+import { missingBrandTable } from "../lib/studio/brandSchema.js";
 import { exportIntegrationData, stopAccountIntegrations } from "../lib/integrations/lifecycle.js";
 
 // F-009: self-service data export and account deletion (anonymisation).
@@ -50,11 +51,12 @@ accountRoutes.get("/export", async (c) => {
       .map(({ role, content, created_at }) => ({ role, content, created_at })),
   }));
   // Additive schema may not yet be installed while the old surface is active.
-  // Missing studio tables are tolerated only when the feature is disabled.
-  for (const table of ["studio_threads", "studio_sources", "studio_briefs", "studio_shares", "studio_commands", "studio_badges"]) {
+  // Brand profiles can ship separately from the base Studio tables.
+  for (const table of ["studio_threads", "studio_sources", "studio_briefs", "studio_shares", "studio_commands", "studio_badges", "studio_brand_profiles"]) {
     const result = await fetchAllPages((from, to) => svc.from(table).select("*").eq("creator_id", userId)
       .order(table === "studio_commands" ? "request_id" : "id").range(from, to));
     if (result.error) {
+      if (table === "studio_brand_profiles" && missingBrandTable(result.error)) continue;
       if (process.env.STUDIO_THREADS !== "true" && "code" in result.error && ["42P01", "PGRST205"].includes(String(result.error.code))) continue;
       return dbError(c, result.error, "export_unavailable", 503);
     }
@@ -72,7 +74,10 @@ accountRoutes.get("/export", async (c) => {
  * removed. Idempotent: a retry after a partial failure completes the remaining steps.
  */
 accountRoutes.post("/delete", async (c) => {
-  const body = await c.req.json<{ confirm?: unknown }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { confirm?: unknown }
+    : {};
   if (body.confirm !== "DELETE") return c.json({ error: "Type DELETE to confirm", code: "confirmation_required" }, 400);
   const svc = serviceClient();
   const userId = c.get("userId");

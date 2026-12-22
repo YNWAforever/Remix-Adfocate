@@ -62,7 +62,7 @@ function MissionsList() {
         <Link to="/admin/missions/new" className="ml-auto rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-3 py-1 font-heading font-bold">+ 新任務</Link>
       </div>
 
-      {list.isLoading ? <p className="text-sm">載入中…</p> : null}
+      {list.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
       <RequestFeedback error={list.error} stale={Boolean(visibleMissions)} retry={() => void list.refetch()} />
       <RequestFeedback error={publish.error ?? close.error ?? remove.error ?? duplicate.error} />
       {!list.isError && visibleMissions?.missions.length === 0 ? <p className="text-sm text-[var(--color-soft-ink)]">此品牌尚未有任務。</p> : null}

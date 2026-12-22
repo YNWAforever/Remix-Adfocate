@@ -1,7 +1,7 @@
 // server/routes/brand.ts
 import { Hono } from "hono";
 import { serviceClient, makeUserClient } from "../lib/supabase.js";
-import { requireBrand, requireBrandMissionWrite, acceptBrandInvite, type BrandEnv } from "../lib/brandAuth.js";
+import { requireBrand, requireBrandMissionWrite, acceptBrandInvite, confirmedBrandEmail, type BrandEnv } from "../lib/brandAuth.js";
 import { type MissionInput, type MissionRecord, validateMission, validateEdit, englishFieldsForWrite } from "../lib/missionAuthoring.js";
 import { MISSION_COLS, EDITABLE_COLS, hkToday, countEngaged, normalizeBriefForWrite } from "./adminMissions.js";
 import { brandResourcesRoutes } from "./brandResources.js";
@@ -31,11 +31,13 @@ brandRoutes.post("/accept", async (c) => {
   if (!jwt) return c.json({ error: "unauthorized", code: "no_token" }, 401);
   const svc = serviceClient();
   const { data, error } = await svc.auth.getUser(jwt);
-  if (error || !data.user?.email) return c.json({ error: "unauthorized", code: "bad_token" }, 401);
+  if (error || !data.user) return c.json({ error: "unauthorized", code: "bad_token" }, 401);
+  const email = confirmedBrandEmail(data.user);
+  if (!email) return c.json({ error: "Verify your email before accepting a brand invite", code: "email_unverified" }, 403);
   const now = new Date().toISOString();
   let identity;
   try {
-    identity = await acceptBrandInvite(svc, { userId: data.user.id, email: data.user.email, now });
+    identity = await acceptBrandInvite(svc, { userId: data.user.id, email, now });
   } catch (err) {
     console.error("[brand/accept] acceptBrandInvite threw:", err);
     return c.json({ error: "brand accept failed", code: "db_error" }, 500);

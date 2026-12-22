@@ -28,3 +28,33 @@ export function copySavedBrief(brief: StudioBrief, threadId: string, sources: St
     return { ...section, id, sourceIds: [...section.sourceIds] };
   });
 }
+
+export type BriefComparison = {
+  added: StudioSection[];
+  removed: StudioSection[];
+  changed: Array<{ before: StudioSection; after: StudioSection }>;
+  moved: StudioSection[];
+  identical: boolean;
+};
+
+/** Compares two saved briefs by stable section id. Text and source links count as content. */
+export function compareBriefSections(previous: readonly StudioSection[], current: readonly StudioSection[]): BriefComparison {
+  const before = new Map(previous.map((section, index) => [section.id, { section, index }]));
+  const after = new Map(current.map((section, index) => [section.id, { section, index }]));
+  const added = current.filter(section => !before.has(section.id));
+  const removed = previous.filter(section => !after.has(section.id));
+  const changed = current.flatMap(section => {
+    const prior = before.get(section.id);
+    if (!prior) return [];
+    const contentChanged = prior.section.text !== section.text ||
+      prior.section.sourceIds.join("\u0000") !== section.sourceIds.join("\u0000");
+    return contentChanged ? [{ before: prior.section, after: section }] : [];
+  });
+  const moved = current.filter(section => {
+    const prior = before.get(section.id);
+    return Boolean(prior) && prior!.index !== after.get(section.id)!.index &&
+      prior!.section.text === section.text &&
+      prior!.section.sourceIds.join("\u0000") === section.sourceIds.join("\u0000");
+  });
+  return { added, removed, changed, moved, identical: !added.length && !removed.length && !changed.length && !moved.length };
+}

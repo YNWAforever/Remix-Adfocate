@@ -14,6 +14,7 @@ import {
   Radar,
   GraduationCap,
   Sparkles,
+  Gift,
   type LucideIcon,
 } from "lucide-react";
 
@@ -58,6 +59,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { to: "/admin/missions", labelKey: "app.admin.tabMissions", icon: Target, exact: false },
       { to: "/admin/campaigns", labelKey: "app.admin.tabCampaigns", icon: Trophy, exact: false },
+      { to: "/admin/rewards", labelKey: "app.admin.tabRewards", icon: Gift, exact: false },
       { to: "/admin/content", labelKey: "app.admin.tabContent", icon: FileText, exact: false },
       { to: "/admin/academy", labelKey: "app.admin.tabAcademy", icon: GraduationCap, exact: false },
       { to: "/admin/skills", labelKey: "app.admin.tabSkills", icon: Sparkles, exact: false },

@@ -4,7 +4,28 @@ import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 
 export default tseslint.config(
-  { ignores: ["dist", "src/routeTree.gen.ts", "node_modules", ".codex-tmp/**", ".superpowers/**", "test-results/**"] },
+  {
+    ignores: [
+      "dist",
+      "coverage",
+      "playwright-report",
+      "test-results",
+      "src/routeTree.gen.ts",
+      "node_modules",
+      ".codex-tmp/**",
+      ".superpowers/**",
+      ".worktrees/**",
+      "worktrees/**",
+      ".claude/**",
+      ".vercel-envcheck/**",
+      ".ui-audit-*/**",
+      ".local-backup/**",
+      ".tanstack/**",
+      ".review-tmp/**",
+      ".task3-*.ts",
+      "**/*.timestamp-*.mjs",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -153,6 +153,18 @@ suite("admin add-codes", () => {
     expect(r.status).toBe(200);
   });
 
+  it("sets stock to the codes left to give out, even when the stored count had drifted", async () => {
+    const g = await makeGift({ name: fixtureName("test-gift-drift"), points_cost: 100 });
+    const first = await adminreq(`/admin/gifts/${g.id}/codes`, { method: "POST", body: JSON.stringify({ codes: ["D1", "D2"] }) });
+    expect(first.status).toBe(200);
+    // Simulate a lost update: the stored count no longer matches the pool.
+    await serviceForTests().from("redemption_gifts").update({ stock_remaining: 0 }).eq("id", g.id);
+    const second = await adminreq(`/admin/gifts/${g.id}/codes`, { method: "POST", body: JSON.stringify({ codes: ["D3"] }) });
+    expect(second.status).toBe(200);
+    const { data } = await serviceForTests().from("redemption_gifts").select("stock_remaining").eq("id", g.id).single();
+    expect(data?.stock_remaining).toBe(3);
+  });
+
   it("rejects loading a duplicate code into the same gift pool (409)", async () => {
     const g = await makeGift({ name: fixtureName("test-gift-dup"), points_cost: 100 });
     const first = await adminreq(`/admin/gifts/${g.id}/codes`, {

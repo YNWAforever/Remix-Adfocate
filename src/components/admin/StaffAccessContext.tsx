@@ -25,7 +25,7 @@ export function StaffAccessProvider({children}:{children:ReactNode}){
 export function canOpenStaffPage(access:AccessContext|undefined,path:string){
  if(!access)return true; // Leaf previews outside the shell; API authorization is always enforced.
  if(path.startsWith("/admin/academy")||path.startsWith("/admin/content"))return access.can("content.manage");
- if(path.startsWith("/admin/reward-handoffs"))return access.can("reward.read");
+ if(path.startsWith("/admin/reward-handoffs")||path.startsWith("/admin/rewards"))return access.can("reward.read");
  if(path.startsWith("/admin/staff-access"))return access.can("access.manage");
  if(path.startsWith("/admin/active-missions"))return ["submission.review","proof.review","completion.approve"].some(c=>access.can(c as StaffCapability));
  if(path.startsWith("/admin/applications"))return access.can("application.review");

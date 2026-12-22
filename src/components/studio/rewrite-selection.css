@@ -1,0 +1,29 @@
+/* Keep the source under the pointer while the highlighted excerpt grows. */
+.cs-dialog.cs-rewrite { margin-block: max(6dvh, (100dvh - 640px) / 2) auto; }
+.cs-rewrite .cs-rewrite-body {
+  display: grid; gap: 14px; padding: 0 22px 18px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.cs-rewrite-body label {
+  display: grid; gap: 6px; font-size: 14px; font-weight: 600;
+}
+.cs-rewrite-body textarea {
+  width: 100%; min-width: 0; max-height: 30dvh; resize: vertical;
+  background: white; border: 1px solid var(--s-line); border-radius: 14px;
+  padding: 10px 12px; color: inherit; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.5;
+}
+.cs-rewrite-body textarea:focus-visible { outline: 2px solid var(--a-magenta); outline-offset: 1px; }
+.cs-rewrite-body textarea::selection { background: #ffd5ec; color: #550037; }
+.cs-rewrite-body blockquote {
+  margin: 0; padding: 8px 12px; border-left: 3px solid var(--a-magenta);
+  overflow-wrap: anywhere; white-space: pre-wrap; max-height: 15dvh; overflow: auto;
+  background: #fff3f9; color: #77134f; font-size: 14px; line-height: 1.5;
+}
+.cs-rewrite-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.cs-rewrite-presets .cs-chip { font-size: 13px; min-height: 36px; padding-inline: 10px; }
+.cs-rewrite-presets [aria-pressed=true] { background:#fff3f9; }
+.cs-rewrite footer { flex-wrap: wrap; }
+@media(max-width:480px) {
+  .cs-rewrite .cs-rewrite-body { padding-inline: 16px; }
+  .cs-dialog.cs-rewrite footer { padding: 12px 16px; justify-content: space-between; }
+}

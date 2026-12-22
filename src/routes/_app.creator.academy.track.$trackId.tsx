@@ -23,7 +23,7 @@ function TrackDetailPage() {
   const track = showSavedTrack ? q.data?.item : undefined;
 
   // apiFetch throws on a 404 → error state; gate not-found on q.isError, never on pending.
-  if (q.isLoading) return <div className="p-4 text-sm">…</div>;
+  if (q.isLoading) return <div role="status" className="p-4 text-sm">{t("common.loading")}</div>;
   if (q.isError && !track) {
     return (
       <div className="flex flex-col items-center gap-4 p-8 text-center">
@@ -33,7 +33,7 @@ function TrackDetailPage() {
       </div>
     );
   }
-  if (!track) return <div className="p-4 text-sm">…</div>;
+  if (!track) return <p role="alert" className="p-4 text-sm">{t("app.guide.loadFailed")}</p>;
 
   const elig = eligibility(track.requiredLevel, me.data?.level, me.data?.is_trusted ?? false);
   const unlocked = elig.qualified;

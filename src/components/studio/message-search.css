@@ -1,0 +1,35 @@
+.cs-dialog.cs-find > div { height: min(560px, 82dvh); }
+.cs-find-options { padding: 0 22px; }
+.cs-find-options .hub-search { font-size: 16px; }
+.cs-find-filters { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.cs-find-filters .cs-quiet { border-radius: 20px; padding-inline: 14px; }
+.cs-frame .cs-find-filters .cs-quiet[aria-pressed=true] { background: #fbeaf4; color: #950059; font-weight: 600; }
+.cs-find-count { padding: 10px 24px; margin: 0; font-size: 13px; color: var(--s-muted); }
+.cs-find ol {
+  padding: 0 12px 14px; list-style: none; margin: 0; overflow-y: auto; overscroll-behavior: contain;
+  border-top: 1px solid var(--s-line);
+}
+.cs-find li + li { border-top: 1px solid var(--s-line); }
+.cs-find li button {
+  width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: 4px 14px; text-align: left; padding: 13px 12px;
+  border-radius: 12px; font-size: 14px; color: var(--a-ink); line-height: 1.5;
+}
+.cs-find li strong { color: var(--s-muted); font-size: 12px; }
+.cs-find li span { overflow-wrap: anywhere; }
+.cs-find li svg { grid-column: 2; grid-row: 1 / 3; color: var(--s-muted); }
+.cs-find mark { background: #ffe0ef; color: #74004a; border-radius: 3px; }
+.cs-find li button:focus-visible,
+.cs-log [data-chat-message]:focus { outline: 2px solid var(--a-magenta); outline-offset: -2px; }
+.cs-log .cs-answer[data-chat-message]:focus { border-radius: 10px; outline-offset: 5px; }
+@media (hover: hover) {
+  .cs-find li button:hover { background: #f7f7f6; }
+}
+@media (max-width: 580px) {
+  .cs-frame .cs-header .cs-find-open { width: 34px; }
+  .cs-dialog.cs-find > div { height: 80dvh; }
+  .cs-find-options { padding-inline: 14px; }
+  .cs-find-count { padding-inline: 16px; }
+  .cs-find ol { padding-inline: 6px; }
+  .cs-find-filters .cs-quiet { padding-inline: 10px; }
+}

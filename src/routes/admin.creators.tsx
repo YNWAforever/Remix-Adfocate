@@ -118,7 +118,7 @@ function CreatorsTab() {
         </div>
       </section>
 
-      {creators.isLoading && <p className="text-sm">{t("common.loading")}</p>}
+      {creators.isLoading && <p role="status" className="text-sm">{t("common.loading")}</p>}
       <RequestFeedback error={creators.error} stale={Boolean(visibleCreators)} retry={() => void creators.refetch()} />
       {!creators.isLoading && !creators.isError && visibleCreators?.creators.length === 0 && (
         <p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.creatorsEmpty")}</p>

@@ -8,7 +8,7 @@ import { useStudioText } from "./StudioPrimitives";
 
 type GrowthSkillCardsProps = {
   onChooseSkill: (id: GrowthSkillId) => void;
-  selectedSkillId?: GrowthSkillId | null;
+  selectedIds?: readonly string[];
   disabled?: boolean;
 };
 
@@ -72,7 +72,7 @@ function SkillSource({ card }: { card: GrowthSkillCard }) {
 
 export function GrowthSkillCards({
   onChooseSkill,
-  selectedSkillId,
+  selectedIds = [],
   disabled = false,
 }: GrowthSkillCardsProps) {
   const tx = useStudioText();
@@ -82,14 +82,14 @@ export function GrowthSkillCards({
       <div className="s-between s-growth-heading">
         <div>
           <span className="s-eyebrow">{tx("成長技能", "Growth skills")}</span>
-          <h2 id="growth-skills-title">{tx("挑一個成長技能", "Pick a growth skill")}</h2>
+          <h2 id="growth-skills-title">{tx("加入成長技能", "Add growth skills")}</h2>
         </div>
         <span className="s-tag ghost">4 {tx("張卡", "cards")}</span>
       </div>
       <div className="s-growth-card-grid">
         {GROWTH_SKILLS.map((card, index) => {
           const Icon = CARD_ICONS[card.id];
-          const selected = selectedSkillId === card.id;
+          const selected = selectedIds.includes(card.id);
           return (
             <article
               key={card.id}

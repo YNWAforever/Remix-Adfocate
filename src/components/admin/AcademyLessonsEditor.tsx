@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminLessonKey, getAdminLessons, saveLesson, lessonAction, type AdminLesson, type LessonDraft } from "@/lib/academyProgress";
-import { AdminRequestError } from "@/lib/admin";
+import { AdminAuthError, AdminRequestError } from "@/lib/admin";
+import { useAdminAuth } from "./AdminAuthContext";
 import { Markdown } from "../Markdown";
 import { CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
 const empty: LessonDraft = { title_zh: "", title_en: "", body_zh: "", body_en: "", position: 0 };
@@ -10,14 +11,26 @@ const values = (row: LessonDraft): LessonDraft => ({ title_zh: row.title_zh, tit
 export function AcademyLessonsEditor({ trackId, lang }: { trackId: string; lang: "zh" | "en" }) {
   const qc = useQueryClient(), key = adminLessonKey(trackId);
   const { tx, label } = useAdminText();
+  const { reportAuthError } = useAdminAuth();
   const query = useQuery({ queryKey: key, queryFn: () => getAdminLessons(trackId), retry: false });
+  useEffect(() => {
+    if (query.error instanceof AdminAuthError) reportAuthError(query.error);
+  }, [query.error, reportAuthError]);
   const [editing, setEditing] = useState(false), [selected, setSelected] = useState<AdminLesson | null>(null);
   const [form, setForm] = useState<LessonDraft>(empty), [approval, setApproval] = useState("");
   const dirty = JSON.stringify(form) !== JSON.stringify(selected ? values(selected) : empty);
   const update = (patch: Partial<LessonDraft>) => setForm(old => ({ ...old, ...patch }));
   const saved = (row: AdminLesson) => { setSelected(row); setForm(values(row)); setApproval(""); qc.invalidateQueries({ queryKey: key }); };
-  const save = useMutation({ mutationFn: () => saveLesson(trackId, form, selected), onSuccess: ({ item }) => saved(item) });
-  const action = useMutation({ mutationFn: (type: "publish" | "archive") => lessonAction(trackId, selected!, type, approval), onSuccess: ({ item }) => saved(item) });
+  const save = useMutation({
+    mutationFn: () => saveLesson(trackId, form, selected),
+    onSuccess: ({ item }) => saved(item),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
+  });
+  const action = useMutation({
+    mutationFn: (type: "publish" | "archive") => lessonAction(trackId, selected!, type, approval),
+    onSuccess: ({ item }) => saved(item),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
+  });
   const busy = save.isPending || action.isPending;
   const error = save.error ?? action.error;
   const conflict = error instanceof AdminRequestError && error.status === 409;

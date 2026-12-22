@@ -1,0 +1,70 @@
+name: Studio brand memory production release
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: Reviewed production project reference
+        required: true
+        type: string
+      evidence_digest:
+        description: Reviewed brand release SHA-256
+        required: true
+        type: string
+      approval:
+        description: Exact APPROVE phrase for this project and evidence digest
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: supabase-production-release
+  cancel-in-progress: false
+
+jobs:
+  check-ref:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require a fresh manual dispatch on protected main
+        shell: bash
+        run: |
+          set -eu
+          test "$GITHUB_REPOSITORY" = 'YNWAforever/Remix-Adfocate'
+          test "$GITHUB_REPOSITORY_ID" = '1268271173'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$GITHUB_REF_PROTECTED" = 'true'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA"
+
+  release:
+    needs: check-ref
+    if: github.repository == 'YNWAforever/Remix-Adfocate' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.22.3"
+      - name: Fetch the reviewed PostgreSQL client
+        run: docker --host unix:///var/run/docker.sock pull public.ecr.aws/supabase/postgres@sha256:06ddc7962e11ab0f4f0334fd05671e97c30ea202f6e6a7113800bd3d6e416108
+      - name: Verify evidence, release the single brand migration and verify the result
+        run: node --experimental-transform-types scripts/studio-memory/production-runner.mjs
+        env:
+          REQUESTED_PROJECT: ${{ inputs.project_ref }}
+          EVIDENCE_DIGEST: ${{ inputs.evidence_digest }}
+          RELEASE_APPROVAL: ${{ inputs.approval }}
+          RELEASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          BRAND_POLICY: ${{ vars.STUDIO_BRAND_RELEASE_POLICY_JSON }}
+          RELEASE_DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

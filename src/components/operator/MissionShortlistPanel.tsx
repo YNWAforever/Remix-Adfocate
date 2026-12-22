@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send, X } from "lucide-react";
 import {
+  AdminAuthError,
   patchMissionShortlist,
   type AdminShortlistSource,
   type AdminShortlistStatus,
 } from "@/lib/admin";
+import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { ShortlistBadge } from "./OperatorBadges";
 import { useAdminText } from "@/lib/adminLabels";
 import { formatAdminErrorMessage } from "./CreatorReviewRow";
@@ -27,6 +29,7 @@ const SOURCE_LABELS: Record<string, readonly [string, string]> = {
 export function MissionShortlistPanel({ missionId, rows }: { missionId: string; rows: MissionShortlistRow[] }) {
   const queryClient = useQueryClient();
   const { tx } = useAdminText();
+  const { reportAuthError } = useAdminAuth();
   const mutation = useMutation({
     mutationFn: ({ creatorId, status }: { creatorId: string; status: AdminShortlistStatus }) =>
       patchMissionShortlist(missionId, creatorId, { status }),
@@ -34,6 +37,7 @@ export function MissionShortlistPanel({ missionId, rows }: { missionId: string; 
       await queryClient.invalidateQueries({ queryKey: ["admin-mission-shortlist", missionId] });
       await queryClient.invalidateQueries({ queryKey: ["admin-creators-review"] });
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
 
   return (

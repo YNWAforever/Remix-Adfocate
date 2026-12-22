@@ -12,10 +12,10 @@ import { canonicalMissionCategory, missionCategoryOptions, ALL_CATEGORY } from "
 export const Route = createFileRoute("/_app/creator/missions/")({ component: Missions });
 
 const STATUS_LABEL_KEY: Record<SubmissionStatus, string> = {
-  applied: "app.mission.statusApplied",
+  applied: "app.mission.statusApplicationPending",
   joined: "app.mission.statusJoined",
-  submitted: "app.mission.statusApplied",
-  under_review: "app.mission.statusApplied",
+  submitted: "app.mission.statusWorkUnderReview",
+  under_review: "app.mission.statusWorkUnderReview",
   approved: "app.mission.statusApproved",
   rejected: "app.mission.statusRejected",
   declined: "app.mission.statusDeclined",

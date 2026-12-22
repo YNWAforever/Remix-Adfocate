@@ -16,10 +16,23 @@ import { LEVELS, levelIndex } from "@/lib/levels";
 import { useBalance } from "@/lib/queries/kocmax";
 import { useCreatorActivation } from "@/lib/useCreatorActivation";
 import { useRealtimeBalance } from "@/lib/useRealtimeBalance";
-import { STUDIO_SHELL } from "@/lib/features";
+import { STUDIO_SHELL, STUDIO_THREADS } from "@/lib/features";
 import { StudioHome } from "@/components/studio/StudioHome";
+import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 
-export const Route = createFileRoute("/_app/creator/")({ component: STUDIO_SHELL ? StudioHome : Home });
+const studioId = (value: unknown) => typeof value === "string" && /^[a-z0-9][a-z0-9._:-]{0,127}$/i.test(value) ? value : undefined;
+export const Route = createFileRoute("/_app/creator/")({
+  validateSearch: (search): { c?: string; brand?: string; resume?: "chat" | "brief" } => ({
+    c: studioId(search.c), brand: studioId(search.brand),
+    resume: search.resume === "chat" || search.resume === "brief" ? search.resume : undefined,
+  }),
+  component: STUDIO_THREADS ? Conversation : STUDIO_SHELL ? StudioHome : Home,
+});
+
+function Conversation() {
+  const { c, brand, resume } = Route.useSearch();
+  return <StudioWorkspace threadId={c} newBrandId={brand} resumePane={resume}/>;
+}
 
 function Home() {
   const activation = useCreatorActivation();

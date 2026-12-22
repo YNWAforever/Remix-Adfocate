@@ -430,6 +430,31 @@ suite("mission submit", () => {
     expect((await res.json()).code).toBe("invalid_evidence");
   });
 
+  it("bounds legacy evidence counts and URL length", async () => {
+    const tooMany = await req(fixtureName("/missions/test-submit-ok/submit"), koc.jwt, {
+      method: "PUT",
+      body: JSON.stringify({ content_urls: Array.from({ length: 21 }, (_, i) => `https://example.test/${i}`) }),
+    });
+    expect(tooMany.status).toBe(400);
+    expect((await tooMany.json()).code).toBe("invalid_evidence");
+
+    const tooLong = await req(fixtureName("/missions/test-submit-ok/submit"), koc.jwt, {
+      method: "PUT",
+      body: JSON.stringify({ content_urls: [`https://example.test/${"x".repeat(2048)}`] }),
+    });
+    expect(tooLong.status).toBe(400);
+    expect((await tooLong.json()).code).toBe("invalid_evidence");
+  });
+
+  it("rejects oversized submission_data before calling the RPC", async () => {
+    const res = await req(fixtureName("/missions/test-submit-ok/submit"), koc.jwt, {
+      method: "PUT",
+      body: JSON.stringify({ content_urls: ["https://example.test/work"], submission_data: { note: "x".repeat(4001) } }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe("invalid_request");
+  });
+
   it("rejects submit before join (wrong_state)", async () => {
     await makeMission({ slug: fixtureName("test-submit-nojoin"), quota: 5 });
     const res = await req(fixtureName("/missions/test-submit-nojoin/submit"), koc.jwt, {

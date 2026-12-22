@@ -1,0 +1,83 @@
+/* The thread, not the viewport, determines how much space remains after navigation. */
+.cs-thread[data-brief] {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto;
+  min-width: 0; overflow: hidden;
+}
+.cs-thread[data-brief] > .cs-composer { grid-column: 1; grid-row: 2; min-width: 0; }
+.cs-thread[data-brief="split"] {
+  grid-template-columns: minmax(0,1fr) clamp(380px,45%,700px);
+  --gutter: clamp(16px,1.8vw,28px);
+}
+.cs-thread[data-brief="split"] > .cs-scroll { grid-column: 1; grid-row: 1; min-width: 0; }
+.cs-thread[data-brief="split"] .cs-controls { flex-wrap: wrap; }
+.cs-thread[data-brief="split"] .cs-controls .cs-tabs button:not([aria-selected=true]) span { display: none; }
+.cs-thread[data-brief="split"] .cs-controls .cs-tabs button { min-width: 40px; justify-content: center; }
+.cs-thread[data-brief="sheet"] > .cs-scroll { display: none; }
+.cs-brief-workspace {
+  grid-area: 1 / 1; display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: #f8f8f7; overflow: hidden; --brief-pad: clamp(14px,1.6vw,24px);
+  container-type: inline-size;
+}
+.cs-thread[data-brief="split"] > .cs-brief-workspace {
+  grid-area: 1 / 2 / 3 / 3; border-left: 1px solid var(--s-line);
+}
+.cs-brief-header {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 14px var(--brief-pad); border-bottom: 1px solid var(--s-line);
+}
+.cs-brief-header > div:first-child { min-width: 0; }
+.studio .cs-brief-header h2 { font-size: 18px; line-height: 1.3; margin: 0; letter-spacing: -.025em; }
+.cs-brief-header span, .cs-brief-actions span { font-size: 13px; color: var(--s-muted); }
+.cs-brief-header .cs-icon { flex: none; width: 42px; height: 42px; }
+.cs-brief-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.cs-brief-body {
+  min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain;
+  padding: var(--brief-pad); scroll-padding: 12px;
+}
+.cs-brief-coach-slot { min-width: 0; margin-bottom: 14px; }
+.cs-brief-content { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 14px; }
+.cs-brief-content > * { min-width: 0; overflow-wrap: anywhere; }
+.cs-brief-content select { max-width: 100%; }
+.cs-brief-content .s-muted { font-size: 13px; margin: 0; }
+.cs-brief-content .s-brief-section { border-radius: 16px; padding: 14px; }
+.cs-brief-content .s-brief-section:focus-within { border-color: #cf72a8; }
+.studio .cs-brief-content .s-brief-section textarea {
+  min-height: 145px; max-height: 52dvh; field-sizing: content; line-height: 1.6;
+  padding: 10px; font-size: 16px; resize: vertical; scroll-margin-block: 18px;
+}
+.cs-brief-footer {
+  flex: none; max-height: 45%; overflow: auto; padding: 12px var(--brief-pad);
+  border-top: 1px solid var(--s-line); background: white;
+}
+.cs-brief-actions .s-btn { min-height: 44px; font-size: 14px; gap: 6px; }
+.cs-brief-actions { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 8px; }
+.cs-brief-actions > span, .cs-brief-actions .s-btn { white-space: nowrap; }
+.cs-brief-actions .s-btn { padding-inline: 12px; }
+.cs-brief-feedback { font-size: 13px; line-height: 1.5; margin-bottom: 8px; overflow-wrap: anywhere; }
+.cs-brief-footer .s-note { margin-bottom: 10px; }
+.cs-thread .cs-resume-brief {
+  display: flex; width: fit-content; max-width: 100%; background: #fff2f9;
+  color: #900056; font-size: 13px; border-radius: 12px; margin-bottom: 6px;
+}
+.cs-thread[data-brief="sheet"] .cs-brief-header { padding-block: 8px; }
+.cs-thread[data-brief="sheet"] .cs-brief-footer { padding-block: 8px; }
+.cs-thread[data-brief="sheet"] .cs-composer textarea { min-height: 2em; max-height: 12dvh; }
+@media (max-height: 550px) {
+  .cs-thread[data-brief="sheet"] { overflow: auto; grid-template-rows: minmax(310px,1fr) auto; }
+}
+@container (max-width: 520px) {
+  .cs-brief-actions .s-btn { gap: 4px; padding-inline: 6px; font-size: 13px; }
+}
+@container (max-width: 430px) {
+  .cs-brief-actions { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .cs-brief-actions > span { grid-column: 1 / -1; }
+  .cs-brief-actions .s-btn { width: 100%; justify-content: center; }
+}
+@container (max-width: 340px) {
+  .cs-brief-actions { grid-template-columns: minmax(0,1fr); }
+  .cs-brief-actions .s-btn { grid-column: 1; }
+}
+
+.studio .cs-brief-actions .s-primary:disabled {
+  opacity: 1; background: #efeeec; border-color: #e7e6e3; color: #615f5c; box-shadow: none;
+}

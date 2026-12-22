@@ -187,4 +187,29 @@ describe("Auth callback (PKCE landing)", () => {
     expect(mockFinishAuth).not.toHaveBeenCalled();
     expect(trackActivationEvent).not.toHaveBeenCalled();
   });
+
+  it.each([
+    "/admin/submissions?submission_id=00000000-0000-4000-8000-000000000001&status=approved",
+    "/operator/creators/00000000-0000-4000-8000-000000000001?workspace=demo",
+    "/admin?workspace=demo",
+    "/operator?queue=overdue#proof",
+  ])("preserves staff deep-link query parameters through the callback: %s", async (next) => {
+    window.history.replaceState({}, "", `/auth/callback?code=abc123&next=${encodeURIComponent(next)}`);
+    renderCallback();
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: next }));
+    expect(mockFinishAuth).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/adminfoo",
+    "/brand/missions",
+    "https://outside.example/admin",
+  ])("keeps a non-staff return on the creator flow: %s", async (next) => {
+    window.history.replaceState({}, "", `/auth/callback?code=abc123&next=${encodeURIComponent(next)}`);
+    renderCallback();
+
+    await waitFor(() => expect(mockFinishAuth).toHaveBeenCalledWith(mockNavigate));
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
 });

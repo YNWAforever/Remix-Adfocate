@@ -2,6 +2,8 @@
 
 The code is deployed; these are the **dashboard / env steps a human must do** (the agent can't). Do the 🔴 items before relying on the feature they gate.
 
+> **Updated 2026-12-22:** The former shared-secret `ADMIN_SECRET` operator gate is retired. Sending `x-admin-secret` now returns `401 staff_session_required`; staff use Supabase Google sign-in, `staff_users`, workspace membership and capability checks. Never distribute or rely on `ADMIN_SECRET` for operator access. Current release gates and migration status are tracked in the [KOCmax masterplan](superpowers/plans/2026-10-31-kocmax-full-product-plan.md) and [Phase 3 release review](operations/phase3-release-review.md); this file remains a dashboard checklist, not production approval.
+
 > 🟢 **Item 0 done (2026-06-14):** migrations 0003–0007 applied to cloud via the SQL editor; all tables/functions/grants/RLS verified present and `redemption_codes` confirmed secret (RLS default-deny). The migration *tracker* still reads 0001+0002 — see the item 0 note about a future `supabase db push`.
 
 **Constants**
@@ -15,7 +17,7 @@ The code is deployed; these are the **dashboard / env steps a human must do** (t
 | 1 | Supabase Site URL + redirect allow-list → `/auth/callback` **and** `/auth/reset-password` | Google + email-magic-link login + password reset | 🔴 pending |
 | 2 | Google OAuth client + Supabase provider, then `VITE_ENABLE_GOOGLE` | "Sign in with Google" (creator login + `/admin` staff sign-in) | 🔴 pending |
 | 3 | Twilio + Meta WABA → Supabase Phone provider | WhatsApp OTP (primary login) | 🔴 pending |
-| 4 | `ADMIN_SECRET` env in Vercel | operator approve/reject endpoints | 🟢 set (per user) |
+| 4 | Retired shared-secret operator gate | no longer grants access; staff use Google + `staff_users` | ⚪ retired |
 | 5 | `SUPABASE_SERVICE_KEY` env in Vercel | all backend writes | 🟢 set (prod API works) |
 | 6 | Replace `public/og.png` placeholder | branded WhatsApp/social preview | 🟡 nice-to-have |
 | 7 | Disable Vercel **preview** Deployment Protection | headless preview testing | ⚪ optional |
@@ -40,7 +42,7 @@ The cloud project `mhkoayftiuojxlrkollf` has only migrations **0001 + 0002** app
 
 > ⚠️ Order matters: 0004 grants reference tables from 0003/0005, and 0007 redefines the `approve_submission` function from 0005. After applying, confirm via **Supabase → Database → Migrations** (or `supabase migration list`) showing 0001–0007.
 
-**Slice 5 follow-on:** before any gift is redeemable in prod, load its code pool via `POST /api/admin/gifts/:id/codes` with the `x-admin-secret` header (item 4). Seed `stock_remaining` to equal the loaded code count.
+**Slice 5 follow-on:** before any gift is redeemable in prod, load its code pool via `POST /api/admin/gifts/:id/codes` with an authenticated staff session. Seed `stock_remaining` to equal the loaded code count.
 
 > **✅ Done 2026-06-14** (applied via SQL editor). Verified on cloud: all five migrations' tables/columns/functions exist; grants correct (`authenticated` self-reads, `service_role` writes, `redeem_gift` executable, `approve_submission` service-only); RLS enabled everywhere; `redemption_codes` has RLS on + 0 policies → codes secret.
 > **Two caveats from the SQL-editor route:**
@@ -80,8 +82,8 @@ Primary login is WhatsApp phone-OTP. Needs a real sender.
 
 > Until this is live, WhatsApp login won't send codes. Email-magic-link + Google (items 1–2) are the usable interim methods.
 
-## 4. 🟢 Vercel — `ADMIN_SECRET`
-**Vercel → Project `adfocate-2` → Settings → Environment Variables** → `ADMIN_SECRET` = a long random string (Production). Guards `/api/admin/submissions/*` (mission approve/reject). Send it as the `x-admin-secret` header when approving. Redeploy after adding. *(Reported done.)*
+## 4. ⚪ Retired — shared-secret operator gate
+The old `ADMIN_SECRET` / `x-admin-secret` path no longer authenticates operator requests and returns `401 staff_session_required`. Staff sign in with Google; access is resolved through `staff_users`, active workspace membership and staff capabilities. Where `STAFF_MFA_REQUIRED` is enabled, staff complete MFA before privileged routes open. Do not set or share `ADMIN_SECRET` as an operator credential.
 
 ## 5. 🟢 Vercel — `SUPABASE_SERVICE_KEY`
 Already set (the production API performs service-role writes — `/me/bootstrap`, awards). Listed for completeness. The other required envs: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and the client `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`.

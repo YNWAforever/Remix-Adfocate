@@ -104,7 +104,7 @@ function EditCampaign() {
   });
   const detach = useMutation({ mutationFn: (mid: string) => detachCampaignMission(id, mid), onSuccess: () => invalidate(), onError: onErr });
 
-  if (q.isLoading) return <p className="text-sm">載入中…</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">載入中…</p>;
   if (!campaign) return <p className="text-sm text-red-600">找不到挑戰。</p>;
 
   // Edit-lock matrix: once not a draft, config fields freeze. ends_at stays editable

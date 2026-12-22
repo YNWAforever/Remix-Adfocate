@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { STUDIO_THREADS } from "@/lib/features";
 import { StudioWorkspace } from "@/components/studio/StudioWorkspace";
 import { GROWTH_SKILLS, type GrowthSkillId } from "@/lib/creatorGrowth/skillManifest";
@@ -30,11 +30,15 @@ export function parseStudioSearch(search: Record<string, unknown>): StudioSearch
 
 export const Route = createFileRoute("/_app/creator/chats")({
   validateSearch: parseStudioSearch,
+  beforeLoad: ({ search }) => {
+    // Old bookmarks still work. A URL alone must never initiate an AI request.
+    if (STUDIO_THREADS && (!search.thread || !search.skill)) throw redirect({ to: "/creator", search: { c: search.thread }, replace: true });
+  },
   component: StudioRoute,
 });
 function StudioRoute() {
-  const { thread, skill, send } = Route.useSearch();
+  const { thread, skill } = Route.useSearch();
   return STUDIO_THREADS
-    ? <StudioWorkspace threadId={thread} skill={skill} autoSend={send}/>
+    ? <StudioWorkspace threadId={thread} skill={skill}/>
     : <div className="s-card"><h1>工作室準備中 / Studio is coming</h1><Link className="s-btn" to="/creator/my-work">繼續我的任務 / Continue missions</Link></div>;
 }

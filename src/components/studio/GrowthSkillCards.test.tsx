@@ -61,7 +61,7 @@ describe("GrowthSkillCards", () => {
     render(
       <GrowthSkillCards
         onChooseSkill={choose}
-        selectedSkillId="next_caption"
+        selectedIds={["next_caption"]}
       />,
     );
 
