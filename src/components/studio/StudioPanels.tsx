@@ -282,6 +282,6 @@ function LibraryPreview({ id,owner,brandId,inThread,onLoginRequired,onInsert,onC
         }}>{copy==="done"?<Check/>:<Copy/>}{copy==="done"?tx("已複製","Copied"):copy==="failed"?tx("請手動複製","Copy manually"):tx("複製文字","Copy text")}</button>}
         <Link className="cs-action cs-primary" to="/creator" search={{c:id}} onClick={onClose}>{tx("開啟原對話","Open chat")}<ArrowRight/></Link>
       </div>
-    </div> : <p>{detail.isFetching ? tx("載入中…","Loading…") : tx("暫時無法顯示簡報。","Brief unavailable.")}</p>}
+    </div> : <p role={detail.isFetching ? "status" : "alert"}>{detail.isFetching ? tx("載入中…","Loading…") : tx("暫時無法顯示簡報。","Brief unavailable.")}</p>}
   </PanelRead>;
 }

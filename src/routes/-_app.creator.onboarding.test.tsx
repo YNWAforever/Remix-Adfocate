@@ -261,8 +261,10 @@ describe("Onboarding wizard", () => {
     renderWizard();
 
     const instagramLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "Instagram");
+    const threadsLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "Threads");
     const tiktokLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "TikTok");
     expect(screen.getByText(instagramLabel, { selector: "label" })).toBeInTheDocument();
+    expect(screen.getByLabelText(threadsLabel)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(instagramLabel), { target: { value: "creator.ig" } });
     fireEvent.change(screen.getByLabelText(tiktokLabel), { target: { value: "creator.tt" } });
     fireEvent.click(screen.getByRole("button", { name: dict.zh["app.onboarding.next"] }));

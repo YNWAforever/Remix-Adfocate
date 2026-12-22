@@ -16,7 +16,12 @@ export function NotificationCard({ row, onClick }: { row: NotificationRow; onCli
         <p className="font-heading text-sm font-bold">{title}</p>
         <p className="text-sm text-[var(--color-soft-ink)]">{body}</p>
       </div>
-      {unread && <span aria-hidden className="ml-auto mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--color-magenta)]" />}
+      {unread && (
+        <>
+          <span className="sr-only">{t("app.notif.unread")}</span>
+          <span aria-hidden className="ml-auto mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--color-magenta)]" />
+        </>
+      )}
     </a>
   );
 }

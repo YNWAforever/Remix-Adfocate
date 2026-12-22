@@ -71,7 +71,7 @@ function NewCampaign() {
   const errCls = "text-xs text-red-600";
 
   if (ws.error && !(ws.error instanceof AdminAuthError)) return <p className="text-sm text-red-600">無法載入品牌列表，請重試。</p>;
-  if (!ws.data) return <p className="text-sm text-[var(--color-soft-ink)]">載入中…</p>;
+  if (!ws.data) return <p role="status" className="text-sm text-[var(--color-soft-ink)]">載入中…</p>;
 
   return (
     <div className="space-y-4">

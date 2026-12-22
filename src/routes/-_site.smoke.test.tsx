@@ -1,5 +1,5 @@
 /**
- * Smoke tests for the 8 ported public marketing pages.
+ * Smoke tests for the 8 public marketing pages.
  *
  * Strategy:
  * - Mock @tanstack/react-router so route modules import cleanly without a RouterProvider.

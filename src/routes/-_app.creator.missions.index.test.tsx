@@ -111,12 +111,12 @@ describe("mission discovery", () => {
     expect(screen.getByText("暫不可參加")).toBeInTheDocument();
     expect(screen.queryByText("需 L1 · 你符合")).not.toBeInTheDocument();
     expect(screen.getByText("L1")).toBeInTheDocument();
-    expect(screen.getByText("審批中")).toBeInTheDocument();
+    expect(screen.getByText("作品審核中")).toBeInTheDocument();
     expect(h.useMe).toHaveBeenCalledOnce();
   });
 
   it.each([
-    ["applied", "審批中"],
+    ["applied", "申請待審"],
     ["declined", "未獲接受"],
   ] as const)("labels the real %s application state without calling it expired", (myStatus, label) => {
     h.missions = {

@@ -64,6 +64,31 @@ suite("onboarding endpoints", () => {
     expect(body.social_handles[0]).toMatchObject({ platform: "ig", handle: "@me", verified: false });
   });
 
+  it("social/connect retries update the same platform instead of duplicating it", async () => {
+    const res = await req("/onboarding/social/connect", creator.jwt, {
+      method: "POST",
+      body: JSON.stringify({ platform: "IG", handle: "@me", followers: 1200 }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.social_handles).toHaveLength(1);
+    expect(body.social_handles[0]).toMatchObject({ platform: "IG", handle: "@me", followers: 1200, verified: false });
+  });
+
+  it("social/connect rejects non-string or oversized handles", async () => {
+    const nonString = await req("/onboarding/social/connect", creator.jwt, {
+      method: "POST",
+      body: JSON.stringify({ platform: 42, handle: "@me" }),
+    });
+    expect(nonString.status).toBe(400);
+    const oversized = await req("/onboarding/social/connect", creator.jwt, {
+      method: "POST",
+      body: JSON.stringify({ platform: "Instagram", handle: "x".repeat(101) }),
+    });
+    expect(oversized.status).toBe(400);
+    expect((await oversized.json()).field).toBe("handle");
+  });
+
   it("recommended-missions returns matching open missions (<=3)", async () => {
     const res = await req("/onboarding/recommended-missions", creator.jwt);
     expect(res.status).toBe(200);

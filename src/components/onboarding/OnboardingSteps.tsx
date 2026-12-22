@@ -6,7 +6,7 @@ import { categoryLabelKey, platformDisplayLabelKey } from "@/lib/labels";
 import type { Me, RecommendedMission } from "@/lib/queries/kocmax";
 
 const CATEGORIES = ["美容", "餐飲", "生活", "科技", "旅遊", "媽媽", "寵物"] as const;
-const PLATFORMS = ["Instagram", "小紅書", "TikTok", "YouTube"] as const;
+const PLATFORMS = ["Instagram", "Threads", "小紅書", "TikTok", "YouTube"] as const;
 
 function Actions({ onSkip, onContinue, saving }: { onSkip: () => void; onContinue: () => void; saving: boolean }) {
   const { t } = useI18n();

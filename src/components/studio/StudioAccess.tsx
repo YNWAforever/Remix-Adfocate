@@ -16,10 +16,10 @@ export function StudioAccess({ children }: { children: ReactNode }) {
         <Globe2 size={17}/>{tx("EN", "繁中")}
       </button>
     </header>
-    <main>
+    <section className="cs-access-body">
       <Sprout/>
       {children}
-    </main>
+    </section>
   </div>;
 }
 

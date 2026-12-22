@@ -22,7 +22,7 @@ function GuideDocPage() {
 
   // apiFetch throws on a 404, so a missing slug lands the query in the error state.
   // Gate not-found on q.isError (never on pending) so a valid slug can't false-fire while loading.
-  if (q.isLoading) return <div className="p-4 text-sm">…</div>;
+  if (q.isLoading) return <div role="status" className="p-4 text-sm">{t("common.loading")}</div>;
   if (q.isError) {
     return (
       <div className="flex flex-col items-center gap-4 p-8 text-center">
@@ -31,7 +31,7 @@ function GuideDocPage() {
       </div>
     );
   }
-  if (!doc) return <div className="p-4 text-sm">…</div>;
+  if (!doc) return <p role="alert" className="p-4 text-sm">{t("app.guide.docNotFound")}</p>;
 
   return (
     <div className="mx-auto max-w-lg pb-6 lg:max-w-5xl">

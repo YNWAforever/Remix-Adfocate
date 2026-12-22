@@ -18,7 +18,7 @@ import { useCanShowPreviousData } from "@/components/RequestFeedback";
 export const Route = createFileRoute("/_app/creator/profile")({ component: Profile });
 
 const CATEGORIES = ["美容", "餐飲", "生活", "科技", "旅遊", "媽媽", "寵物"] as const;
-const PLATFORMS = ["Instagram", "小紅書", "TikTok", "YouTube"] as const;
+const PLATFORMS = ["Instagram", "Threads", "小紅書", "TikTok", "YouTube"] as const;
 
 function Profile() {
   const { t } = useI18n();
@@ -88,7 +88,7 @@ function Profile() {
   if (me.isLoading) {
     return (
       <div className="mx-auto max-w-lg p-4">
-        <p className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
       </div>
     );
   }

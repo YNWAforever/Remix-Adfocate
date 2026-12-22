@@ -11,6 +11,14 @@ export type BrandIdentity = { userId: string; email: string; workspaceId: string
 /** Hono Env for the brand sub-app (separate from creator + admin). */
 export type BrandEnv = { Variables: { brand: BrandIdentity } };
 
+/** Accept only an email Auth has confirmed; invite acceptance otherwise trusts an unverified address. */
+export function confirmedBrandEmail(
+  user: { email?: string | null; email_confirmed_at?: string | null } | null | undefined,
+): string | null {
+  const email = user?.email?.trim();
+  return email && user?.email_confirmed_at ? email : null;
+}
+
 /** Resolve a Supabase user to an ACTIVE brand membership. Unlike resolveStaff there is NO
  *  auto-promotion — a brand exists only if invited (a brand_users row was created on accept).
  *  A deactivated (active=false) row is a durable revocation → null. Throws on DB error. */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveBrand, acceptBrandInvite, type BrandRow } from "./brandAuth";
+import { resolveBrand, acceptBrandInvite, confirmedBrandEmail, type BrandRow } from "./brandAuth";
 
 // Minimal fake of the supabase query builder used by resolveBrand.
 function fakeClient(row: BrandRow | null, error: unknown = null) {
@@ -26,6 +26,22 @@ describe("resolveBrand", () => {
   });
   it("throws on a DB error so the caller can surface 500", async () => {
     await expect(resolveBrand(fakeClient(null, { message: "boom" }), "u1")).rejects.toBeTruthy();
+  });
+});
+
+describe("confirmedBrandEmail", () => {
+  it("returns a trimmed confirmed email", () => {
+    expect(confirmedBrandEmail({ email: "  owner@brand.test ", email_confirmed_at: "2026-12-22T00:00:00Z" }))
+      .toBe("owner@brand.test");
+  });
+
+  it.each([
+    null,
+    { email: "owner@brand.test" },
+    { email: "owner@brand.test", email_confirmed_at: null },
+    { email: " ", email_confirmed_at: "2026-12-22T00:00:00Z" },
+  ])("rejects an unconfirmed or missing email: %j", (user) => {
+    expect(confirmedBrandEmail(user)).toBeNull();
   });
 });
 

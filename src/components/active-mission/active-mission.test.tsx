@@ -151,6 +151,8 @@ describe("ProofSubmissionForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish and submit proof" }));
     expect(await screen.findByText("Enter the public URL for your published content.")).toBeVisible();
     expect(screen.getByLabelText("Primary public URL")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Publish and submit proof" }).parentElement)
+      .toHaveClass("bottom-36", "sm:static");
 
     fireEvent.click(screen.getByRole("button", { name: "Add another URL" }));
     const additional = screen.getByLabelText("Additional public URL 1");

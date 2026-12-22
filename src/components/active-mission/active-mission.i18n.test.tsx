@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActiveMissionNextAction, ActiveMissionWorkspace, MissionWorkItemView } from "@/lib/activeMission";
+import type { ActiveMissionNextAction, ActiveMissionWorkspace, MissionPublicationView, MissionWorkItemView } from "@/lib/activeMission";
 import type { ActiveMissionWorkflow } from "@/lib/admin";
 import { I18nProvider } from "@/lib/i18n";
 import { dict, type Locale } from "@/lib/i18n.dict";
@@ -19,6 +19,7 @@ import { FulfillmentCard } from "./FulfillmentCard";
 import { ReviewFeedback } from "./ReviewFeedback";
 import { VersionTimeline } from "./VersionTimeline";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { ProofSubmissionForm } from "./ProofSubmissionForm";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const original = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -337,4 +338,33 @@ describe("publication proof operational copy", () => {
       }
     },
   );
+});
+
+describe("proof submission form localization", () => {
+  it("renders Chinese copy with the mobile sticky action above navigation", async () => {
+    const publication: MissionPublicationView = {
+      workItemId: "item-1",
+      platform: "instagram",
+      state: "approved_to_publish",
+      revision: 1,
+      approvedVersionId: "version-1",
+      instructions: {
+        publicationInstructions: "Publish the approved version.",
+        requiredDisclosures: ["#Ad"],
+        expectedAccount: "@creator",
+        proofEvidencePolicy: {},
+        publishDueAt: "2026-07-27T08:00:00.000Z",
+        frozenAt: "2026-07-24T08:00:00.000Z",
+      },
+      attempts: [],
+      currentAttempt: null,
+      acceptedAttempt: null,
+    };
+    await renderLocale(<ProofSubmissionForm publication={publication} onSubmit={vi.fn()} />, "zh");
+
+    expect(screen.getByRole("heading", { name: "提交發佈證明" })).toBeVisible();
+    const button = screen.getByRole("button", { name: "發佈並提交證明" });
+    expect(button.parentElement).toHaveClass("bottom-36", "sm:static");
+    expect(screen.getByText("私人證明 · 選填")).toBeVisible();
+  });
 });

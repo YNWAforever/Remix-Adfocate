@@ -40,7 +40,7 @@ function Notifications() {
         )}
       </header>
 
-      {list.isLoading && <p className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>}
+      {list.isLoading && <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>}
       {list.isError && <p className="text-sm text-[var(--color-magenta)]">{t("common.loadFailed")}</p>}
       {!list.isLoading && !list.isError && items.length === 0 && (
         <p className="rounded-[var(--radius)] border-2 border-dashed border-[var(--color-ink)] p-6 text-center text-sm text-[var(--color-soft-ink)]">

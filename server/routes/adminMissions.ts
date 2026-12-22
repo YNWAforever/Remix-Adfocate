@@ -373,10 +373,10 @@ adminMissionRoutes.post("/missions/:id/duplicate", async (c) => {
     if (ins.error?.code === "23505") {
       return c.json({ error: "Slug 已被使用", code: "validation", fields: { slug: "無法產生唯一 slug，請稍後再試" } }, 422);
     }
-    if (ins.error) return c.json({ error: ins.error.message, code: "db_error" }, 500);
+    if (ins.error) return dbError(c, ins.error, "db_error", 500);
     return c.json({ mission: ins.data }, 201);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "duplicate failed", code: "db_error" }, 500);
+    return dbError(c, err instanceof Error ? err : { message: "duplicate failed" }, "db_error", 500);
   }
 });
 

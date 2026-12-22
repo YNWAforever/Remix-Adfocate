@@ -4,9 +4,11 @@ import type { AdminMission, MissionDraftInput, MissionPatch } from "@/lib/admin"
 
 export class BrandAuthError extends Error {
   readonly status: number;
-  constructor(message: string) {
+  readonly code: string | null;
+  constructor(message: string, code: string | null = null) {
     super(message);
     this.status = message === "401" ? 401 : 403;
+    this.code = code;
   }
 }
 export type BrandMe = { email: string; workspaceId: string; workspaceName: string; role: "owner" | "member" };
@@ -38,7 +40,10 @@ async function brandFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   });
-  if (res.status === 401 || res.status === 403) throw new BrandAuthError(String(res.status));
+  if (res.status === 401 || res.status === 403) {
+    const body = await res.json().catch(() => ({})) as { code?: unknown };
+    throw new BrandAuthError(String(res.status), typeof body.code === "string" ? body.code : null);
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new AdminRequestError(body.error ?? res.statusText, body.code, body.fields, res.status);

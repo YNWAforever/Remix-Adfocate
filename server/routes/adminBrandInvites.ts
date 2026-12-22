@@ -10,7 +10,11 @@ export const adminBrandInviteRoutes = new Hono<AdminEnv>();
 
 // POST /admin/brand-invites { email, workspace_id, role }
 adminBrandInviteRoutes.post("/brand-invites", async (c) => {
-  const { email, workspace_id, role } = await c.req.json().catch(() => ({}));
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { email?: unknown; workspace_id?: unknown; role?: unknown }
+    : {};
+  const { email, workspace_id, role } = body;
   const e = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!EMAIL_RE.test(e)) return c.json({ error: "invalid email", code: "validation" }, 422);
   if (typeof workspace_id !== "string" || !workspace_id) return c.json({ error: "workspace_id required", code: "validation" }, 422);

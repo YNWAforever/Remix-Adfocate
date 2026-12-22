@@ -50,7 +50,7 @@ export function HookPanel({ missionSlug }: { missionSlug: string }) {
         ))}
       </div>
       <button
-        onClick={() => gen.mutateAsync({ mission_slug: missionSlug, platform })}
+        onClick={() => gen.mutate({ mission_slug: missionSlug, platform })}
         disabled={gen.isPending}
         className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-2 text-center font-heading font-bold text-[var(--color-ink)]"
       >
@@ -67,7 +67,7 @@ export function HookPanel({ missionSlug }: { missionSlug: string }) {
                 <p className="flex-1 text-sm">{h.text}</p>
                 <button
                   aria-label={t("app.hook.copyAria")}
-                  onClick={() => navigator.clipboard?.writeText(h.text)}
+                  onClick={() => void navigator.clipboard?.writeText(h.text).catch(() => undefined)}
                   className="shrink-0 rounded border border-[var(--color-ink)] px-2 py-0.5 text-xs"
                 >
                   {t("app.hook.copyAria")}
