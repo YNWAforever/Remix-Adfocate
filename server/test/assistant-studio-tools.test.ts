@@ -100,7 +100,7 @@ describe("read-only studio tools", () => {
   });
   it("requires owner scope for growth and returns only an unavailable placeholder rather than sample figures", async () => {
     const unscoped = fakeClient({});
-    expect(JSON.parse(await runTool("get_my_growth_overview", "{}", unscoped.client, { workspaceId: "workspace" })).error).toBe("growth_overview_unavailable");
+    expect(await runTool("get_my_growth_overview", "{}", unscoped.client, { workspaceId: "workspace" })).toBe("error: growth_overview_unavailable");
     expect(unscoped.calls).toEqual([]);
     const scoped = fakeClient({ creators: [{ level: "L1", categories: ["Coffee"] }] });
     const overview = JSON.parse(await runTool("get_my_growth_overview", "{}", scoped.client, { creatorId: "creator-a", workspaceId: "workspace" }));

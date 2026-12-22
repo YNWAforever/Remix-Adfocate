@@ -2,8 +2,8 @@ import { useI18n } from "@/lib/i18n";
 import { renderNotification, type NotificationRow } from "@/lib/notifications";
 
 export function NotificationCard({ row, onClick }: { row: NotificationRow; onClick?: () => void }) {
-  const { t } = useI18n();
-  const { title, body, href, icon: Icon } = renderNotification(row, t);
+  const { t, lang } = useI18n();
+  const { title, body, href, icon: Icon } = renderNotification(row, t, lang);
   const unread = row.read_at == null;
   return (
     <a

@@ -847,7 +847,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
         setPendingChat(null); setRequestCheck(null); setReplyFailure(null); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
-      } else if (status.state === "unknown" || status.persistence === "unknown") {
+      } else if (status.state === "unknown") {
         setPendingChat(null); setRequestCheck(null); setFeedback("");
         setReplyFailure({ threadId: detail.thread.id, message: requestCheck.message, kind: "outcome_unknown" });
         setEphemeral(current => current.filter(message => !message.pending));

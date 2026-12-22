@@ -105,7 +105,7 @@ function Profile() {
 
   return (
     <div className="s-stack">
-      <section className="s-card s-stack">
+      <section className="s-card s-stack grid-cols-1">
         <div className="s-between" style={{ alignItems: "flex-start" }}>
           <IdentityHeader
             name={d.display_name ?? "KOC"}

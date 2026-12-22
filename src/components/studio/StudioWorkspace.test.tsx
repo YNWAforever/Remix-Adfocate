@@ -268,6 +268,17 @@ it("offers a fresh retry after a pending result becomes unknown",async()=>{
   expect(input).toHaveValue("幫我查未完成事項");
   expect(within(log).getByRole("button",{name:"重試"})).toBeVisible();
 });
+it("keeps waiting while a checked request is still generating",async()=>{
+  vi.spyOn(api,"apiFetch").mockResolvedValue({state:"generating",persistence:"unknown",request_id:"req-check"} as never);
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查未完成事項"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
+  await waitFor(()=>expect(document.body).toHaveTextContent("要求仍在處理，請稍後再查看。"));
+  expect(screen.getByRole("button",{name:"查看結果"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
+});
 it("recovers a streamed error before reservation without checking an undefined identifier",async()=>{
   h.chat.mockResolvedValueOnce({code:"RATE_LIMITED",error:"wait"});
   render(<StudioWorkspace threadId="thread"/>);

@@ -1,0 +1,20 @@
+{
+  "status": "proposed",
+  "version": "20261223002000",
+  "name": "campaign_settlement_budget",
+  "path": "supabase/proposals/campaign-settlement-budget/20261223002000_campaign_settlement_budget.sql",
+  "sha256": "c349bba0980c38603000fad2f19c64cb540bffef54f2937af500890350d98a21",
+  "phase": "campaign_settlement_budget",
+  "dependsOn": [
+    "20260805120000"
+  ],
+  "capabilities": [
+    "function:public.settle_campaign",
+    "grant:service_role.public.settle_campaign(uuid)",
+    "grant-removed:public.public.settle_campaign(uuid)",
+    "grant-removed:anon.public.settle_campaign(uuid)",
+    "grant-removed:authenticated.public.settle_campaign(uuid)"
+  ],
+  "transactionExpectation": "transactional",
+  "replayExpectation": "migration_history_noop"
+}

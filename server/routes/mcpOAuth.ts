@@ -1,5 +1,7 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { Env } from "../app.js";
 import { serviceClient } from "../lib/supabase.js";
 import { dbError } from "../lib/httpErrors.js";
@@ -9,6 +11,13 @@ import { findOAuthProvider, loadOAuthProviders } from "../lib/mcp/oauthProviders
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONNECT_REDIRECT = "/connections?mcp=connected";
 const ERROR_REDIRECT = "/connections?mcp=error";
+const STATE_COOKIE_PATH = "/api/mcp-oauth";
+const STATE_TTL_SECONDS = 600;
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
+/** One cookie per flow, so connecting two skills in parallel does not break the first. */
+export const oauthStateCookie = (state: string) => `mcp_oauth_${sha256(state).toString("hex").slice(0, 16)}`;
 
 type ServerRow = {
   id: string;
@@ -72,6 +81,12 @@ export function mcpOAuthRoutes() {
     });
     if (pending.error) return dbError(c, pending.error, "mcp_oauth_unavailable", 503);
 
+    // Binds the flow to this browser: without it, a callback link could connect another person's account.
+    setCookie(c, oauthStateCookie(state), state, {
+      httpOnly: true, sameSite: "Lax", secure: provider.redirectUri.startsWith("https:"),
+      path: STATE_COOKIE_PATH, maxAge: STATE_TTL_SECONDS,
+    });
+
     const url = new URL(provider.authorizationUrl);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", provider.clientId);
@@ -110,20 +125,23 @@ export function mcpOAuthCallbackRoutes() {
     const code = c.req.query("code"), state = c.req.query("state");
     if (!code || !state) return c.redirect(ERROR_REDIRECT, 303);
 
+    const cookieName = oauthStateCookie(state), cookie = getCookie(c, cookieName);
+    if (!cookie || !timingSafeEqual(sha256(cookie), sha256(state))) return c.redirect(ERROR_REDIRECT, 303);
+    deleteCookie(c, cookieName, { path: STATE_COOKIE_PATH });
+
     const store = serviceClient();
-    const pendingResult = await store.from("mcp_oauth_pending")
+    // Deleting is the claim: only one callback can take the row, so a code is exchanged at most once.
+    const pendingResult = await store.from("mcp_oauth_pending").delete()
+      .eq("state", state)
       .select("state,creator_id,workspace_id,server_id,provider,code_verifier_encrypted,expires_at")
-      .eq("state", state).maybeSingle();
+      .maybeSingle();
     if (pendingResult.error) return c.redirect(ERROR_REDIRECT, 303);
     const pending = pendingResult.data as {
       state: string; creator_id: string; workspace_id: string; server_id: string;
       provider: string; code_verifier_encrypted: string; expires_at: string;
     } | null;
     if (!pending) return c.redirect(ERROR_REDIRECT, 303);
-    if (Date.parse(pending.expires_at) <= Date.now()) {
-      await store.from("mcp_oauth_pending").delete().eq("state", state);
-      return c.redirect(ERROR_REDIRECT, 303);
-    }
+    if (Date.parse(pending.expires_at) <= Date.now()) return c.redirect(ERROR_REDIRECT, 303);
 
     const provider = findOAuthProvider(loadOAuthProviders(), pending.provider);
     if (!provider) return c.redirect(ERROR_REDIRECT, 303);
@@ -173,7 +191,6 @@ export function mcpOAuthCallbackRoutes() {
       updated_at: now.toISOString(),
     }, { onConflict: "server_id,creator_id" });
     if (upsert.error) return c.redirect(ERROR_REDIRECT, 303);
-    await store.from("mcp_oauth_pending").delete().eq("state", state);
     return c.redirect(CONNECT_REDIRECT, 303);
   });
 

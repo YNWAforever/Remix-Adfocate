@@ -279,7 +279,7 @@ function Wizard() {
     return (
       <section className="mx-auto flex min-h-screen max-w-md items-center p-4">
         <div className="w-full space-y-3 text-center" role="alert">
-          <p>{t("common.loadError")}</p>
+          <p>{t("common.loadFailed")}</p>
           <button type="button" className="btn-primary" onClick={() => void status.refetch()}>{t("common.retry")}</button>
         </div>
       </section>

@@ -8,6 +8,8 @@ import {
 import { shapeLeaderboard } from "../lib/campaignLeaderboard.js";
 import { notifyCampaignStarted } from "../lib/notifyCampaignStarted.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
+import { chunk } from "../lib/queryPaging.js";
 
 export const adminCampaignRoutes = new Hono();
 
@@ -22,9 +24,9 @@ function pickEditable(body: CampaignInput): Record<string, unknown> {
   return out;
 }
 async function participantCount(svc: ReturnType<typeof serviceClient>, campaignId: string) {
-  const { count } = await svc.from("campaign_participants").select("id", { count: "exact", head: true })
+  const { count, error } = await svc.from("campaign_participants").select("id", { count: "exact", head: true })
     .eq("campaign_id", campaignId);
-  return count ?? 0;
+  return { count: count ?? 0, error };
 }
 
 // List ------------------------------------------------------------------------------------------
@@ -51,12 +53,14 @@ adminCampaignRoutes.get("/campaigns/:id", async (c) => {
   const { data: missions } = await svc.from("campaign_missions")
     .select("mission_id, added_at, removed_at, missions(title, slug, status)")
     .eq("campaign_id", row.id).is("removed_at", null);
-  return c.json({ campaign, missions: missions ?? [], participants: await participantCount(svc, row.id) });
+  const participants = await participantCount(svc, row.id);
+  if (participants.error) return dbError(c, participants.error, "db_error", 500);
+  return c.json({ campaign, missions: missions ?? [], participants: participants.count });
 });
 
 // Create draft ----------------------------------------------------------------------------------
 adminCampaignRoutes.post("/campaigns", async (c) => {
-  const body = await c.req.json<CampaignInput>().catch(() => ({}) as CampaignInput);
+  const body = await readJsonObject<CampaignInput>(c);
   const { ok, errors } = validateCampaign(body, "draft");
   if (!ok) return c.json({ error: "請修正欄位", code: "validation", fields: errors }, 422);
   const insert = { ...pickEditable(body), workspace_id: body.workspace_id, status: "draft" };
@@ -71,12 +75,15 @@ adminCampaignRoutes.post("/campaigns", async (c) => {
 // Edit ------------------------------------------------------------------------------------------
 adminCampaignRoutes.patch("/campaigns/:id", async (c) => {
   const id = c.req.param("id");
-  const patch = await c.req.json<CampaignInput>().catch(() => ({}) as CampaignInput);
+  const patch = await readJsonObject<CampaignInput>(c);
   const svc = serviceClient();
   const { data: existing, error: exErr } = await svc.from("campaigns").select(CAMPAIGN_COLS).eq("id", id).maybeSingle();
   if (exErr) return dbError(c, exErr, "db_error", 500);
   if (!existing) return c.json({ error: "not_found", code: "not_found" }, 404);
-  const hasEngagement = (await participantCount(svc, id)) > 0;
+  // A failed count must not read as "nobody joined": that would unlock the campaign's rules.
+  const participants = await participantCount(svc, id);
+  if (participants.error) return dbError(c, participants.error, "db_error", 500);
+  const hasEngagement = participants.count > 0;
   const { ok, errors } = validateEdit(existing as unknown as CampaignRecord, patch, hasEngagement);
   if (!ok) return c.json({ error: "請修正欄位", code: "validation", fields: errors }, 422);
   const updates = { ...pickEditable(patch), updated_at: new Date().toISOString() };
@@ -116,11 +123,10 @@ adminCampaignRoutes.post("/campaigns/:id/publish", async (c) => {
 // Attach / detach mission -----------------------------------------------------------------------
 adminCampaignRoutes.post("/campaigns/:id/missions", async (c) => {
   const id = c.req.param("id");
-  const parsed = await c.req.json<unknown>().catch(() => null);
-  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    ? parsed as { mission_id?: unknown }
-    : {};
-  const mission_id = typeof body.mission_id === "string" ? body.mission_id : "";
+  const { mission_id } = await readJsonObject<{ mission_id?: unknown }>(c);
+  if (typeof mission_id !== "string" || !mission_id) {
+    return c.json({ error: "請修正欄位", code: "validation", fields: { mission_id: "必填" } }, 422);
+  }
   const svc = serviceClient();
   const { data: campaign } = await svc.from("campaigns").select("id, workspace_id, status").eq("id", id).maybeSingle();
   if (!campaign) return c.json({ error: "not_found", code: "not_found" }, 404);
@@ -129,8 +135,13 @@ adminCampaignRoutes.post("/campaigns/:id/missions", async (c) => {
   const { data: active } = await svc.from("campaign_missions").select("mission_id").eq("mission_id", mission_id).is("removed_at", null);
   const guard = canAttachMission(new Set((active ?? []).map((r) => r.mission_id as string)), mission_id);
   if (!guard.ok) return c.json({ error: guard.error, code: "conflict" }, 409);
-  const { error } = await svc.from("campaign_missions")
-    .insert({ campaign_id: id, mission_id, workspace_id: campaign.workspace_id });
+  // Detaching keeps the row (its key is campaign + mission), so re-attaching restores it with the
+  // original added_at; progress already earned still counts.
+  const { data: restored, error: restoreError } = await svc.from("campaign_missions").update({ removed_at: null })
+    .eq("campaign_id", id).eq("mission_id", mission_id).not("removed_at", "is", null).select("mission_id");
+  const { error } = restoreError || restored?.length
+    ? { error: restoreError }
+    : await svc.from("campaign_missions").insert({ campaign_id: id, mission_id, workspace_id: campaign.workspace_id });
   if (error) {
     if (error.code === "23505") return c.json({ error: "此任務已連結到進行中的挑戰", code: "conflict" }, 409);
     return dbError(c, error, "db_error", 500);
@@ -178,8 +189,9 @@ adminCampaignRoutes.get("/campaigns/:id/leaderboard", async (c) => {
   const { data: ranked, error } = await svc.rpc("rank_campaign", { p_campaign: c.req.param("id") });
   if (error) return dbError(c, error, "db_error", 500);
   const ids = (ranked ?? []).map((r: { creator_id: string }) => r.creator_id);
-  const { data: profiles } = ids.length
-    ? await svc.from("creators").select("id, display_name, avatar_url, level").in("id", ids)
-    : { data: [] };
-  return c.json({ leaderboard: shapeLeaderboard(ranked ?? [], profiles ?? []) });
+  const batches = await Promise.all(chunk<string>(ids).map((batch) =>
+    svc.from("creators").select("id, display_name, avatar_url, level").in("id", batch)));
+  const failed = batches.find((batch) => batch.error);
+  if (failed?.error) return dbError(c, failed.error, "db_error", 500);
+  return c.json({ leaderboard: shapeLeaderboard(ranked ?? [], batches.flatMap((batch) => batch.data ?? [])) });
 });

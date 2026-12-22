@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 type NewsData = { items: unknown[]; page: number; pageSize: number; total: number } | undefined;
-type HoistedNews = { data: NewsData; isLoading: boolean };
+type HoistedNews = { data: NewsData; isLoading: boolean; error?: Error; refetch?: () => void };
 
 const hoisted = vi.hoisted(() => ({
   news: {
@@ -74,5 +74,15 @@ describe("NewsFeed page", () => {
     hoisted.news = { data: { items: [], page: 1, pageSize: 20, total: 0 }, isLoading: false };
     renderFeed();
     expect(screen.getByText(/暫時未有內容|Nothing here/)).toBeInTheDocument();
+  });
+
+  it("offers a retry instead of the empty state when loading fails", () => {
+    const refetch = vi.fn();
+    hoisted.news = { data: undefined, isLoading: false, error: new Error("offline"), refetch } as HoistedNews;
+    renderFeed();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText(/暫時未有內容|Nothing here/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /重試|Retry/ }));
+    expect(refetch).toHaveBeenCalled();
   });
 });

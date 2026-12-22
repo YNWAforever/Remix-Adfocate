@@ -305,6 +305,28 @@ describe("active mission action mutations", () => {
   });
 });
 
+describe("preserved publication proof", () => {
+  it("survives a retry that fails for an unrelated reason and clears once a retry succeeds", async () => {
+    const currentPublication = { workItemId: "item-1", revision: 5, attempts: [] } as unknown as MissionPublicationView;
+    const stale = new ApiError(409, "WORKFLOW_STALE", "Proof state is stale", { currentPublication });
+    const offline = new TypeError("offline");
+    vi.spyOn(api, "apiFetch").mockRejectedValueOnce(stale).mockRejectedValueOnce(offline)
+      .mockResolvedValue({ attempt: { id: "attempt-1" } });
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useSubmitPublicationProof("sub-1"), { wrapper });
+    const localProof = {
+      workItemId: "item-1", expectedState: "approved_to_publish", expectedRevision: 4,
+      idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      primaryUrl: "https://instagram.com/p/local", additionalUrls: [], evidenceAssetIds: [],
+    };
+    await act(async () => { await expect(result.current.mutateAsync(localProof)).rejects.toBe(stale); });
+    await act(async () => { await expect(result.current.mutateAsync({ ...localProof, expectedRevision: 5 })).rejects.toBe(offline); });
+    expect(result.current.conflict).toEqual({ localProof, currentPublication });
+    await act(async () => { await result.current.mutateAsync({ ...localProof, expectedRevision: 5 }); });
+    expect(result.current.conflict).toBeNull();
+  });
+});
+
 describe("operator publication proof mutations", () => {
   it("sends exact-attempt guarded start, correction, verify, and refresh requests", async () => {
     vi.spyOn(supabase.auth, "getSession").mockResolvedValue({ data: { session: null }, error: null } as never);

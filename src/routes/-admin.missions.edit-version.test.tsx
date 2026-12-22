@@ -49,4 +49,24 @@ describe("mission editor optimistic locking (F-022)", () => {
     await waitFor(() => expect(h.updateMission).toHaveBeenCalled());
     expect(h.updateMission).toHaveBeenCalledWith("m1", { title: "mine", expected_updated_at: "v1" });
   });
+
+  it("opens a reopened mission from a fresh read, never the cached pre-save copy", async () => {
+    const mission = (updated_at: string) => ({ mission: { id: "m1", workspace_id: "w1", title: "任務", filled: 0, status: "draft", updated_at } });
+    h.fetchAdminMission.mockReset().mockResolvedValueOnce(mission("v1")).mockResolvedValue(mission("v2"));
+    h.updateMission.mockReset().mockResolvedValue({});
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    qc.setQueryData(["admin-missions", "w1", ""], { missions: [] });
+    const C = (Route as unknown as { component: React.ComponentType }).component;
+    const tree = <QueryClientProvider client={qc}><C /></QueryClientProvider>;
+    const first = render(tree);
+    fireEvent.click(await screen.findByRole("button", { name: "save" }));
+    await waitFor(() => expect(qc.getQueryState(["admin-missions", "w1", ""])?.isInvalidated).toBe(true));
+    first.unmount();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+
+    render(tree);
+    fireEvent.click(await screen.findByRole("button", { name: "save" }));
+    await waitFor(() => expect(h.updateMission).toHaveBeenCalledTimes(2));
+    expect(h.updateMission.mock.calls[1][1].expected_updated_at).toBe("v2");
+  });
 });

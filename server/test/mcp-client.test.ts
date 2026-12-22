@@ -65,13 +65,27 @@ describe("mcp client", () => {
     expect(await callMcpTool(config(url), "lookup_note", "{}")).toBe("SSE-OK");
   });
 
+  it("skips notifications and server requests that precede the SSE response", async () => {
+    const url = await fixture((body, res) => {
+      if (body.method === "initialize") return jsonrpc(res, {});
+      if (body.method === "notifications/initialized") { res.writeHead(202); return res.end(); }
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end([
+        { jsonrpc: "2.0", method: "notifications/progress", params: { progress: 1 } },
+        { jsonrpc: "2.0", id: body.id, method: "ping" },
+        { jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: "REAL" }] } },
+      ].map(message => `event: message\ndata: ${JSON.stringify(message)}\n\n`).join(""));
+    });
+    expect(await callMcpTool(config(url), "lookup_note", "{}")).toBe("REAL");
+  });
+
   it("marks tool error payloads without trusting them", async () => {
     const url = await fixture((body, res) => {
       if (body.method === "initialize") return jsonrpc(res, {});
       if (body.method === "notifications/initialized") { res.writeHead(202); return res.end(); }
       return jsonrpc(res, { isError: true, content: [{ type: "text", text: "boom" }] });
     });
-    expect(await callMcpTool(config(url), "lookup_note", "{}")).toBe("tool_error: boom");
+    expect(await callMcpTool(config(url), "lookup_note", "{}")).toBe("error: mcp_tool_error\nboom");
   });
 
   it("returns bounded errors for HTTP, timeout and oversized responses", async () => {

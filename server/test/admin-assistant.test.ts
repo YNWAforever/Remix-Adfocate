@@ -14,14 +14,17 @@ function db(rows: Record<string, Row[]>) {
   const from = (table: string) => {
     const filters: Row = {};
     const exclusions: Row = {};
+    const since: Array<[string, string]> = [];
     const q: Record<string, unknown> = {
       select() { return q; },
       neq(key:string,value:unknown) { exclusions[key]=value; return q; },
       eq(key: string, value: unknown) { filters[key] = value; return q; },
       order() { return q; },
+      gte(key: string, value: string) { since.push([key, value]); return q; },
+      range() { return q; },
       limit() { return q; },
       then(resolve: (value: unknown) => unknown) {
-        const data = (rows[table] ?? []).filter(row => Object.entries(exclusions).every(([key,value])=>row[key]!==value) && Object.entries(filters).every(([key, value]) => {
+        const data = (rows[table] ?? []).filter(row => since.every(([key, value]) => String(row[key]) >= value) && Object.entries(exclusions).every(([key,value])=>row[key]!==value) && Object.entries(filters).every(([key, value]) => {
           if (Array.isArray(value)) return value.includes(row[key]);
           return row[key] === value;
         }));

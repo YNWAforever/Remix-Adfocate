@@ -339,10 +339,12 @@ export async function chatCompleteAt(
   let content = "";
   let buffer = "";
   let usage: ChatUsage | undefined;
-  for (;;) {
+  let finished = false;
+  for (let ended = false; !ended;) {
     const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    ended = done;
+    // The closing newline flushes a final line the provider left unterminated.
+    buffer += done ? `${decoder.decode()}\n` : decoder.decode(value, { stream: true });
     let index = buffer.indexOf("\n");
     while (index >= 0) {
       const line = buffer.slice(0, index).trim();
@@ -350,11 +352,15 @@ export async function chatCompleteAt(
       index = buffer.indexOf("\n");
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
+      if (data === "[DONE]") finished = true;
       if (!data || data === "[DONE]") continue;
       const chunk = JSON.parse(data) as {
-        choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }>;
+        error?: unknown;
+        choices?: Array<{ finish_reason?: string | null; delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }>;
         usage?: unknown;
       };
+      if (chunk.error) throw new Error("chat stream failed");
+      if (chunk.choices?.[0]?.finish_reason) finished = true;
       usage = parseChatUsage(chunk.usage) ?? usage;
       const delta = chunk.choices?.[0]?.delta;
       if (!delta) continue;
@@ -372,6 +378,7 @@ export async function chatCompleteAt(
       }
     }
   }
+  if (!finished) throw new Error("chat stream ended early");
   return {
     content: content || null,
     toolCalls: [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).filter((call) => call.name),

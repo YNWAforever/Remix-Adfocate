@@ -511,10 +511,8 @@ export function useSubmitPublicationProof(submissionId: string) {
           }),
         },
       ),
-    onMutate: () => {
-      setConflict(null);
-      return renderScope;
-    },
+    // Keep a preserved proof until a submission succeeds or a newer conflict replaces it.
+    onMutate: () => renderScope,
     onError: (error, localProof, context) => {
       if (!isCurrent(context)) return;
       const currentPublication = currentPublicationFrom(error);

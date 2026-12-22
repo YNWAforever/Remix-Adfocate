@@ -43,3 +43,9 @@ describe("parseOnboardingSocialInput", () => {
     expect(parseOnboardingSocialInput(body)).toEqual({ ok: false, field });
   });
 });
+
+it("rejects null for the non-nullable list columns but lets nullable fields clear", () => {
+  expect(profileInputError({ categories: null })).toBe("categories");
+  expect(profileInputError({ social_handles: null })).toBe("social_handles");
+  expect(profileInputError({ categories: [], social_handles: [], display_name: null, avatar_url: null })).toBeNull();
+});

@@ -98,4 +98,52 @@ describe("B2 draft recovery without losing authored input",()=>{
   expect(nextSave).not.toHaveBeenCalled();
   expect(screen.getByLabelText("Caption or copy")).toHaveValue("Other saved input");
  });
+
+ const type=(value:string)=>fireEvent.change(screen.getByLabelText("Caption or copy"),{target:{value}});
+ const settle=()=>act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+ it("saves the last edit once when the editor unmounts inside the autosave window",async()=>{
+  vi.useFakeTimers();const onSave=vi.fn().mockResolvedValue({draft:{...item.draft,revision:4}});
+  const view=render(<DraftEditor item={item} onSave={onSave} onSubmit={vi.fn()}/>);
+  type("Typed just before leaving");view.unmount();await settle();
+  expect(onSave).toHaveBeenCalledTimes(1);
+  expect(onSave).toHaveBeenCalledWith({workItemId:item.id,revision:3,caption:"Typed just before leaving",externalUrl:null,checklist:{}});
+ });
+ it("saves an unsaved edit to its own work item when the item switches",async()=>{
+  vi.useFakeTimers();const originalSave=vi.fn().mockResolvedValue({draft:{...item.draft,revision:4}}),nextSave=vi.fn();
+  const view=render(<DraftEditor item={item} onSave={originalSave} onSubmit={vi.fn()}/>);
+  type("Typed just before switching");
+  view.rerender(<DraftEditor item={{...item,id:"next-item"}} onSave={nextSave} onSubmit={vi.fn()}/>);await settle();
+  expect(originalSave).toHaveBeenCalledTimes(1);
+  expect(originalSave).toHaveBeenCalledWith(expect.objectContaining({workItemId:item.id,caption:"Typed just before switching"}));
+  expect(nextSave).not.toHaveBeenCalled();
+ });
+ it("waits for an in-flight save and uses its revision when flushing",async()=>{
+  vi.useFakeTimers();let finish!:(value:unknown)=>void;
+  const onSave=vi.fn().mockReturnValueOnce(new Promise(resolve=>{finish=resolve;})).mockResolvedValue({draft:{...item.draft,revision:5}});
+  const view=render(<DraftEditor item={item} onSave={onSave} onSubmit={vi.fn()}/>);await edit();
+  type("Second edit");view.unmount();await settle();
+  expect(onSave).toHaveBeenCalledTimes(1);
+  finish({draft:{...item.draft,revision:4}});await settle();
+  expect(onSave).toHaveBeenCalledTimes(2);
+  expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({revision:4,caption:"Second edit"}));
+ });
+ it("does not flush untouched, already saved, submitted, read-only or conflicted drafts",async()=>{
+  vi.useFakeTimers();const onSave=vi.fn().mockResolvedValue({draft:{...item.draft,revision:4}}),onSubmit=vi.fn().mockResolvedValue({});
+  const props={onSave,onSubmit};
+  let view=render(<DraftEditor item={item} {...props}/>);view.unmount();await settle();
+  expect(onSave).not.toHaveBeenCalled();
+  view=render(<DraftEditor item={item} {...props}/>);await edit();view.unmount();await settle();
+  expect(onSave).toHaveBeenCalledTimes(1);
+  onSave.mockClear();view=render(<DraftEditor item={item} {...props}/>);type("Submitted copy");
+  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Submit version"})));
+  expect(onSubmit).toHaveBeenCalledTimes(1);view.unmount();await settle();
+  expect(onSave).toHaveBeenCalledTimes(1);
+  onSave.mockClear();view=render(<DraftEditor item={item} {...props}/>);type("Locked before save");
+  view.rerender(<DraftEditor item={{...item,state:"submitted"}} {...props}/>);view.unmount();await settle();
+  expect(onSave).not.toHaveBeenCalled();
+  view=render(<DraftEditor item={item} {...props}/>);type("Conflicted copy");
+  view.rerender(<DraftEditor item={item} {...props} conflict={{workItemId:item.id,localDraft:{workItemId:item.id,revision:3,caption:"x",externalUrl:null,checklist:{}},currentDraft:{...item.draft!,revision:5}}}/>);
+  view.unmount();await settle();
+  expect(onSave).not.toHaveBeenCalled();
+ });
 });
