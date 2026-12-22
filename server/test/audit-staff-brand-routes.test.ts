@@ -95,6 +95,7 @@ function fakeDb(tables: Record<string, Row[]>, options: {
       not: (k: string, _op: string, v: unknown) => filter((r) => (r[k] ?? null) !== v),
       gte: (k: string, v: string) => filter((r) => String(r[k]) >= v),
       lte: (k: string, v: string) => filter((r) => String(r[k]) <= v),
+      lt: (k: string, v: string) => filter((r) => String(r[k]) < v),
       in: (k: string, v: unknown[]) => {
         if (v.length > 250) error = { message: "URI too long" };
         const set = new Set(v);
@@ -143,6 +144,29 @@ describe("campaign missions", () => {
     expect(tables.campaign_missions).toEqual([
       { campaign_id: id(10), mission_id: id(20), workspace_id: WS, added_at: "2026-06-01", removed_at: null },
     ]);
+  });
+  it.each([
+    ["approved while detached", { reviewed_at: "2026-06-06" }, 409],
+    ["approved before detaching", { reviewed_at: "2026-06-04" }, 201],
+    ["not approved", { reviewed_at: "2026-06-06", status: "rejected" }, 201],
+    ["submitted before the campaign", { reviewed_at: "2026-06-06", submitted_at: "2026-05-20" }, 201],
+    ["for another mission", { reviewed_at: "2026-06-06", mission_id: id(22) }, 201],
+  ])("only re-attaches when no counted approval was missed: %s", async (_name, submission, status) => {
+    const link = { campaign_id: id(10), mission_id: id(20), workspace_id: WS, added_at: "2026-06-01", removed_at: "2026-06-05" };
+    const tables = {
+      campaigns: [{ id: id(10), workspace_id: WS, status: "active", starts_at: "2026-06-01", ends_at: "2026-07-01" }],
+      campaign_missions: [link],
+      mission_submissions: [{ id: id(40), mission_id: id(20), status: "approved", submitted_at: "2026-06-03", ...submission }],
+    };
+    h.db = fakeDb(tables);
+    expect((await attach({ mission_id: id(20) })).status).toBe(status);
+    expect(tables.campaign_missions[0].removed_at).toBe(status === 409 ? "2026-06-05" : null);
+  });
+  it("reports a failed approval check without re-attaching", async () => {
+    const link = { campaign_id: id(10), mission_id: id(20), workspace_id: WS, added_at: "2026-06-01", removed_at: "2026-06-05" };
+    h.db = fakeDb({ campaigns: [{ id: id(10), workspace_id: WS, status: "active" }], campaign_missions: [link] }, { fail: ["mission_submissions"] });
+    expect((await attach({ mission_id: id(20) })).status).toBe(500);
+    expect(link.removed_at).toBe("2026-06-05");
   });
   it("still attaches a new mission and rejects one that is active elsewhere", async () => {
     const tables = setup([

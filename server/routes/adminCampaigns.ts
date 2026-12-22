@@ -128,7 +128,7 @@ adminCampaignRoutes.post("/campaigns/:id/missions", async (c) => {
     return c.json({ error: "請修正欄位", code: "validation", fields: { mission_id: "必填" } }, 422);
   }
   const svc = serviceClient();
-  const { data: campaign } = await svc.from("campaigns").select("id, workspace_id, status").eq("id", id).maybeSingle();
+  const { data: campaign } = await svc.from("campaigns").select("id, workspace_id, status, starts_at, ends_at").eq("id", id).maybeSingle();
   if (!campaign) return c.json({ error: "not_found", code: "not_found" }, 404);
   if (campaign.status === "settled") return c.json({ error: "wrong_state", code: "conflict" }, 409);
   // Friendly pre-check (the partial-unique index is the real guard).
@@ -137,10 +137,23 @@ adminCampaignRoutes.post("/campaigns/:id/missions", async (c) => {
   if (!guard.ok) return c.json({ error: guard.error, code: "conflict" }, 409);
   // Detaching keeps the row (its key is campaign + mission), so re-attaching restores it with the
   // original added_at; progress already earned still counts.
-  const { data: restored, error: restoreError } = await svc.from("campaign_missions").update({ removed_at: null })
-    .eq("campaign_id", id).eq("mission_id", mission_id).not("removed_at", "is", null).select("mission_id");
-  const { error } = restoreError || restored?.length
-    ? { error: restoreError }
+  const { data: detached, error: detachedError } = await svc.from("campaign_missions").select("removed_at")
+    .eq("campaign_id", id).eq("mission_id", mission_id).not("removed_at", "is", null).maybeSingle();
+  if (detachedError) return dbError(c, detachedError, "db_error", 500);
+  if (detached) {
+    // The row holds one interval, so restoring it would rank approvals made while detached, which
+    // never earned progress or a bonus. Refuse rather than let the two disagree.
+    let missed = svc.from("mission_submissions").select("id").eq("mission_id", mission_id)
+      .eq("status", "approved").gte("reviewed_at", detached.removed_at as string);
+    if (campaign.starts_at) missed = missed.gte("submitted_at", campaign.starts_at as string);
+    if (campaign.ends_at) missed = missed.lt("submitted_at", campaign.ends_at as string);
+    const { data: approvals, error: missedError } = await missed.limit(1);
+    if (missedError) return dbError(c, missedError, "db_error", 500);
+    if (approvals?.length) return c.json({ error: "任務移除期間已有獲批提交，不能重新連結", code: "conflict" }, 409);
+  }
+  const { error } = detached
+    ? await svc.from("campaign_missions").update({ removed_at: null })
+      .eq("campaign_id", id).eq("mission_id", mission_id).eq("removed_at", detached.removed_at as string)
     : await svc.from("campaign_missions").insert({ campaign_id: id, mission_id, workspace_id: campaign.workspace_id });
   if (error) {
     if (error.code === "23505") return c.json({ error: "此任務已連結到進行中的挑戰", code: "conflict" }, 409);
