@@ -18,6 +18,7 @@ const functions = ["private.join_mission(uuid)", "public.apply_mission(uuid)", "
   "private.create_mission_workflow(uuid)", "public.redeem_gift(uuid)"];
 let db: PGlite;
 let before: unknown;
+let bodiesBefore: Record<string, string>;
 
 const base = `
 create role anon; create role authenticated; create role service_role bypassrls;
@@ -63,6 +64,9 @@ async function loadLatest(file: string, name: string) {
   const statements = topLevelStatements(await readFile(`supabase/migrations/${file}`, "utf8")) as string[];
   await db.exec(statements.filter((sql) => sql.toLowerCase().startsWith(`create or replace function ${name}(`)).at(-1)!);
 }
+const bodies = async () => Object.fromEntries((await db.query<{ name: string; body: string }>(
+  "select p.pronamespace::regnamespace || '.' || p.proname as name, replace(p.prosrc, E'\\r\\n', E'\\n') as body from pg_proc p where p.oid = any($1::regprocedure[])", [functions]))
+  .rows.map((row) => [row.name, row.body]));
 const attributes = async () => (await db.query(`select p.oid::regprocedure::text as name,p.proacl::text,p.prosecdef,p.proconfig,p.provolatile,
   pg_get_function_result(p.oid) as result from pg_proc p where p.oid = any($1::regprocedure[]) order by 1`, [functions])).rows;
 async function id(sql: string): Promise<string> { return (await db.query<{ id: string }>(sql)).rows[0]!.id; }
@@ -78,7 +82,8 @@ beforeAll(async () => {
   db = await (await import("@electric-sql/pglite")).PGlite.create("memory://");
   await db.exec(base);
   await loadLatest("0005_mission_submissions.sql", "public.level_ordinal");
-  await loadLatest("20261113090001_active_assignment_xp_neutrality.sql", "private.join_mission");
+  // The live version: the XP change in 20261113090001 is held and must not ship with this file.
+  await loadLatest("20260805120000_review_hardening.sql", "private.join_mission");
   await loadLatest("0017_social_verification.sql", "public.apply_mission");
   await loadLatest("20261113090000_creator_resubmission.sql", "public.resubmit_mission");
   await loadLatest("20260715163350_active_mission_workspace.sql", "private.create_mission_workflow");
@@ -87,6 +92,7 @@ beforeAll(async () => {
     revoke all on function public.apply_mission(uuid),public.resubmit_mission(uuid,text[],jsonb,uuid),public.redeem_gift(uuid) from public;
     grant execute on function public.apply_mission(uuid),public.resubmit_mission(uuid,text[],jsonb,uuid),public.redeem_gift(uuid) to authenticated,service_role;`);
   before = await attributes();
+  bodiesBefore = await bodies();
   await db.exec(await readFile(proposalPath, "utf8"));
 }, 60000);
 beforeEach(async () => { await db.exec("begin"); });
@@ -107,6 +113,33 @@ it("is an inactive, hash-pinned proposal", async () => {
 it("keeps every grant, search path, definer flag and return type", async () => {
   expect(before).toHaveLength(functions.length);
   expect(await attributes()).toEqual(before);
+});
+
+it("changes only the date expressions", async () => {
+  const dateOnly = (body: string) => body
+    .replaceAll("(now() at time zone 'Asia/Hong_Kong')::date", "current_date")
+    .replace(/--.*$/gm, "").replace(/\s+/g, " ");
+  const after = await bodies();
+  for (const name of ["private.join_mission", "public.apply_mission", "public.redeem_gift"]) {
+    expect(after[name]).not.toBe(bodiesBefore[name]);
+    expect(dateOnly(after[name]!)).toBe(dateOnly(bodiesBefore[name]!));
+  }
+});
+
+it.each(["legacy", "active_workspace"])("still awards 10 XP for joining a %s mission", async (mode) => {
+  const { rows } = await db.query("select xp_awarded from private.join_mission($1)", [await mission(0, "open", mode)]);
+  expect(rows).toEqual([{ xp_awarded: 10 }]);
+  expect((await db.query("select xp from public.creators where id=$1", [creator])).rows).toEqual([{ xp: 10 }]);
+});
+
+it("refuses to run once the XP change is live, and leaves it in place", async () => {
+  await loadLatest("20261113090001_active_assignment_xp_neutrality.sql", "private.join_mission");
+  const live = await bodies();
+  const sql = (await readFile(proposalPath, "utf8")).replace(/^(begin|commit);\r?$/gm, "");
+  await db.exec("savepoint refused");
+  await expect(db.exec(sql)).rejects.toThrow("unexpected_join_mission_version");
+  await db.exec("rollback to savepoint refused");
+  expect(await bodies()).toEqual(live);
 });
 
 // The session time zone moves current_date but must not move the Hong Kong day.

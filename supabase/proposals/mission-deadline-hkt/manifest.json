@@ -3,12 +3,12 @@
   "version": "20261223003000",
   "name": "mission_deadline_hkt",
   "path": "supabase/proposals/mission-deadline-hkt/20261223003000_mission_deadline_hkt.sql",
-  "sha256": "285e0dd1b447dc25117d7c03f842b629503c518669456411baccc70eafa9c35d",
+  "sha256": "89515620a5de565a7cbb492c0a857da7b0235bdf4d9d7959f33ffa940cc1560d",
   "phase": "active_mission",
   "dependsOn": [
     "20260715163350",
-    "20261113090000",
-    "20261113090001"
+    "20260805120000",
+    "20261113090000"
   ],
   "capabilities": [
     "function:private.join_mission",

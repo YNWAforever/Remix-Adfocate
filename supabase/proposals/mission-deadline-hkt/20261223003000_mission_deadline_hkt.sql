@@ -4,8 +4,12 @@
 -- workflows expired at the start of that day while joining stayed open until 08:00 HKT the next day.
 -- Every gate below treats the whole Asia/Hong_Kong calendar day as open.
 --
--- Each function is its latest definition with only the date expression changed. CREATE OR REPLACE
+-- Each function is its live definition with only the date expression changed. CREATE OR REPLACE
 -- keeps the existing owner and grants.
+--
+-- join_mission deliberately excludes the held XP change 20261113090001, which replaces the same
+-- function. Once this is applied that release stops at its predecessor check: rebuild it on top of
+-- this version. If the XP change goes live first, this file refuses to run instead of undoing it.
 --
 -- Existing rows are deliberately NOT changed. This read-only query lists open workflows still holding
 -- a 00:00 UTC deadline copied from their mission; workflow and work-item deadlines need a decision:
@@ -21,7 +25,17 @@
 --    order by w.deadline, w.id;
 begin;
 
--- Latest definition: 20261113090001
+-- Refuse unless join_mission is still the 20260805120000 version this file was written against.
+do $guard$
+begin
+  if (select md5(replace(prosrc, E'\r\n', E'\n')) from pg_catalog.pg_proc
+       where oid = pg_catalog.to_regprocedure('private.join_mission(uuid)')) is distinct from '09a01a6f80a974b2a3e2522d4b005a25' then
+    raise exception 'unexpected_join_mission_version';
+  end if;
+end;
+$guard$;
+
+-- Live definition: 20260805120000
 create or replace function private.join_mission(p_mission uuid)
 returns public.mission_submissions
 language plpgsql security definer set search_path = public
@@ -32,8 +46,6 @@ declare
   v_level text;
   m record;
   v_rows int;
-  v_mode text;
-  v_join_xp integer;
   v_sub public.mission_submissions;
 begin
   if v_creator is null then raise exception 'not_authenticated'; end if;
@@ -49,7 +61,11 @@ begin
   if m.access_type <> 'open' then raise exception 'not_open'; end if;
   if m.deadline is not null and m.deadline < (now() at time zone 'Asia/Hong_Kong')::date then raise exception 'closed'; end if;
 
-  -- Preserve the effective-level and verified-handle gates for L2+ missions.
+  -- Effective-level gate. L2+ missions need both XP and a verified handle;
+  -- the codes are decomposed so the message is honest (earn XP vs verify).
+  -- level_ordinal is 1-indexed (L0=1, L1=2, L2=3...) — compare against
+  -- level_ordinal('L2'), NOT a bare 2, so the verification gate applies to L2+
+  -- only and L0/L1 missions stay XP-only.
   if public.level_ordinal(m.required_level) >= public.level_ordinal('L2') then
     if public.level_ordinal(v_level) < public.level_ordinal(m.required_level) then
       raise exception 'level_locked';
@@ -68,23 +84,19 @@ begin
     then raise exception 'already_joined'; end if;
 
   update public.missions set filled = filled + 1
-    where id = p_mission and filled < quota
-    returning creator_workflow_mode into v_mode;
+    where id = p_mission and filled < quota;
   get diagnostics v_rows = row_count;
   if v_rows = 0 then raise exception 'mission_full'; end if;
-  v_join_xp := case when v_mode = 'active_workspace' then 0 else 10 end;
 
   begin
     insert into public.mission_submissions
       (mission_id, creator_id, workspace_id, status, xp_awarded)
-      values (p_mission, v_creator, v_ws, 'joined', v_join_xp)
+      values (p_mission, v_creator, v_ws, 'joined', 10)
       returning * into v_sub;
   exception when unique_violation then
     raise exception 'already_joined';
   end;
-  if v_join_xp > 0 then
-    update public.creators set xp = xp + v_join_xp where id = v_creator;
-  end if;
+  update public.creators set xp = xp + 10 where id = v_creator;
   return v_sub;
 end;
 $$;
