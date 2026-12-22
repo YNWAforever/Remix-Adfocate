@@ -36,4 +36,11 @@ describe("admin engaged tab", () => {
     expect(screen.getByText("夏日面膜")).toBeInTheDocument();
     expect(screen.getByText("已提交")).toBeInTheDocument();
   });
+
+  it("shows a retry when the roster cannot load", async () => {
+    h.fetchEngagedUsers.mockRejectedValue(new Error("offline"));
+    r();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /重試|Retry/ })).toBeInTheDocument();
+  });
 });

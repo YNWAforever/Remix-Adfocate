@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import type { MissionPublicationView, PublicationProofAttemptView } from "@/lib/activeMission";
+import { formatHongKongDateTime } from "@/lib/creatorFormatting";
 import { useI18n } from "@/lib/i18n";
 
 export type ProofAttemptHistoryVariant = "standard" | "reward_pending" | "reward_reassessment";
@@ -30,10 +31,7 @@ const VERIFIED_BODY_KEYS: Record<ProofAttemptHistoryVariant, string> = {
 };
 
 function displayTime(value: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  return formatHongKongDateTime(value, locale);
 }
 
 function Metadata({ attempt, t }: { attempt: PublicationProofAttemptView; t: Translate }) {

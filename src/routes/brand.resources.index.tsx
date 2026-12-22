@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrandAuthError, brandKeys, fetchBrandResources } from "@/lib/brand";
 import { useBrandAuth } from "@/components/brand/BrandAuthContext";
+import { RequestFeedback } from "@/components/RequestFeedback";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/brand/resources/")({ component: BrandResourcesList });
@@ -16,11 +17,14 @@ function BrandResourcesList() {
     if (list.error instanceof BrandAuthError) reportAuthError(list.error);
   }, [list.error, reportAuthError]);
 
+  const loadError = !list.data && !(list.error instanceof BrandAuthError) ? list.error : null;
+
   return (
     <div className="space-y-4">
       <h1 className="font-display text-2xl font-bold">{t("app.brand.resources.title")}</h1>
       {list.isLoading ? <p className="text-sm">{t("app.brand.resources.loading")}</p> : null}
-      {!list.isLoading && (list.data?.items.length ?? 0) === 0 ? (
+      {loadError ? <RequestFeedback error={loadError} retry={() => void list.refetch()} /> : null}
+      {!list.isLoading && !list.error && (list.data?.items.length ?? 0) === 0 ? (
         <p className="text-sm text-[var(--color-soft-ink)]">{t("app.brand.resources.empty")}</p>
       ) : null}
       <div className="grid gap-3 lg:grid-cols-2">

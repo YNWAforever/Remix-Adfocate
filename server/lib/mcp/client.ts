@@ -25,19 +25,24 @@ type RpcMessage = {
   error?: { code?: number; message?: string };
 };
 
-function parseRpcBody(text: string, contentType: string): RpcMessage {
+function parseRpcBody(text: string, contentType: string, id: number): RpcMessage {
   const trimmed = text.trim();
   if (!trimmed) return {};
   if (contentType.includes("text/event-stream")) {
+    let response: RpcMessage | undefined;
     for (const line of trimmed.split(/\r?\n/)) {
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
       if (!data || data === "[DONE]") continue;
       try {
-        const parsed = JSON.parse(data) as unknown;
-        if (parsed && typeof parsed === "object") return parsed as RpcMessage;
+        const parsed = JSON.parse(data) as RpcMessage | null;
+        // The server may send notifications or its own requests before the response.
+        if (!parsed || typeof parsed !== "object" || !("result" in parsed || "error" in parsed)) continue;
+        if (parsed.id === id) return parsed;
+        response ??= parsed;
       } catch { /* try the next event */ }
     }
+    if (response) return response;
     throw new McpError("mcp_invalid_response", "MCP stream had no JSON-RPC payload");
   }
   try {
@@ -98,7 +103,7 @@ async function rpc(
   const id = ++requestId;
   const { response, text, sessionId: nextSession } = await post(server, { jsonrpc: "2.0", id, method, params }, signal, sessionId);
   if (!response.ok) throw new McpError("mcp_unavailable", `MCP HTTP ${response.status}`);
-  const message = parseRpcBody(text, response.headers.get("content-type") ?? "");
+  const message = parseRpcBody(text, response.headers.get("content-type") ?? "", id);
   if (message.error) {
     throw new McpError("mcp_unavailable", String(message.error.message ?? "MCP error").slice(0, 120));
   }
@@ -128,7 +133,7 @@ function formatResult(result: unknown): string {
       }
       return JSON.stringify(part);
     }).join("\n");
-    return (result as { isError?: unknown }).isError === true ? `tool_error: ${text}` : text;
+    return text;
   }
   return JSON.stringify(result);
 }
@@ -156,8 +161,9 @@ export async function callMcpTool(
       throw new McpError("mcp_unavailable", "Invalid tool arguments");
     }
     const call = await rpc(server, "tools/call", { name: tool, arguments: args }, signal, init.sessionId);
-    const text = formatResult(call.result).slice(0, 12000);
-    console.info(`[mcp] ${server.name}.${tool} ok ${Date.now() - started}ms`);
+    const failed = (call.result as { isError?: unknown } | null | undefined)?.isError === true;
+    const text = `${failed ? "error: mcp_tool_error\n" : ""}${formatResult(call.result)}`.slice(0, 12000);
+    console.info(`[mcp] ${server.name}.${tool} ${failed ? "mcp_tool_error" : "ok"} ${Date.now() - started}ms`);
     return text;
   } catch (error) {
     const known = error instanceof McpError ? error : new McpError("mcp_unavailable", "MCP call failed");

@@ -1,4 +1,5 @@
 import { CheckCircle2, XCircle, Gift, TrendingUp, UserCheck, UserX, Trophy, Award, Bell, Megaphone, type LucideIcon } from "lucide-react";
+import { formatHongKongDateTime } from "@/lib/creatorFormatting";
 
 export type NotificationType =
   | "submission_approved" | "submission_rejected" | "submission_correction_requested" | "redemption_ready"
@@ -22,6 +23,7 @@ export type NotificationRow = {
 
 export type RenderedNotification = { title: string; body: string; href: string; icon: LucideIcon };
 
+type Lang = "en" | "zh";
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 const ICONS: Record<NotificationType, LucideIcon> = {
@@ -53,13 +55,35 @@ export function iconFor(type: NotificationType): LucideIcon {
   return ICONS[type] ?? Bell;
 }
 
+/** Stored revision, reward-cancellation and proof-correction codes, mapped to their existing labels. */
+const REASON_KEYS: Record<string, string> = {
+  format: "app.admin.activeMission.review.category.format",
+  key_message: "app.admin.activeMission.review.category.keyMessage",
+  compliance: "app.admin.activeMission.review.category.compliance",
+  quality: "app.admin.activeMission.review.category.quality",
+  contract_error: "app.admin.activeMission.completion.cancelReason.contract_error",
+  eligibility_error: "app.admin.activeMission.completion.cancelReason.eligibility_error",
+  duplicate: "app.admin.activeMission.completion.cancelReason.duplicate",
+  access: "app.activeMission.proofHistory.category.access",
+  platform: "app.activeMission.proofHistory.category.platform",
+  account: "app.activeMission.proofHistory.category.account",
+  content: "app.activeMission.proofHistory.category.content",
+  timing: "app.activeMission.proofHistory.category.timing",
+  disclosure: "app.activeMission.proofHistory.category.disclosure",
+  evidence: "app.activeMission.proofHistory.category.evidence",
+  other: "app.activeMission.proofHistory.category.other",
+};
+
 /** Build the full {param} set each template might reference, coalescing missing
  *  fields to "" so t() never leaves a raw {placeholder} (see i18n interpolate). */
-function paramsFor(data: Record<string, unknown>): Record<string, string | number> {
+function paramsFor(data: Record<string, unknown>, t: T, lang: Lang): Record<string, string | number> {
   const s = (k: string) => (data[k] == null ? "" : String(data[k]));
   const n = (k: string) => (typeof data[k] === "number" ? (data[k] as number) : 0);
-  const list = (k: string) => Array.isArray(data[k])
-    ? (data[k] as unknown[]).map(String).join(",") : s(k);
+  const date = (k: string) => formatHongKongDateTime(s(k), lang === "zh" ? "zh-HK" : "en-US");
+  const reason = (code: string) => (code ? t(REASON_KEYS[code] ?? REASON_KEYS.other) : "");
+  const reasons = (k: string) => [...new Set(
+    (Array.isArray(data[k]) ? (data[k] as unknown[]).map(String) : [s(k)]).map(reason),
+  )].join(lang === "zh" ? "、" : ", ");
   return {
     mission: s("mission_title"),
     level: s("level"),
@@ -72,12 +96,12 @@ function paramsFor(data: Record<string, unknown>): Record<string, string | numbe
     rank: n("rank"),
     cash: n("cash"),
     deliverable: s("deliverable_title"),
-    deadline: s("deadline"),
-    target: s("target_at"),
+    deadline: date("deadline"),
+    target: date("target_at"),
     version: n("version_number"),
-    reasonCategory: s("reason_category"),
+    reasonCategory: reason(s("reason_category")),
     attempt: n("attempt_number"),
-    reasonCategories: list("reason_categories"),
+    reasonCategories: reasons("reason_categories"),
   };
 }
 
@@ -122,8 +146,8 @@ function hasValidRewardTarget(data: Record<string, unknown>): boolean {
     && !Number.isNaN(Date.parse(target));
 }
 
-export function renderNotification(row: NotificationRow, t: T): RenderedNotification {
-  const params = paramsFor(row.data);
+export function renderNotification(row: NotificationRow, t: T, lang: Lang): RenderedNotification {
+  const params = paramsFor(row.data, t, lang);
   const bodyKey = row.type === "mission_reward_pending"
     && !hasValidRewardTarget(row.data)
     ? "app.notif.mission_reward_pending.bodyNoTarget"

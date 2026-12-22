@@ -37,7 +37,7 @@ export async function addOrUpdateSocialAccount(
         platform: input.platform,
         handle,
         profile_url: profileUrlFor(input.platform, handle),
-        sync_status: "pending",
+        // sync_status is omitted: a new handle gets the column default (pending), a re-save keeps its status.
       },
       { onConflict: "creator_id,platform,handle_normalized" },
     )

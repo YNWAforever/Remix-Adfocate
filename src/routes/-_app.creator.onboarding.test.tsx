@@ -343,4 +343,11 @@ describe("Onboarding wizard", () => {
     }
     expect(hoisted.track).toHaveBeenCalledWith("onboarding_completed", { locale: "zh", rewardType: "welcome_points" });
   });
+
+  it("shows readable copy when onboarding status cannot load", () => {
+    hoisted.statusLoading = true; // no cached status data
+    hoisted.statusError = new Error("offline");
+    renderWizard();
+    expect(screen.getByRole("alert")).toHaveTextContent(dict.zh["common.loadFailed"]);
+  });
 });

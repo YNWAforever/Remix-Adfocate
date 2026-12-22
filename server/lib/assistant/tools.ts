@@ -145,7 +145,8 @@ export type ToolScope = Readonly<{ creatorId?: string; workspaceId?: string | nu
 type Client = Pick<SupabaseClient, "from">;
 
 const MAX_TOOL_RESULT_CHARS = 6000;
-const TOOL_UNAVAILABLE = JSON.stringify({ error: "tool_unavailable" });
+// The "error:" prefix is how the assistant loop recognises a failed lookup.
+const TOOL_UNAVAILABLE = "error: tool_unavailable";
 
 function compact(value: string): string {
   return value.length > MAX_TOOL_RESULT_CHARS ? `${value.slice(0, MAX_TOOL_RESULT_CHARS)}…[truncated]` : value;
@@ -302,11 +303,11 @@ export async function runTool(name: string, argsJson: string, client: Client, sc
   }
 
   if (name === "get_my_growth_overview") {
-    if (!scope?.creatorId) return JSON.stringify({ error: "growth_overview_unavailable" });
+    if (!scope?.creatorId) return "error: growth_overview_unavailable";
     try {
       return compact(JSON.stringify(await loadCreatorGrowthOverview(client, { creatorId: scope.creatorId, workspaceId: scope.workspaceId })));
     } catch {
-      return JSON.stringify({ error: "growth_overview_unavailable" });
+      return "error: growth_overview_unavailable";
     }
   }
 

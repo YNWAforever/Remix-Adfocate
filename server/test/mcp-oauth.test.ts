@@ -9,7 +9,7 @@ import { loadOAuthProviders } from "../lib/mcp/oauthProviders";
 const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("../lib/supabase.js", () => ({ serviceClient: () => h.db, makeUserClient: () => h.db }));
 
-import { mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "../routes/mcpOAuth";
+import { mcpOAuthCallbackRoutes, mcpOAuthRoutes, oauthStateCookie } from "../routes/mcpOAuth";
 
 type Row = Record<string, unknown>;
 const SERVER_ID = "11111111-1111-4111-8111-111111111111";
@@ -47,6 +47,11 @@ function db(rows: Record<string, Row[]>, options: { fail?: boolean } = {}) {
       then(resolve: (value: unknown) => unknown) {
         if (options.fail) return Promise.resolve({ data: null, error: { message: "42P01" } }).then(resolve);
         if (op !== "select") {
+          if (op === "delete") {
+            const deleted = (rows[table] ?? []).filter(row => Object.entries(filters).every(([key, value]) => row[key] === value));
+            rows[table] = (rows[table] ?? []).filter(row => !deleted.includes(row));
+            return Promise.resolve({ data: single ? (deleted[0] ?? null) : deleted, error: null }).then(resolve);
+          }
           const data = op === "insert" && single === "one" ? { id: "new-id" } : null;
           return Promise.resolve({ data, error: null }).then(resolve);
         }
@@ -77,6 +82,8 @@ function guardedApp() {
 function callbackApp() {
   return new Hono().route("/mcp-oauth", mcpOAuthCallbackRoutes());
 }
+
+const cookieFor = (state: string) => ({ headers: { cookie: `${oauthStateCookie(state)}=${state}` } });
 
 beforeEach(() => {
   vi.stubEnv("STUDIO_MCP_ENABLED", "true");
@@ -158,6 +165,9 @@ describe("mcp oauth routes", () => {
     expect(state).toBeTruthy();
     const pending = fake.writes.find(write => write.table === "mcp_oauth_pending" && write.op === "insert");
     expect(pending?.values).toMatchObject({ state, creator_id: "creator", workspace_id: "w1", server_id: SERVER_ID, provider: "fixture" });
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain(`${oauthStateCookie(state!)}=${state}`);
+    for (const attribute of ["HttpOnly", "SameSite=Lax", "Secure", "Path=/api/mcp-oauth", "Max-Age=600"]) expect(cookie).toContain(attribute);
     const verifier = decryptSecret(String(pending?.values?.code_verifier_encrypted));
     expect(createHashForTest(verifier)).toBe(url.searchParams.get("code_challenge"));
   });
@@ -173,7 +183,7 @@ describe("mcp oauth routes", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
       access_token: "ACCESS", refresh_token: "REFRESH", expires_in: 3600, scope: "read_basic", token_type: "Bearer",
     }), { status: 200, headers: { "content-type": "application/json" } })));
-    const response = await callbackApp().request("/mcp-oauth/callback?code=CODE&state=state-1");
+    const response = await callbackApp().request("/mcp-oauth/callback?code=CODE&state=state-1", cookieFor("state-1"));
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/connections?mcp=connected");
     const upsert = fake.writes.find(write => write.table === "mcp_oauth_connections" && write.op === "upsert");
@@ -184,17 +194,47 @@ describe("mcp oauth routes", () => {
     expect(fake.writes.some(write => write.table === "mcp_oauth_pending" && write.op === "delete")).toBe(true);
   });
 
+  it("rejects a callback from a browser that did not start the flow and keeps the pending row", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const rows = { mcp_oauth_pending: [{
+      state: "state-1", creator_id: "creator", workspace_id: "w1", server_id: SERVER_ID,
+      provider: "fixture", code_verifier_encrypted: encryptSecret("v"),
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+    }] };
+    h.db = db(rows).client;
+    for (const init of [undefined, cookieFor("other"), { headers: { cookie: `${oauthStateCookie("state-1")}=wrong` } }]) {
+      const response = await callbackApp().request("/mcp-oauth/callback?code=CODE&state=state-1", init);
+      expect(response.headers.get("location")).toBe("/connections?mcp=error");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(rows.mcp_oauth_pending).toHaveLength(1);
+  });
+
+  it("claims the pending state before the exchange so concurrent callbacks exchange once", async () => {
+    h.db = db({ mcp_oauth_pending: [{
+      state: "state-1", creator_id: "creator", workspace_id: "w1", server_id: SERVER_ID,
+      provider: "fixture", code_verifier_encrypted: encryptSecret("v"),
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+    }] }).client;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ access_token: "ACCESS" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const responses = await Promise.all([1, 2].map(() => callbackApp().request("/mcp-oauth/callback?code=CODE&state=state-1", cookieFor("state-1"))));
+    expect(responses.map(response => response.headers.get("location")).sort()).toEqual(["/connections?mcp=connected", "/connections?mcp=error"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an unknown or expired state without exchanging anything", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     h.db = db({}).client;
-    expect((await callbackApp().request("/mcp-oauth/callback?code=C&state=nope")).headers.get("location")).toBe("/connections?mcp=error");
+    expect((await callbackApp().request("/mcp-oauth/callback?code=C&state=nope", cookieFor("nope"))).headers.get("location")).toBe("/connections?mcp=error");
     h.db = db({ mcp_oauth_pending: [{
       state: "old", creator_id: "creator", workspace_id: "w1", server_id: SERVER_ID,
       provider: "fixture", code_verifier_encrypted: encryptSecret("v"),
       expires_at: new Date(Date.now() - 60_000).toISOString(),
     }] }).client;
-    expect((await callbackApp().request("/mcp-oauth/callback?code=C&state=old")).headers.get("location")).toBe("/connections?mcp=error");
+    expect((await callbackApp().request("/mcp-oauth/callback?code=C&state=old", cookieFor("old"))).headers.get("location")).toBe("/connections?mcp=error");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

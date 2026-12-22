@@ -18,7 +18,7 @@ import { render, screen } from "@testing-library/react";
 vi.mock("@tanstack/react-router", () => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Link: ({ to, children, ...p }: any) => <a href={to} {...p}>{children}</a>,
-  createFileRoute: () => (opts: unknown) => opts,
+  createFileRoute: () => (opts: object) => ({ ...opts, useSearch: () => ({}) }),
   redirect: (o: unknown) => o,
   Outlet: () => null,
   useNavigate: () => () => {},

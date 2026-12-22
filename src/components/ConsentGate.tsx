@@ -88,10 +88,13 @@ export function MarketingConsentToggle() {
   });
   if (!consents.data) return null;
   return (
-    <label className="s-check">
-      <input type="checkbox" checked={consents.data.marketing.granted} disabled={toggle.isPending}
-        onChange={(e) => toggle.mutate(e.target.checked)} />
-      <span>{t("app.consent.marketingToggle")}</span>
-    </label>
+    <>
+      <label className="s-check">
+        <input type="checkbox" checked={consents.data.marketing.granted} disabled={toggle.isPending}
+          onChange={(e) => toggle.mutate(e.target.checked)} />
+        <span>{t("app.consent.marketingToggle")}</span>
+      </label>
+      {toggle.isError && <p role="alert" className="text-sm">{t("common.saveError")}</p>}
+    </>
   );
 }

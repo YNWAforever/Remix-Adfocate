@@ -6,6 +6,7 @@ import { filterCandidates, scoreMissions, rankMissions, type MatchMission, type 
 import { enhanceRationales } from "../lib/llm.js";
 import { MISSION_LIST_SELECT, serializeMission } from "../lib/missionDecision.js";
 import { dbError } from "../lib/httpErrors.js";
+import { calendarDay } from "../../src/lib/workspaceCalendar.js";
 
 export const matchRoutes = new Hono<Env>();
 
@@ -57,7 +58,9 @@ matchRoutes.get("/", async (c) => {
   };
 
   const engaged = new Set((subs ?? []).map((s) => s.mission_id as string));
-  const today = now.toISOString().slice(0, 10);
+  // The Hong Kong date is never behind the UTC date the SQL gates use today, so this can only hide a
+  // mission slightly early; it never suggests one that joining would refuse.
+  const today = calendarDay(now.toISOString())!;
   const candidates = filterCandidates((missions ?? []) as MatchMission[], engaged, today);
   const lang = c.req.query("lang") === "en" ? "en" : "zh";
   const ranked = rankMissions(scoreMissions(creatorInput, candidates, now, lang));

@@ -6,6 +6,7 @@ import { type MissionInput, type MissionRecord, validateMission, validateEdit } 
 import { MISSION_COLS, EDITABLE_COLS, hkToday, countEngaged, normalizeBriefForWrite } from "./adminMissions.js";
 import { brandResourcesRoutes } from "./brandResources.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
 
 /** Brand self-serve portal API. Brands authenticate as real Supabase users; mission reads/writes
  *  run through makeUserClient(jwt) so Postgres RLS (migration 0023) enforces workspace isolation —
@@ -22,6 +23,10 @@ function bearer(c: { req: { header: (k: string) => string | undefined } }): stri
 
 // Lightweight columns for the brand mission list (the client BrandMission shape lands in Task 7).
 const LIST_COLS = "id, slug, title, status, mission_type, points_reward, cash_reward, filled, quota, deadline";
+
+// The missions RLS policy refuses brand changes to these once a mission is published.
+const PUBLISHED_LOCKED = ["points_reward", "cash_reward", "cpm_rate", "cpm_budget_pool"] as const;
+const amount = (value: unknown) => (value == null ? null : Number(value));
 
 export const brandRoutes = new Hono();
 
@@ -53,6 +58,12 @@ guarded.use("*", requireBrand());
 guarded.use("*", requireBrandMissionWrite());
 guarded.route("/", brandResourcesRoutes);
 
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+guarded.use("/missions/:id/*", async (c, next) => {
+  if (!UUID.test(c.req.param("id"))) return c.json({ error: "not_found", code: "not_found" }, 404);
+  await next();
+});
+
 guarded.get("/me", async (c) => {
   const b = c.var.brand;
   const { data } = await serviceClient().from("workspaces").select("name").eq("id", b.workspaceId).maybeSingle();
@@ -80,7 +91,7 @@ guarded.get("/missions/:id", async (c) => {
 
 guarded.post("/missions", async (c) => {
   const b = c.var.brand;
-  const body = await c.req.json<MissionInput>().catch(() => ({}) as MissionInput);
+  const body = await readJsonObject<MissionInput>(c);
   // workspace_id is forced from the identity; never trust the body.
   const input: MissionInput = { ...body, workspace_id: b.workspaceId };
   const { ok, errors } = validateMission(input, "draft");
@@ -109,7 +120,7 @@ guarded.post("/missions", async (c) => {
 
 guarded.put("/missions/:id", async (c) => {
   const id = c.req.param("id");
-  const patch = await c.req.json<MissionInput>().catch(() => ({}) as MissionInput);
+  const patch = await readJsonObject<MissionInput>(c);
   const uc = makeUserClient(bearer(c));
 
   // RLS-scoped read: a cross-workspace id is invisible → 404 (the isolation guarantee).
@@ -126,8 +137,14 @@ guarded.put("/missions/:id", async (c) => {
   if (cErr) return dbError(c, cErr, "db_error", 500);
   const engaged = ((existing as unknown as { filled: number | null }).filled ?? 0) > 0 || (count ?? 0) > 0;
 
-  const { ok, errors } = validateEdit(existing as unknown as MissionRecord, patch, engaged);
-  if (!ok) return c.json({ error: "請修正欄位後再儲存", code: "validation", fields: errors }, 422);
+  const current = existing as unknown as MissionRecord;
+  const { errors } = validateEdit(current, patch, engaged);
+  if (current.status !== "draft") {
+    for (const k of PUBLISHED_LOCKED) {
+      if (Object.prototype.hasOwnProperty.call(patch, k) && amount(patch[k]) !== amount(current[k])) errors[k] ??= "發佈後不可更改獎勵";
+    }
+  }
+  if (Object.keys(errors).length) return c.json({ error: "請修正欄位後再儲存", code: "validation", fields: errors }, 422);
 
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
   for (const k of EDITABLE_COLS) if (Object.prototype.hasOwnProperty.call(patch, k)) updates[k] = patch[k];

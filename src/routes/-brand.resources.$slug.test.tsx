@@ -53,4 +53,18 @@ describe("brand resource detail", () => {
     await waitFor(() => expect(screen.getByText("預算解說")).toBeInTheDocument());
     expect(screen.queryByText("相關內容")).not.toBeInTheDocument();
   });
+
+  it("separates a failed load from a missing resource", async () => {
+    const C = ResourceDetailRoute.options.component as React.ComponentType;
+    h.fetchBrandResource.mockRejectedValue(new Error("offline"));
+    const failed = withClient(<C />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("暫時未有內容。")).not.toBeInTheDocument();
+    failed.unmount();
+
+    h.fetchBrandResource.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
+    withClient(<C />);
+    expect(await screen.findByText("暫時未有內容。")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

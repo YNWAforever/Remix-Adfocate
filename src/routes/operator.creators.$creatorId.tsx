@@ -195,6 +195,8 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
         </div>
 
         {detail.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
+        {detail.error && !(detail.error instanceof AdminAuthError)
+          ? <RequestFeedback error={detail.error} retry={() => void detail.refetch()} stale={Boolean(visibleDetail)} /> : null}
 
         {creator && review && detailData ? (
           <>

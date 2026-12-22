@@ -16,7 +16,7 @@ vi.mock("sonner", () => ({ toast: { info: h.info, success: h.success } }));
 vi.mock("@/lib/activationAnalytics", () => ({ getDeviceCategory: () => "desktop", trackActivationEvent: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } }));
 vi.mock("@tanstack/react-router", () => ({
-  createFileRoute: () => (options: unknown) => ({ options }),
+  createFileRoute: () => (options: unknown) => ({ options, useSearch: () => ({}) }),
   Link: ({ to, params, children, ...props }: { to: string; params?: Record<string, string>; children: ReactNode }) =>
     <a href={to.replace(/\$(\w+)/g, (_, key) => params?.[key] ?? key)} {...props}>{children}</a>,
   Outlet: () => <p>Page content</p>,

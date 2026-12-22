@@ -169,11 +169,11 @@ export function StudioRewards({ me, balance, onLoginRequired, onInsert }: PanelP
 }
 
 export function StudioInbox({onShow,onLoginRequired}:PanelProps) {
-  const review=useStudioReview(), tx=useStudioText(), {t}=useI18n();
+  const review=useStudioReview(), tx=useStudioText(), {t,lang}=useI18n();
   const inbox=useNotifications(review?.request);
   return <PanelRead query={inbox} onLoginRequired={onLoginRequired}>
     {inbox.data?.items.map(item=>{
-      const notice=renderNotification(item,t);
+      const notice=renderNotification(item,t,lang);
       const content=<><notice.icon/><span>{notice.title}<small>{notice.body}</small></span><ChevronRight/></>;
       return review ? <button key={item.id} className="hub-row" onClick={()=>onShow(item.type==="redemption_ready"?"progress":"work")}>{content}</button>
         : <Link key={item.id} className="hub-row" to={notice.href}>{content}</Link>;

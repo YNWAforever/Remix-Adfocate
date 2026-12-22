@@ -102,16 +102,13 @@ export async function scanSocialAccountWithDeps(input: {
   const latestSnapshotAt = await input.repo.latestScanSnapshotAt(account.id);
 
   if (hasRecentScanAttempt({ apiSyncedAt: account.api_synced_at, latestSnapshotAt })) {
-    const updated = await input.repo.markAccountScanFailed(account.id, {
-      status: "rate_limited",
-      errorCode: "rate_limited",
-      errorMessage: MANUAL_SOCIAL_SCAN_COOLDOWN_MESSAGE,
-    });
-    await input.repo.insertSnapshot(account.id, "rapidapi", "rate_limited", {
-      errorCode: "rate_limited",
-      errorMessage: MANUAL_SOCIAL_SCAN_COOLDOWN_MESSAGE,
-    });
-    return updated;
+    // Nothing was scanned: a stored failure would hide valid metrics, and a snapshot would extend the cooldown.
+    return {
+      ...account,
+      sync_status: "rate_limited",
+      last_error_code: "rate_limited",
+      last_error_message: MANUAL_SOCIAL_SCAN_COOLDOWN_MESSAGE,
+    };
   }
 
   let result: SocialScanResult;

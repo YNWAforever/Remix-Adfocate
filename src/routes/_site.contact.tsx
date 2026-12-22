@@ -5,10 +5,6 @@ import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
 import { legacyContact } from "@/data/legacyAdfocateContent";
 import { buildContactMailto } from "@/lib/contactMailto";
 
-export const Route = createFileRoute("/_site/contact")({
-  component: ContactPage,
-});
-
 type Topic = "brand" | "creator" | "partnership" | "other";
 const TOPICS: Array<[Topic, string, string]> = [
   ["brand", "品牌合作", "Brand campaign"],
@@ -17,13 +13,25 @@ const TOPICS: Array<[Topic, string, string]> = [
   ["other", "其他", "Other"],
 ];
 
+type ContactSearch = { topic?: Topic | "reward-pending"; submission?: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const Route = createFileRoute("/_site/contact")({
+  validateSearch: (search: Record<string, unknown>): ContactSearch => ({
+    topic: search.topic === "reward-pending" ? search.topic : TOPICS.find(([value]) => value === search.topic)?.[0],
+    submission: typeof search.submission === "string" && UUID.test(search.submission) ? search.submission : undefined,
+  }),
+  component: ContactPage,
+});
+
 function ContactPage() {
   const tx = useStudioText();
-  const [topic, setTopic] = useState<Topic>("brand");
+  const search = Route.useSearch();
+  const [topic, setTopic] = useState<Topic>(search.topic === "reward-pending" ? "creator" : search.topic ?? "brand");
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => search.submission ? `${tx("提交編號：", "Submission: ")}${search.submission}\n\n` : "");
   const [opened, setOpened] = useState(false);
   const [copied, setCopied] = useState(false);
 

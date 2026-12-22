@@ -116,20 +116,9 @@ describe("social scan service", () => {
     expect(account.follower_count).toBe(1000);
     expect(provider).not.toHaveBeenCalled();
     expect(repo.updateAccountFromScan).not.toHaveBeenCalled();
-    expect(repo.markAccountScanFailed).toHaveBeenCalledWith("acc-1", {
-      status: "rate_limited",
-      errorCode: "rate_limited",
-      errorMessage: "Social scan cooldown active",
-    });
-    expect(repo.insertSnapshot).toHaveBeenCalledWith(
-      "acc-1",
-      "rapidapi",
-      "rate_limited",
-      expect.objectContaining({
-        errorCode: "rate_limited",
-        errorMessage: "Social scan cooldown active",
-      }),
-    );
+    expect(account).toMatchObject({ last_error_code: "rate_limited", last_error_message: "Social scan cooldown active" });
+    expect(repo.markAccountScanFailed).not.toHaveBeenCalled();
+    expect(repo.insertSnapshot).not.toHaveBeenCalled();
   });
 
   it("skips provider calls when a recent scan snapshot exists without a successful sync yet", async () => {
@@ -161,20 +150,9 @@ describe("social scan service", () => {
 
     expect(account.sync_status).toBe("rate_limited");
     expect(provider).not.toHaveBeenCalled();
-    expect(repo.markAccountScanFailed).toHaveBeenCalledWith("acc-1", {
-      status: "rate_limited",
-      errorCode: "rate_limited",
-      errorMessage: "Social scan cooldown active",
-    });
-    expect(repo.insertSnapshot).toHaveBeenCalledWith(
-      "acc-1",
-      "rapidapi",
-      "rate_limited",
-      expect.objectContaining({
-        errorCode: "rate_limited",
-        errorMessage: "Social scan cooldown active",
-      }),
-    );
+    expect(account).toMatchObject({ last_error_code: "rate_limited", last_error_message: "Social scan cooldown active" });
+    expect(repo.markAccountScanFailed).not.toHaveBeenCalled();
+    expect(repo.insertSnapshot).not.toHaveBeenCalled();
   });
 
   it("still performs a first scan when there is no successful sync and no snapshot history", async () => {
