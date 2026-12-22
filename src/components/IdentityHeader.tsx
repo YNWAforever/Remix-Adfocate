@@ -19,7 +19,7 @@ export function IdentityHeader({
       <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] font-display text-2xl font-bold">
         {avatarUrl ? <img src={avatarUrl} alt="" className="h-full w-full object-cover" /> : initial}
       </div>
-      <div className="min-w-32 flex-1 space-y-1">
+      <div className="flex-1 space-y-1" style={{ minWidth: "8rem" }}>
         <h1 className="truncate font-display text-2xl font-bold">{name}</h1>
         {children}
       </div>
