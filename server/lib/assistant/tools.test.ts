@@ -99,7 +99,7 @@ describe("assistant tools", () => {
       return chain;
     });
     const out = await runTool("get_my_points", "{}", { from } as unknown as Parameters<typeof runTool>[2]);
-    expect(out).toBe('{"error":"tool_unavailable"}');
+    expect(out).toBe("error: tool_unavailable");
     expect(out).not.toContain("secret");
     expect(out).not.toContain("internal_table");
   });

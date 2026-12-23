@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>bo
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>h.growth,useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>h.growth,useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history.filter(row=>!args[4]||row.title.includes(String(args[4]))),nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -267,6 +267,17 @@ it("offers a fresh retry after a pending result becomes unknown",async()=>{
   expect(await within(log).findByText("今次未能完成。文字已保留，重試會建立新要求。")).toBeVisible();
   expect(input).toHaveValue("幫我查未完成事項");
   expect(within(log).getByRole("button",{name:"重試"})).toBeVisible();
+});
+it("keeps waiting while a checked request is still generating",async()=>{
+  vi.spyOn(api,"apiFetch").mockResolvedValue({state:"generating",persistence:"unknown",request_id:"req-check"} as never);
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查未完成事項"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
+  await waitFor(()=>expect(document.body).toHaveTextContent("要求仍在處理，請稍後再查看。"));
+  expect(screen.getByRole("button",{name:"查看結果"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
 });
 it("recovers a streamed error before reservation without checking an undefined identifier",async()=>{
   h.chat.mockResolvedValueOnce({code:"RATE_LIMITED",error:"wait"});
@@ -1518,6 +1529,26 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getByText("1 個記憶")).toBeInTheDocument();
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
+});
+it("keeps the latest chat on the welcome while the history is searched",async()=>{
+  h.history=[{id:"latest",title:"Weekend café"},{id:"older",title:"Reels plan"}];
+  render(<StudioWorkspace/>);
+  fireEvent.change(screen.getByRole("searchbox",{name:"搜尋對話"}),{target:{value:"Reels"}});
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[4]).toBe("Reels"),{timeout:1500});
+  expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=latest");
+});
+it("offers no brand setup when brand profiles are unavailable",()=>{
+  brandSupport.available=false;
+  render(<StudioWorkspace/>);
+  expect(screen.queryByRole("button",{name:"設定你的品牌"})).not.toBeInTheDocument();
+});
+it("sets up the creator's own unnamed brand instead of adding another",()=>{
+  const restoreDialog=mockStudioDialog();
+  try {
+    render(<StudioWorkspace/>);
+    fireEvent.click(screen.getByRole("button",{name:"設定你的品牌"}));
+    expect(screen.getByRole("dialog",{name:"設定 · 我的品牌"})).toBeInTheDocument();
+  } finally { restoreDialog(); }
 });
 it("searches all chats through the active brand and retains the query while paging",async()=>{
   h.history=Array.from({length:6},(_,index)=>({id:`thread-${index}`,title:`Chat ${index}`}));

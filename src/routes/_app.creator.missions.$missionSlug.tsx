@@ -11,6 +11,7 @@ import { MissionFacts } from "@/components/MissionFacts";
 import { MissionBrief } from "@/components/MissionBrief";
 import { MissionCommitmentSummary } from "@/components/MissionCommitmentSummary";
 import { missionTypeLabelKey } from "@/lib/missionMeta";
+import { categoryLabelKey } from "@/lib/labels";
 import { useI18n } from "@/lib/i18n";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
 import { ApiError } from "@/lib/api";
@@ -89,9 +90,11 @@ function MissionDetail() {
   );
 
   if (m.isLoading) return <div className="mx-auto max-w-lg p-4 lg:max-w-5xl"><SkeletonCard className="h-96" /></div>;
+  const missing = m.error instanceof ApiError && m.error.status === 404;
   if (m.isError || !m.data) return (
-    <div className="flex flex-col items-center gap-4 p-8 text-center">
-      <p className="text-sm text-[var(--color-magenta)]">{t("app.mission.loadError")}</p>
+    <div role="alert" className="flex flex-col items-center gap-4 p-8 text-center">
+      <p className="text-sm text-[var(--color-magenta)]">{t(missing ? "app.mission.notFound" : "app.mission.loadError")}</p>
+      {!missing && <button type="button" onClick={() => void m.refetch()} className="text-sm font-semibold underline">{t("common.retry")}</button>}
       <Link to="/creator/missions" className="text-sm underline">{t("app.mission.backToList")}</Link>
     </div>
   );
@@ -106,7 +109,7 @@ function MissionDetail() {
   return (
     <div className="mx-auto max-w-lg pb-6 lg:max-w-5xl">
       <header className="glass-panel sticky top-0 z-30 flex items-center gap-3 border-b-2 border-[var(--color-ink)] p-3">
-        <Link to="/creator/missions" aria-label={t("common.back")} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--color-ink)] bg-white"><ArrowLeft size={18} /></Link>
+        <Link to={window.location.hash === "#my-submission" ? "/creator/my-work" : "/creator/missions"} aria-label={t("common.back")} className="grid h-9 w-9 place-items-center rounded-full border-2 border-[var(--color-ink)] bg-white"><ArrowLeft size={18} /></Link>
         <span className="truncate font-heading font-semibold" aria-hidden="true">{m.data.title}</span>
       </header>
 
@@ -117,7 +120,7 @@ function MissionDetail() {
 
         <div className="mt-4 space-y-4 lg:mt-0 lg:col-start-1 lg:row-start-1 lg:row-span-2">
           <div className="flex flex-wrap items-center gap-2">
-            {m.data.category && <BadgePill>{m.data.category}</BadgePill>}
+            {m.data.category && <BadgePill>{t(categoryLabelKey(m.data.category))}</BadgePill>}
             <span className="rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-xs font-heading font-bold">{t(missionTypeLabelKey(m.data.mission_type))}</span>
           </div>
           <h1 className="font-display text-xl font-bold">{m.data.title}</h1>

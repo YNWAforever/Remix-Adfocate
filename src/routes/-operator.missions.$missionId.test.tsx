@@ -179,4 +179,14 @@ describe("operator mission shortlist page", () => {
     expect(await screen.findByText("Flagged Finn")).toBeInTheDocument();
     expect(screen.queryByText("Approved Ada")).not.toBeInTheDocument();
   });
+
+  it("does not present a failed shortlist or queue as empty", async () => {
+    hoisted.fetchMissionShortlist.mockRejectedValue(new Error("offline"));
+    hoisted.fetchCreatorReviewQueue.mockRejectedValue(new Error("offline"));
+    renderRoute();
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(screen.queryByText("No shortlisted creators yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No creators match this mission queue view.")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(2);
+  });
 });

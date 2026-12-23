@@ -203,7 +203,7 @@ export function ActiveMissionQueue({ items, filters = EMPTY_FILTERS, onFiltersCh
               <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div><dt className="font-bold">{t("app.admin.activeMission.queue.sla")}</dt><dd>{t(RISK_KEYS[item.riskBucket])}</dd></div>
                 <div><dt className="font-bold">{t("app.admin.activeMission.queue.submitted")}</dt><dd>{submittedLabel(item.submittedAt, now, t).replace(lang === "en" ? "Submitted " : "", "")}</dd></div>
-                <div><dt className="font-bold">{t("app.admin.activeMission.queue.creatorDeadline")}</dt><dd>{item.creatorDeadline ? new Date(item.creatorDeadline).toLocaleString(locale) : t("app.admin.activeMission.queue.none")}</dd></div>
+                <div><dt className="font-bold">{t("app.admin.activeMission.queue.creatorDeadline")}</dt><dd>{item.creatorDeadline ? new Date(item.creatorDeadline).toLocaleString(locale, { timeZone: WORKSPACE_TIMEZONE }) : t("app.admin.activeMission.queue.none")}</dd></div>
                 <div><dt className="font-bold">{t("app.admin.activeMission.queue.reviewOwner")}</dt><dd>{item.reviewerId ?? t("app.admin.activeMission.queue.unassigned")}</dd></div>
               </dl>
               <p className="mt-2 text-sm font-medium">{submittedLabel(item.submittedAt, now, t)}</p>

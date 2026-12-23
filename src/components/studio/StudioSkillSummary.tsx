@@ -26,7 +26,7 @@ export function StudioSkillSummary() {
       <div className="s-row">
         {skills.data.skills.map(skill => (
           <span className="s-tag" key={skill.id}>
-            {skill.name} · {skill.expired ? tx("需要重新連接", "Reconnect needed") : skill.connected ? tx("已連接", "Connected") : skill.consented ? tx("待連接", "Not connected") : tx("未允許", "Not allowed")}
+            {skill.name} · {skill.expired ? tx("需要重新連接", "Reconnect needed") : skill.connected ? tx("已連接", "Connected") : !skill.consented ? tx("未允許", "Not allowed") : skill.auth_mode === "oauth" ? tx("待連接", "Not connected") : tx("已允許", "Allowed")}
           </span>
         ))}
       </div>

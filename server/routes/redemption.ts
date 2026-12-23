@@ -14,6 +14,7 @@ const RPC_409 = new Set([
 ]);
 function rpcError(c: Context<Env>, error: PostgrestError) {
   const msg = error.message ?? "";
+  if (error.code === "22P02") return c.json({ error: "Valid gift_id required", code: "bad_request" }, 400);
   if (msg === "not_found") return c.json({ error: msg, code: msg }, 404);
   if (RPC_409.has(msg)) return c.json({ error: msg, code: msg }, 409);
   return dbError(c, { message: msg }, "db_error", 500);

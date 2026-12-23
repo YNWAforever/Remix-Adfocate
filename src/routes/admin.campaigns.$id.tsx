@@ -33,6 +33,8 @@ function EditCampaign() {
     queryFn: () => fetchCampaign(id),
     enabled: authed,
     retry: false,
+    // The form hydrates once, so a reopened editor must never start from a cached older copy.
+    gcTime: 0,
   });
   useEffect(() => { if (q.error instanceof AdminAuthError) reportAuthError(q.error); }, [q.error, reportAuthError]);
 

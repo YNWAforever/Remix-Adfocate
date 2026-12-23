@@ -485,6 +485,28 @@ describe("creator active mission workspace route", () => {
     expect(mocks.proofSubmit.clearConflict).toHaveBeenCalled();
   });
 
+  it("reports a failed preserved-proof retry and keeps the preserved proof on screen", async () => {
+    vi.clearAllMocks();
+    const approved = workspace();
+    approved.workflow.state = "approved_to_publish";
+    approved.workItems[0].state = "approved_to_publish";
+    Object.assign(mocks.query, { data: approved });
+    const currentPublication = publication({ revision: 5 });
+    Object.assign(mocks.publication, { data: currentPublication });
+    const localProof = {
+      workItemId: "item-1", expectedState: "approved_to_publish", expectedRevision: 4, idempotencyKey: "old-key",
+      primaryUrl: "https://www.instagram.com/p/local", additionalUrls: [], evidenceAssetIds: [],
+    };
+    mocks.proofSubmit.conflict = { localProof, currentPublication };
+    mocks.proofSubmit.mutateAsync.mockRejectedValueOnce(new TypeError("offline"));
+
+    renderRoute();
+    fireEvent.click(screen.getByRole("button", { name: "Retry preserved proof" }));
+    expect(await screen.findByText(/couldn’t submit your proof|could not submit|Couldn’t submit/i)).toBeVisible();
+    expect(screen.getByText(localProof.primaryUrl)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry preserved proof" })).toBeEnabled();
+  });
+
   it("keeps an operator-owned stale proof read-only without offering retry", () => {
     vi.clearAllMocks();
     const submitted = workspace();

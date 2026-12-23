@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock("@/lib/api", () => ({ apiFetch: h.apiFetch }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { signOut: vi.fn() } } }));
 
-import { ConsentGate } from "./ConsentGate";
+import { ConsentGate, MarketingConsentToggle } from "./ConsentGate";
 import { LEGAL_VERSIONS } from "@/lib/legalVersions";
 
 const status = (needsAcceptance: boolean) => ({ required: LEGAL_VERSIONS, needsAcceptance, marketing: { granted: false, recordedAt: null } });
@@ -39,5 +39,14 @@ describe("ConsentGate (F-008)", () => {
     h.apiFetch.mockClear();
     r(false);
     expect(h.apiFetch).not.toHaveBeenCalled();
+  });
+
+  it("says so when a marketing choice could not be saved", async () => {
+    h.apiFetch.mockImplementation((_path: string, init?: RequestInit) =>
+      init?.method === "POST" ? Promise.reject(new Error("offline")) : Promise.resolve({ ...status(false), marketing: { granted: true, recordedAt: null } }));
+    render(<QueryClientProvider client={new QueryClient()}><MarketingConsentToggle /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("checkbox"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("儲存失敗，請重試");
+    expect(screen.getByRole("checkbox")).toBeChecked();
   });
 });

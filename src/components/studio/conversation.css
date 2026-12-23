@@ -108,7 +108,7 @@
 .cs-quiet { font-size: 13px; }
 .cs-action.cs-primary { background: var(--a-magenta); color: white; border-color: var(--a-magenta); }
 .cs-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.cs-scroll { overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scroll-padding-top: 18px; }
+.cs-scroll { position: relative; overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; scroll-padding-top: 18px; }
 .cs-column,.cs-thread > .cs-composer { width: min(var(--column), 100% - var(--gutter)*2); margin-inline: auto; }
 .cs-column { padding: 32px 0 18px; }
 .cs-thread > .cs-composer { position: relative; margin-top: 8px; flex-shrink: 0; }

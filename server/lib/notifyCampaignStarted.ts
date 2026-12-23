@@ -1,4 +1,5 @@
 import { serviceClient } from "./supabase.js";
+import { fetchAllPages } from "./queryPaging.js";
 import { creatorQualifiesForCampaign, type MatchMission } from "./missionMatch.js";
 
 /** Best-effort: fan out a campaign_started notification to category/level-matched creators.
@@ -25,12 +26,14 @@ export async function notifyCampaignStarted(campaignId: string): Promise<{ match
       .filter((m): m is MatchMission => m != null);
     if (missions.length === 0) return { matched: 0 };
 
-    const { data: creators } = await svc.from("creators")
+    const { data: creators, error: creatorsErr } = await fetchAllPages((from, to) => svc.from("creators")
       .select("id, level, categories")
       .eq("workspace_id", workspaceId)
-      .eq("status", "active");
+      .eq("status", "active")
+      .order("id").range(from, to));
+    if (creatorsErr) { console.error("[notifyCampaignStarted] creators error", creatorsErr); return null; }
 
-    const matchedIds = (creators ?? [])
+    const matchedIds = creators
       .filter((cr: { level: string | null; categories: string[] | null }) =>
         creatorQualifiesForCampaign(
           { level: cr.level ?? "L0", categories: cr.categories ?? [], reliability: null, brandSafety: null, content: null },

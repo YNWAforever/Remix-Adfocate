@@ -48,6 +48,9 @@ function Profile() {
   }
 
   async function save() {
+    const name = displayName.trim();
+    if (!name && me.data?.display_name) { setError(t("app.profile.nameRequired")); return; }
+    if ([...name].length > 60) { setError(t("app.profile.nameTooLong")); return; }
     setError(null);
     const existing = me.data?.social_handles ?? [];
     const social_handles: SocialHandle[] = [...existing];
@@ -65,7 +68,7 @@ function Profile() {
       }
     }
     try {
-      await update.mutateAsync({ display_name: displayName.trim() || undefined, categories, social_handles });
+      await update.mutateAsync({ display_name: name || undefined, categories, social_handles });
       setEditing(false);
     } catch {
       setError(t("common.saveError"));
@@ -81,8 +84,8 @@ function Profile() {
   async function copyReferral() {
     const code = me.data?.referral_code;
     if (!code) return;
-    await navigator.clipboard?.writeText(code);
-    setCopied(true);
+    try { await navigator.clipboard.writeText(code); setCopied(true); }
+    catch { /* The code stays on screen to copy by hand. */ }
   }
 
   if (me.isLoading) {
@@ -105,7 +108,7 @@ function Profile() {
 
   return (
     <div className="s-stack">
-      <section className="s-card s-stack">
+      <section className="s-card s-stack grid-cols-1">
         <div className="s-between" style={{ alignItems: "flex-start" }}>
           <IdentityHeader
             name={d.display_name ?? "KOC"}
@@ -155,8 +158,6 @@ function Profile() {
       </section>
 
       {me.isError ? <div role="alert" className="text-sm"><p>{t("app.social.loadError")}</p><button type="button" onClick={() => void me.refetch()}>{t("common.retry")}</button></div> : null}
-      {error && <p role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p>}
-
       {!editing ? (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
           <div className="space-y-6">
@@ -221,6 +222,7 @@ function Profile() {
             </div>
           </section>
 
+          {error && <p role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p>}
           <div className="flex gap-3">
             <button
               type="button"

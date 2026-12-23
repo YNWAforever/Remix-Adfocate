@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchNewsItem, contentKeys } from "@/lib/content";
 import { Markdown } from "@/components/Markdown";
 import { NewsCard } from "@/components/news/NewsCard";
+import { ApiError } from "@/lib/api";
+import { RequestFeedback } from "@/components/RequestFeedback";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_app/creator/news/$slug")({ component: NewsDetail });
@@ -10,11 +12,14 @@ export const Route = createFileRoute("/_app/creator/news/$slug")({ component: Ne
 function NewsDetail() {
   const { t, lang } = useI18n();
   const { slug } = useParams({ from: "/_app/creator/news/$slug" });
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: contentKeys.newsItem(slug, lang),
     queryFn: () => fetchNewsItem(slug, lang),
   });
   if (isLoading) return <div role="status" className="p-4 text-sm">{t("common.loading")}</div>;
+  if (!data && error && !(error instanceof ApiError && error.status === 404)) {
+    return <div className="p-4"><RequestFeedback error={error} retry={() => void refetch()} /></div>;
+  }
   if (!data) return <div className="p-4 text-sm">{t("app.news.empty")}</div>;
   return (
     <article className="mx-auto max-w-2xl space-y-4 p-4">

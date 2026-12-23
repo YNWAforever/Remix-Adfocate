@@ -13,7 +13,7 @@ vi.mock("../lib/supabase.js", () => ({ serviceClient: () => h.db, makeUserClient
 import { createMcpRuntime } from "../lib/mcp/client";
 import { loadWorkspaceMcpServers } from "../lib/mcp/registry";
 import { decryptSecret, encryptSecret } from "../lib/mcp/oauthCrypto";
-import { mcpOAuthCallbackRoutes, mcpOAuthRoutes } from "../routes/mcpOAuth";
+import { mcpOAuthCallbackRoutes, mcpOAuthRoutes, oauthStateCookie } from "../routes/mcpOAuth";
 
 const CREATOR = "creator-1";
 const WORKSPACE = "workspace-1";
@@ -57,6 +57,11 @@ function fakeStore(rows: Record<string, Row[]>): Store {
               return row[key] === value;
             });
             rows[table] = (rows[table] ?? []).map(row => (matches(row) ? { ...row, ...values } : row));
+          }
+          if (op === "delete") {
+            const deleted = (rows[table] ?? []).filter(row => Object.entries(filters).every(([key, value]) => row[key] === value));
+            rows[table] = (rows[table] ?? []).filter(row => !deleted.includes(row));
+            return Promise.resolve({ data: single ? (deleted[0] ?? null) : deleted, error: null }).then(resolve);
           }
           const data = op === "insert" && single ? { id: `${table}-new` } : null;
           return Promise.resolve({ data, error: null }).then(resolve);
@@ -175,7 +180,9 @@ describe("A2.3 fixture OAuth end-to-end", () => {
     expect(verifier.length).toBeGreaterThan(20);
 
     // 2. callback: real HTTP exchange against the fixture provider, encrypted upsert
-    const callback = await callbackApp().request(`/mcp-oauth/callback?code=fixture-code&state=${authUrl.searchParams.get("state")}`);
+    const callback = await callbackApp().request(`/mcp-oauth/callback?code=fixture-code&state=${authUrl.searchParams.get("state")}`, {
+      headers: { cookie: (start.headers.get("set-cookie") ?? "").split(";")[0] },
+    });
     expect(callback.status).toBe(303);
     expect(callback.headers.get("location")).toBe("/connections?mcp=connected");
     const connection = store.rows.mcp_oauth_connections[0];
@@ -217,7 +224,7 @@ describe("A2.3 fixture OAuth end-to-end", () => {
       mcp_oauth_connections: [],
     });
     h.db = store.client;
-    const response = await callbackApp().request(`/mcp-oauth/callback?code=fixture-code&state=${state}`);
+    const response = await callbackApp().request(`/mcp-oauth/callback?code=fixture-code&state=${state}`, { headers: { cookie: `${oauthStateCookie(state)}=${state}` } });
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/connections?mcp=connected");
     expect(tokenForms[0]?.get("client_id")).toBe("client-public");

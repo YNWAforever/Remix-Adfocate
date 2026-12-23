@@ -12,6 +12,8 @@ import { isTrusted, effectiveLevel } from "../lib/trust.js";
 import { projectSocialAccounts } from "../../src/lib/socialAccountPresentation.js";
 import { dbError } from "../lib/httpErrors.js";
 import { profileInputError } from "../lib/profileInput.js";
+import { readJsonObject } from "../lib/requestBody.js";
+import { isAuthOutage } from "../middleware/workspace.js";
 
 /** Supabase stores phone digits without a leading '+'. Re-add it for E.164 display. */
 function toE164(phone: string | null | undefined): string | null {
@@ -59,7 +61,8 @@ meBootstrap.post("/bootstrap", async (c) => {
   if (!slug) return c.json({ error: "Missing slug", code: "no_workspace" }, 400);
 
   const user = makeUserClient(jwt);
-  const { data: u } = await user.auth.getUser();
+  const { data: u, error: userError } = await user.auth.getUser();
+  if (isAuthOutage(userError)) return dbError(c, userError, "auth_unavailable", 503);
   if (!u.user) return c.json({ error: "Invalid token", code: "bad_token" }, 401);
 
   // Self-signup joins whatever workspace the body names, so only allow-listed slugs may be
@@ -74,7 +77,8 @@ meBootstrap.post("/bootstrap", async (c) => {
   if (!allowed.has(slug.toLowerCase())) return unknownWorkspace();
 
   const svc = serviceClient();
-  const { data: ws } = await svc.from("workspaces").select("id").eq("slug", slug).single();
+  const { data: ws, error: workspaceError } = await svc.from("workspaces").select("id").eq("slug", slug).single();
+  if (workspaceError && workspaceError.code !== "PGRST116") return dbError(c, workspaceError, "bootstrap_incomplete", 503);
   if (!ws) return unknownWorkspace();
 
   // Start from the name the sign-in provider gives (Google sends full_name / name). Otherwise
@@ -170,7 +174,7 @@ meRoutes.put("/profile", async (c) => {
 });
 
 meRoutes.post("/avatar/from-social", async (c) => {
-  const body = await c.req.json<{ accountId?: string }>().catch((): { accountId?: string } => ({}));
+  const body = await readJsonObject<{ accountId?: string }>(c);
   if (!body.accountId) return c.json({ error: "Missing accountId", code: "bad_account" }, 400);
 
   try {

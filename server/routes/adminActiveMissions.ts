@@ -8,6 +8,8 @@ import { inspectProofUrl } from "../lib/activeMission/proofUrl.js";
 import { validateProofChecklist } from "../lib/activeMission/state.js";
 import type { ProofChecklist, ProofReviewItemInput } from "../lib/activeMission/types.js";
 import { getOperatorRewardHandoffProjection } from "../lib/activeMission/rewardHandoff.js";
+import { chunk, fetchAllPages } from "../lib/queryPaging.js";
+import { readJsonObject } from "../lib/requestBody.js";
 
 const ASSET_BUCKET = "mission-draft-assets";
 const SIGNED_URL_TTL_SECONDS = 10 * 60;
@@ -255,57 +257,63 @@ function publicationRpcData(result: { data: unknown; error: { message?: string |
   return payload;
 }
 
+/** Read rows for any number of ids, batched so the filter always fits in the request URL. */
+async function rowsByIds(
+  ids: string[],
+  query: (batch: string[]) => PromiseLike<{ data: unknown; error: { message?: string | null } | null }>,
+): Promise<Row[]> {
+  const results = await Promise.all(chunk([...new Set(ids)]).map(query));
+  for (const result of results) if (result.error) dbError(result.error);
+  return results.flatMap((result) => (result.data ?? []) as Row[]);
+}
+
 export function createAdminActiveMissionRepository(client: SupabaseClient): AdminActiveMissionRepository {
   return {
     async listQueue(input) {
       const workspace = await workspaceId(client, input.workspaceSlug, input.operatorId);
-      const query = client.from("mission_work_items")
+      const itemsResult = await fetchAllPages<Row>((from, to) => client.from("mission_work_items")
         .select("id, mission_workflow_id, title, platform, state, deadline, review_due_at, current_reviewer_id, current_submitted_version_id, current_proof_attempt_id")
         .eq("workspace_id", workspace)
-        .in("state", input.proofState ? [input.proofState] : input.state ? [input.state] : ALL_QUEUE_STATES);
-      const itemsResult = await query;
+        .in("state", input.proofState ? [input.proofState] : input.state ? [input.state] : ALL_QUEUE_STATES)
+        .order("id").range(from, to));
       if (itemsResult.error) dbError(itemsResult.error);
-      const itemRows = (itemsResult.data ?? []) as Row[];
+      const itemRows = itemsResult.data;
       if (itemRows.length === 0) return { items: [] };
 
-      const proofItemIds = itemRows.filter((row) => PROOF_QUEUE_STATES.includes(row.state)).map((row) => row.id as string);
-      const [attemptsResult, instructionsResult, proofReviewsResult] = proofItemIds.length ? await Promise.all([
-        client.from("mission_publication_proof_attempts")
+      const proofItems = itemRows.filter((row) => PROOF_QUEUE_STATES.includes(row.state));
+      const attemptIds = proofItems.map((row) => row.current_proof_attempt_id as string).filter(Boolean);
+      const [attemptRows, instructionRows, proofReviewRows] = await Promise.all([
+        rowsByIds(attemptIds, (batch) => client.from("mission_publication_proof_attempts")
           .select("id, mission_work_item_id, attempt_number, submitted_at, submitted_late, metadata_status")
-          .eq("workspace_id", workspace).in("mission_work_item_id", proofItemIds),
-        client.from("mission_publication_instructions")
+          .eq("workspace_id", workspace).in("id", batch)),
+        rowsByIds(proofItems.map((row) => row.id as string), (batch) => client.from("mission_publication_instructions")
           .select("mission_work_item_id, publication_due_at")
-          .eq("workspace_id", workspace).in("mission_work_item_id", proofItemIds),
-        client.from("mission_publication_proof_reviews")
+          .eq("workspace_id", workspace).in("mission_work_item_id", batch)),
+        // Ascending, so the latest review of an attempt wins in the map below.
+        rowsByIds(attemptIds, (batch) => client.from("mission_publication_proof_reviews")
           .select("mission_publication_proof_attempt_id, reviewer_id, creator_response_deadline")
-          .eq("workspace_id", workspace),
-      ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-      for (const result of [attemptsResult, instructionsResult, proofReviewsResult]) if (result.error) dbError(result.error);
-      const attemptById = new Map(((attemptsResult.data ?? []) as Row[]).map((row) => [row.id, row]));
-      const instructionByItem = new Map(((instructionsResult.data ?? []) as Row[]).map((row) => [row.mission_work_item_id, row]));
-      const proofReviewByAttempt = new Map(((proofReviewsResult.data ?? []) as Row[]).map((row) => [row.mission_publication_proof_attempt_id, row]));
-
-      const workflowIds = [...new Set(itemRows.map((row) => row.mission_workflow_id as string))];
-      const versionIds = itemRows.map((row) => row.current_submitted_version_id as string).filter(Boolean);
-      const [workflowsResult, versionsResult] = await Promise.all([
-        client.from("mission_workflows").select("id, mission_submission_id").eq("workspace_id", workspace).in("id", workflowIds),
-        versionIds.length
-          ? client.from("mission_draft_versions").select("id, submitted_at").eq("workspace_id", workspace).in("id", versionIds)
-          : Promise.resolve({ data: [] as Row[], error: null }),
+          .eq("workspace_id", workspace).in("mission_publication_proof_attempt_id", batch).order("review_number")),
       ]);
-      if (workflowsResult.error) dbError(workflowsResult.error);
-      if (versionsResult.error) dbError(versionsResult.error);
-      const workflowRows = (workflowsResult.data ?? []) as Row[];
-      const submissionIds = workflowRows.map((row) => row.mission_submission_id as string);
-      const submissionsResult = await client.from("mission_submissions")
-        .select("id, mission_id, creator_id, creators!mission_submissions_creator_id_fkey(display_name), missions!mission_submissions_mission_workspace_fk(title)")
-        .eq("workspace_id", workspace)
-        .in("id", submissionIds);
-      if (submissionsResult.error) dbError(submissionsResult.error);
+      const attemptById = new Map(attemptRows.map((row) => [row.id, row]));
+      const instructionByItem = new Map(instructionRows.map((row) => [row.mission_work_item_id, row]));
+      const proofReviewByAttempt = new Map(proofReviewRows.map((row) => [row.mission_publication_proof_attempt_id, row]));
+
+      const versionIds = itemRows.map((row) => row.current_submitted_version_id as string).filter(Boolean);
+      const [workflowRows, versionRows] = await Promise.all([
+        rowsByIds(itemRows.map((row) => row.mission_workflow_id as string), (batch) =>
+          client.from("mission_workflows").select("id, mission_submission_id").eq("workspace_id", workspace).in("id", batch)),
+        rowsByIds(versionIds, (batch) =>
+          client.from("mission_draft_versions").select("id, submitted_at").eq("workspace_id", workspace).in("id", batch)),
+      ]);
+      const submissionRows = await rowsByIds(workflowRows.map((row) => row.mission_submission_id as string), (batch) =>
+        client.from("mission_submissions")
+          .select("id, mission_id, creator_id, creators!mission_submissions_creator_id_fkey(display_name), missions!mission_submissions_mission_workspace_fk(title)")
+          .eq("workspace_id", workspace)
+          .in("id", batch));
 
       const workflowById = new Map(workflowRows.map((row) => [row.id, row]));
-      const submissionById = new Map(((submissionsResult.data ?? []) as Row[]).map((row) => [row.id, row]));
-      const versionById = new Map(((versionsResult.data ?? []) as Row[]).map((row) => [row.id, row]));
+      const submissionById = new Map(submissionRows.map((row) => [row.id, row]));
+      const versionById = new Map(versionRows.map((row) => [row.id, row]));
       const now = Date.now();
       let items = itemRows.flatMap((row): ActiveMissionQueueItem[] => {
         const workflow = workflowById.get(row.mission_workflow_id);
@@ -380,15 +388,16 @@ export function createAdminActiveMissionRepository(client: SupabaseClient): Admi
       ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
       for (const result of [versionsResult, reviewsResult, grantsResult]) if (result.error) dbError(result.error);
 
-      const [publicationInstructionsResult, proofAttemptsResult, proofReviewsResult, proofAssetsResult] = itemIds.length ? await Promise.all([
+      const [publicationInstructionsResult, proofAttemptsResult, proofAssetsResult] = itemIds.length ? await Promise.all([
         client.from("mission_publication_instructions").select("*").eq("workspace_id", workspace).in("mission_work_item_id", itemIds),
         client.from("mission_publication_proof_attempts").select("*").eq("workspace_id", workspace).in("mission_work_item_id", itemIds).order("attempt_number"),
-        client.from("mission_publication_proof_reviews").select("*, mission_publication_proof_review_items(*)").eq("workspace_id", workspace),
         client.from("mission_publication_proof_assets").select("*").eq("workspace_id", workspace).in("mission_work_item_id", itemIds),
-      ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-      for (const result of [publicationInstructionsResult, proofAttemptsResult, proofReviewsResult, proofAssetsResult]) if (result.error) dbError(result.error);
-      const proofAttemptIds = new Set(((proofAttemptsResult.data ?? []) as Row[]).map((attempt) => attempt.id));
-      const proofReviews = ((proofReviewsResult.data ?? []) as Row[]).filter((proofReview) => proofAttemptIds.has(proofReview.mission_publication_proof_attempt_id));
+      ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+      for (const result of [publicationInstructionsResult, proofAttemptsResult, proofAssetsResult]) if (result.error) dbError(result.error);
+      const proofAttemptIds = new Set(((proofAttemptsResult.data ?? []) as Row[]).map((attempt) => attempt.id as string));
+      const proofReviews = await rowsByIds([...proofAttemptIds], (batch) => client.from("mission_publication_proof_reviews")
+        .select("*, mission_publication_proof_review_items(*)")
+        .eq("workspace_id", workspace).in("mission_publication_proof_attempt_id", batch).order("review_number"));
       const authorizedProofAssets = ((proofAssetsResult.data ?? []) as Row[]).filter((proofAsset) =>
         proofAsset.upload_state === "finalized" && proofAttemptIds.has(proofAsset.mission_publication_proof_attempt_id));
       const instructionItemIds = new Set(
@@ -809,7 +818,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       if (!expectedState || !EXPECTED_REVIEW_STATES.has(expectedState)) throw new OperatorActiveMissionError("VALIDATION_FAILED", "expectedState is required");
       return c.json(await repository().startReview({ workflowId, workItemId, ...ctx, expectedState }));
@@ -821,7 +830,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       const versionId = uuid(body.versionId);
       const deadline = text(body.deadline) ?? null;
@@ -838,7 +847,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const reason = text(body.reason);
       const grantedCount = body.grantedCount ?? 1;
       if (!reason || !Number.isInteger(grantedCount) || grantedCount < 1) throw new OperatorActiveMissionError("VALIDATION_FAILED", "A reason and positive grant count are required");
@@ -851,7 +860,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       const expectedRevision = body.expectedRevision;
       const idempotencyKey = uuid(body.idempotencyKey);
@@ -872,7 +881,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       const expectedRevision = body.expectedRevision;
       const idempotencyKey = uuid(body.idempotencyKey);
@@ -896,7 +905,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       const versionId = uuid(body.versionId);
       if (!expectedState || !EXPECTED_REVIEW_STATES.has(expectedState) || !versionId) throw new OperatorActiveMissionError("VALIDATION_FAILED", "A current version and state are required");
@@ -908,7 +917,7 @@ export function createAdminActiveMissionRoutes(
     try {
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       return c.json(await repository().markFulfillmentShipped({ workflowId, ...ctx, note: text(body.note) }));
     } catch (error) { return routeError(c, error); }
   });
@@ -918,7 +927,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const mutation = proofMutation(c, body, "proof_submitted");
       return c.json(await repository().startProofReview({ workflowId, workItemId, ...ctx, ...mutation }));
     } catch (error) { return routeError(c, error); }
@@ -929,7 +938,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const mutation = proofMutation(c, body, "proof_under_review");
       const checklist = proofChecklist(body.checklist);
       const corrections = proofReviewItems(body.corrections);
@@ -945,7 +954,7 @@ export function createAdminActiveMissionRoutes(
       const ctx = context(c);
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const mutation = proofMutation(c, body, "proof_under_review");
       const checklist = proofChecklist(body.checklist);
       if (Object.values(checklist).some((answer) => !answer)) throw new OperatorActiveMissionError("VALIDATION_FAILED", "Every proof checklist item must pass before verification");
@@ -961,7 +970,7 @@ export function createAdminActiveMissionRoutes(
       const workflowId = pathUuid(c, "workflowId");
       const workItemId = pathUuid(c, "workItemId");
       const attemptId = pathUuid(c, "attemptId");
-      const body: Row = await c.req.json<Row>().catch(() => ({} as Row));
+      const body: Row = await readJsonObject<Row>(c);
       const expectedState = text(body.expectedState);
       if (!expectedState || (!PROOF_QUEUE_STATES.includes(expectedState) && expectedState !== "proof_verified")) {
         throw new OperatorActiveMissionError("VALIDATION_FAILED", "Proof metadata cannot be refreshed in this state");

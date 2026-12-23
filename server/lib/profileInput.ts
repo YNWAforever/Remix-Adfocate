@@ -5,14 +5,15 @@ export const PROFILE_LIMITS = { displayName: 60, categories: 20, category: 40, h
 
 const len = (s: string) => [...s].length; // code points, so Chinese text counts per character
 
+// categories and social_handles are NOT NULL columns: clear them with [], not null.
 export function profileInputError(body: Record<string, unknown>): string | null {
   const { display_name, categories, social_handles, avatar_url, step } = body;
   if (display_name !== undefined && display_name !== null
     && (typeof display_name !== "string" || len(display_name) > PROFILE_LIMITS.displayName)) return "display_name";
-  if (categories !== undefined && categories !== null
+  if (categories !== undefined
     && (!Array.isArray(categories) || categories.length > PROFILE_LIMITS.categories
       || categories.some((c) => typeof c !== "string" || len(c) > PROFILE_LIMITS.category))) return "categories";
-  if (social_handles !== undefined && social_handles !== null
+  if (social_handles !== undefined
     && (!Array.isArray(social_handles) || social_handles.length > PROFILE_LIMITS.handles
       || social_handles.some((h) => {
         if (!h || typeof h !== "object") return true;

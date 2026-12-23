@@ -3,6 +3,7 @@
  *  mirroring lib/passport.ts. */
 import { levelOrdinal } from "./passport.js";
 import { canonicalMissionCategory } from "../../src/lib/missionCategories.js";
+import { calendarDay } from "../../src/lib/workspaceCalendar.js";
 import { missionEligibility } from "../../src/lib/missionMeta.js";
 import { categoryLabelKey } from "../../src/lib/labels.js";
 import { dict, type Locale } from "../../src/lib/i18n.dict.js";
@@ -53,10 +54,10 @@ export function rewardTerm(mission: MatchMission, maxPoints: number, maxCash: nu
 /** Bucketed days-to-deadline; no deadline → 0.4 neutral; past → 0 (defensive, filtered upstream). */
 export function urgencyTerm(mission: MatchMission, now: Date): number {
   if (!mission.deadline) return 0.4;
-  // A bare "yyyy-mm-dd" deadline parses as UTC midnight, so compare it to a UTC-normalised
-  // "today" — keeps the bucket timezone-stable (server may run in HK/UTC+8, tests anywhere).
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const days = Math.ceil((new Date(mission.deadline).getTime() - todayUtc) / DAY_MS);
+  // Deadlines are Hong Kong calendar days. Both bare dates parse as UTC midnight, so the
+  // difference is whole days wherever the server runs.
+  const today = calendarDay(now.toISOString())!;
+  const days = Math.ceil((Date.parse(mission.deadline) - Date.parse(today)) / DAY_MS);
   if (days < 0) return 0;
   if (days <= 3) return 1;
   if (days <= 7) return 0.7;

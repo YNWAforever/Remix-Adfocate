@@ -38,6 +38,19 @@ describe("AcademyLearning", () => {
     expect(await screen.findByRole("region", { name: "Course lessons" })).toBeInTheDocument();
     expect(screen.getByText("First lesson")).toBeInTheDocument();
   });
+
+  it("shows completion dates in Hong Kong time and names the lesson in the history", async () => {
+    const completedAt = "2026-10-23T18:00:00Z";
+    learning.current = {
+      lessons: [{ id: "l1", trackId: "t", title: "First lesson", body: "Body", position: 0, contentVersion: 1, status: "published", completed: true, completedAt }],
+      progress: { completed: 1, total: 1 }, history: [{ lessonId: "l1", contentVersion: 1, completedAt }],
+    };
+    const { container } = mount();
+    await screen.findByRole("region", { name: "Course lessons" });
+    expect(container.textContent).not.toContain("T18:00");
+    expect(screen.getByText(/^Completed ·/)).toHaveTextContent(/24 Oct 2026|Oct 24, 2026/);
+    expect(container.querySelector("details li")).toHaveTextContent("First lesson");
+  });
 });
 
 describe("starter course content (docs/content/academy-starter-course.md)", () => {

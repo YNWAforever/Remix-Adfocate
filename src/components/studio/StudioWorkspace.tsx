@@ -128,6 +128,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistorySearchInput("");
     setHistoryQuery("");
   }, [brandId]);
+  // Searching or paging the history must not change which chat "continue" offers.
+  const latest = useStudioThreads(0, !!owner && !threadId, brandId, owner);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
   const growthVisible = Boolean(owner) && (!threadId || Boolean(review?.growthExperiment || review?.revisionChecklistThread));
   const growthOverview = useStudioGrowthOverview(growthVisible, owner);
@@ -249,8 +251,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
       <section className="cs-welcome">
         <Sprout/>
         <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
-        <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
-        <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={history.data?.threads}
+        {brand && <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(false)}/>}
+        <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={latest.data?.threads}
           onLoginRequired={onLoginRequired}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired} growth={growthOverview.isError ? undefined : growthOverview.data} growthState={growthState} growthRetrying={growthOverview.isFetching === true} onRetryGrowth={typeof growthOverview.refetch === "function" ? () => { void growthOverview.refetch().catch(() => undefined); } : undefined}
           onCreate={thread => {
@@ -847,7 +849,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
         setPendingChat(null); setRequestCheck(null); setReplyFailure(null); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
-      } else if (status.state === "unknown" || status.persistence === "unknown") {
+      } else if (status.state === "unknown") {
         setPendingChat(null); setRequestCheck(null); setFeedback("");
         setReplyFailure({ threadId: detail.thread.id, message: requestCheck.message, kind: "outcome_unknown" });
         setEphemeral(current => current.filter(message => !message.pending));
@@ -1830,7 +1832,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
         <div id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" hidden={tab !== "chat"}>
           {activeSources.some(s => s.integration) && <small>{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</small>}
         </div>
-      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);advanceSourceRevision();}}/>}
+      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("所有來源均標示為未驗證。", "Every source stays marked as unverified.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);advanceSourceRevision();}}/>}
         {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{advanceSourceRevision();setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
         {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));advanceSourceRevision();setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}
         {activeSources.length > sourceExcerptLimit && <small>{tx("使用最近 8 項來源。", "Uses the 8 most recent sources.")}</small>}

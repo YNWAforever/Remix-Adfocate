@@ -69,4 +69,13 @@ describe("brand resources list", () => {
     withClient(<C />);
     await waitFor(() => expect(screen.getByText("暫時未有內容。")).toBeInTheDocument());
   });
+
+  it("shows a retry, not the empty state, when loading fails", async () => {
+    h.fetchBrandResources.mockRejectedValue(new Error("offline"));
+    const C = ResourcesRoute.options.component as React.ComponentType;
+    withClient(<C />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("暫時未有內容。")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重試" })).toBeInTheDocument();
+  });
 });

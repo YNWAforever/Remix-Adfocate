@@ -24,6 +24,7 @@ type Props = {
   initial?: AdminMission;
   workspaces?: { id: string; name: string }[];
   engaged?: boolean;
+  rewardsLocked?: boolean;
   onSave: (body: MissionDraftInput) => Promise<unknown>;
   saving?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
@@ -75,7 +76,7 @@ function toTemplatePayload(templates: EditableTemplate[]): MissionDeliverableTem
   });
 }
 
-export function MissionEditor({ mode, initial, workspaces = [], engaged = false, onSave, saving, onDirtyChange }: Props) {
+export function MissionEditor({ mode, initial, workspaces = [], engaged = false, rewardsLocked = false, onSave, saving, onDirtyChange }: Props) {
   const { t } = useI18n();
   const published = mode === "edit" && initial?.status !== "draft";
   const [f, setF] = useState({
@@ -296,19 +297,19 @@ export function MissionEditor({ mode, initial, workspaces = [], engaged = false,
         {isCpm ? (
           <>
             <label className="block text-sm">CPM 單價
-              <input aria-label="CPM 單價" className={input} type="number" value={f.cpm_rate} disabled={engaged} onChange={set("cpm_rate")} /><Err k="cpm_rate" />
+              <input aria-label="CPM 單價" className={input} type="number" value={f.cpm_rate} disabled={engaged || rewardsLocked} onChange={set("cpm_rate")} /><Err k="cpm_rate" />
             </label>
             <label className="block text-sm">預算池
-              <input aria-label="預算池" className={input} type="number" value={f.cpm_budget_pool} disabled={engaged} onChange={set("cpm_budget_pool")} /><Err k="cpm_budget_pool" />
+              <input aria-label="預算池" className={input} type="number" value={f.cpm_budget_pool} disabled={engaged || rewardsLocked} onChange={set("cpm_budget_pool")} /><Err k="cpm_budget_pool" />
             </label>
           </>
         ) : (
           <>
             <label className="block text-sm">積分獎勵
-              <input aria-label="積分獎勵" className={input} type="number" value={f.points_reward} disabled={engaged} onChange={set("points_reward")} /><Err k="points_reward" />
+              <input aria-label="積分獎勵" className={input} type="number" value={f.points_reward} disabled={engaged || rewardsLocked} onChange={set("points_reward")} /><Err k="points_reward" />
             </label>
             <label className="block text-sm">現金獎勵 (HK$)
-              <input aria-label="現金獎勵" className={input} type="number" value={f.cash_reward} disabled={engaged} onChange={set("cash_reward")} /><Err k="cash_reward" />
+              <input aria-label="現金獎勵" className={input} type="number" value={f.cash_reward} disabled={engaged || rewardsLocked} onChange={set("cash_reward")} /><Err k="cash_reward" />
             </label>
           </>
         )}

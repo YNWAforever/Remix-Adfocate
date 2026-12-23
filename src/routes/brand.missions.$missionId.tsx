@@ -26,6 +26,7 @@ function BrandMissionEdit() {
       initial={mission}
       workspaces={[{ id: mission.workspace_id, name: brand.workspaceName }]}
       engaged={(mission.filled ?? 0) > 0}
+      rewardsLocked={mission.status !== "draft"}
       onSave={async (body: MissionDraftInput) => {
         const res = await updateBrandMission(missionId, body).catch((error: unknown) => {
           if (error instanceof BrandAuthError) reportAuthError(error);

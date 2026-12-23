@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { REVIEW_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
+import { RequestFeedback } from "@/components/RequestFeedback";
 import { MissionShortlistPanel } from "@/components/operator/MissionShortlistPanel";
 import { CreatorReviewRow } from "@/components/operator/CreatorReviewRow";
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
@@ -85,7 +86,9 @@ function OperatorMissionShortlistRoute() {
 
         {shortlist.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
 
-        <MissionShortlistPanel missionId={missionId} rows={shortlist.data?.shortlists ?? []} />
+        {shortlist.error && !(shortlist.error instanceof AdminAuthError)
+          ? <RequestFeedback error={shortlist.error} retry={() => void shortlist.refetch()} stale={Boolean(shortlist.data)} /> : null}
+        {shortlist.data ? <MissionShortlistPanel missionId={missionId} rows={shortlist.data.shortlists} /> : null}
 
         <section className="space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -107,7 +110,9 @@ function OperatorMissionShortlistRoute() {
           </div>
 
           {queue.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
-          {!queue.isLoading && (queue.data?.creators.length ?? 0) === 0 ? (
+          {queue.error && !(queue.error instanceof AdminAuthError)
+            ? <RequestFeedback error={queue.error} retry={() => void queue.refetch()} stale={Boolean(queue.data)} /> : null}
+          {queue.data?.creators.length === 0 ? (
             <p className="text-sm text-[var(--color-soft-ink)]">{tx("沒有符合條件的創作者。", "No creators match this mission queue view.")}</p>
           ) : null}
 
