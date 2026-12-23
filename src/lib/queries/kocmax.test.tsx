@@ -3,9 +3,15 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import * as queries from "./kocmax";
+import { I18nProvider } from "@/lib/i18n";
 
 function wrapper({ children }: { children: React.ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+function retryingWrapper({ children }: { children: React.ReactNode }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } });
   return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
@@ -18,6 +24,52 @@ describe("useMissions", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.length).toBe(1);
     expect(api.apiFetch).toHaveBeenCalledWith("/missions");
+  });
+});
+
+describe("useMissionMatch", () => {
+  const list = [{ id: "m1", rationale: "範本一" }, { id: "m2", rationale: "範本二" }];
+  const respond = (rationales: () => Promise<unknown>) =>
+    vi.spyOn(api, "apiFetch").mockImplementation(((path: string) =>
+      path === "/match/rationales" ? rationales() : Promise.resolve({ matches: list })) as typeof api.apiFetch);
+
+  it("shows the list before the AI wording arrives, then swaps the wording in", async () => {
+    let arrive!: (value: unknown) => void;
+    respond(() => new Promise((resolve) => { arrive = resolve; }));
+    const { result } = renderHook(() => queries.useMissionMatch(), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual(list));
+    expect(result.current.isLoading).toBe(false);
+    await act(async () => { arrive({ rationales: { m1: "AI 一" } }); });
+    await waitFor(() => expect(result.current.data?.map((m) => m.rationale)).toEqual(["AI 一", "範本二"]));
+  });
+
+  it("keeps the standard reasons, without an error or a retry, when the AI wording fails", async () => {
+    const rationales = vi.fn(() => Promise.reject(new Error("down")));
+    respond(rationales);
+    const { result } = renderHook(() => queries.useMissionMatch(), { wrapper: retryingWrapper });
+    await waitFor(() => expect(rationales).toHaveBeenCalled());
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(result.current.data).toEqual(list);
+    expect(result.current.isError).toBe(false);
+    expect(rationales).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask for AI wording when there are no missions", async () => {
+    const spy = vi.spyOn(api, "apiFetch").mockResolvedValue({ matches: [] });
+    const { result } = renderHook(() => queries.useMissionMatch(), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask for the Chinese AI wording in English", async () => {
+    localStorage.setItem("lang", "en");
+    try {
+      const spy = respond(() => Promise.resolve({ rationales: {} }));
+      const { result } = renderHook(() => queries.useMissionMatch(), { wrapper: ({ children }) => wrapper({ children: <I18nProvider>{children}</I18nProvider> }) });
+      await waitFor(() => expect(spy).toHaveBeenCalledWith("/match?lang=en"));
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(spy).not.toHaveBeenCalledWith("/match/rationales");
+    } finally { localStorage.removeItem("lang"); }
   });
 });
 

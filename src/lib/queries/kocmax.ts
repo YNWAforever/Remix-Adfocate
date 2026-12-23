@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { apiFetch, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { acknowledgeRedemptionIntent, getRedemptionIntent, type RedemptionIntent } from "@/lib/redemptionIntent";
@@ -174,11 +174,25 @@ export type MissionMatch = Partial<Mission> & {
 };
 export function useMissionMatch() {
   const { lang } = useI18n();
-  return useQuery({
+  const list = useQuery({
     queryKey: ["mission-match", lang],
     queryFn: async () => (await apiFetch<{ matches: MissionMatch[] }>(`/match?lang=${lang}`)).matches,
-    staleTime: 60_000, // recommendations are stable within a session; avoid refetch-on-focus re-hitting the LLM
+    staleTime: 60_000, // recommendations are stable within a session
   });
+  // The AI wording (Chinese only) is swapped in if it arrives; the list never waits for it. Keyed by
+  // the standard reasons, so wording for an older reason is never shown against a newer one.
+  const { data: rationales } = useQuery({
+    queryKey: ["mission-match-rationales", list.data?.map((m) => [m.id, m.rationale])],
+    queryFn: async () => (await apiFetch<{ rationales: Record<string, string> }>("/match/rationales")).rationales,
+    enabled: lang === "zh" && Boolean(list.data?.length),
+    staleTime: Infinity, // avoid re-hitting the LLM for the same reasons
+    retry: false,
+  });
+  const data = useMemo(
+    () => list.data && rationales ? list.data.map((m) => ({ ...m, rationale: rationales[m.id] ?? m.rationale })) : list.data,
+    [list.data, rationales],
+  );
+  return { ...list, data };
 }
 export type Hook = { angle: string; text: string };
 export type HookResult = { hooks: Hook[]; source: "ai" | "template" };
