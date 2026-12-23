@@ -51,12 +51,13 @@ describe("GET /match", () => {
 });
 
 describe("GET /match/rationales", () => {
-  it("rewords the top eight of the same ranking", async () => {
-    h.enhance.mockResolvedValue({ m0: "改寫後" });
+  it("rewords the top eight of the same ranking, with the reason each rewrite was made from", async () => {
+    h.enhance.mockResolvedValue({ m0: "改寫後", unknown: "無關" });
     const { matches } = await (await app.request("/match?lang=zh")).json() as { matches: { id: string; rationale: string }[] };
     const res = await app.request("/match/rationales");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ rationales: { m0: "改寫後" } });
+    const source = matches.find((m) => m.id === "m0")!.rationale;
+    expect(await res.json()).toEqual({ rationales: { m0: { source, text: "改寫後" } } });
     const sent = h.enhance.mock.calls[0][0] as { id: string; rationale: string }[];
     expect(sent.map(({ id, rationale }) => ({ id, rationale })))
       .toEqual(matches.slice(0, 8).map(({ id, rationale }) => ({ id, rationale })));

@@ -39,8 +39,17 @@ describe("useMissionMatch", () => {
     const { result } = renderHook(() => queries.useMissionMatch(), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual(list));
     expect(result.current.isLoading).toBe(false);
-    await act(async () => { arrive({ rationales: { m1: "AI 一" } }); });
+    await act(async () => { arrive({ rationales: { m1: { source: "範本一", text: "AI 一" } } }); });
     await waitFor(() => expect(result.current.data?.map((m) => m.rationale)).toEqual(["AI 一", "範本二"]));
+  });
+
+  it("ignores wording made from a different reason than the one on the card", async () => {
+    const spy = respond(() => Promise.resolve({ rationales: {
+      m1: { source: "🔒 升級至 L2 解鎖", text: "升級後即可參加" }, m2: { source: "範本二", text: "AI 二" },
+    } }));
+    const { result } = renderHook(() => queries.useMissionMatch(), { wrapper });
+    await waitFor(() => expect(result.current.data?.map((m) => m.rationale)).toEqual(["範本一", "AI 二"]));
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the standard reasons, without an error or a retry, when the AI wording fails", async () => {

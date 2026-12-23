@@ -73,12 +73,18 @@ matchRoutes.get("/", async (c) => {
 
 /** GET /api/match/rationales — best-effort AI wording by mission id, for the page to swap in once the
  *  list is showing. Covers the top 8 to bound cost; anything missing keeps its template. The AI
- *  writes Chinese, so English readers don't ask for it. */
+ *  writes Chinese, so English readers don't ask for it. Each rewrite carries the reason it was made
+ *  from: this ranks afresh, so a mission or level may have changed since the page's list. */
 matchRoutes.get("/rationales", async (c) => {
   const ranked = await rankForCaller(c, "zh");
   if (ranked instanceof Response) return ranked;
-  const rationales = await enhanceRationales(
-    ranked.slice(0, 8).map((m) => ({ id: m.id, title: m.title, category: m.category, rationale: m.rationale, locked: m.locked })),
+  const top = ranked.slice(0, 8);
+  const enhanced = await enhanceRationales(
+    top.map((m) => ({ id: m.id, title: m.title, category: m.category, rationale: m.rationale, locked: m.locked })),
   );
-  return c.json({ rationales: rationales ?? {} });
+  return c.json({
+    rationales: Object.fromEntries(
+      top.flatMap((m) => enhanced?.[m.id] ? [[m.id, { source: m.rationale, text: enhanced[m.id] }]] : []),
+    ),
+  });
 });

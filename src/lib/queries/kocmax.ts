@@ -179,17 +179,20 @@ export function useMissionMatch() {
     queryFn: async () => (await apiFetch<{ matches: MissionMatch[] }>(`/match?lang=${lang}`)).matches,
     staleTime: 60_000, // recommendations are stable within a session
   });
-  // The AI wording (Chinese only) is swapped in if it arrives; the list never waits for it. Keyed by
-  // the standard reasons, so wording for an older reason is never shown against a newer one.
+  // The AI wording (Chinese only) is swapped in if it arrives; the list never waits for it. Only
+  // wording made from the reason on the card is used, as the mission may change between requests.
   const { data: rationales } = useQuery({
     queryKey: ["mission-match-rationales", list.data?.map((m) => [m.id, m.rationale])],
-    queryFn: async () => (await apiFetch<{ rationales: Record<string, string> }>("/match/rationales")).rationales,
+    queryFn: async () => (await apiFetch<{ rationales: Record<string, { source: string; text: string }> }>("/match/rationales")).rationales,
     enabled: lang === "zh" && Boolean(list.data?.length),
     staleTime: Infinity, // avoid re-hitting the LLM for the same reasons
     retry: false,
   });
   const data = useMemo(
-    () => list.data && rationales ? list.data.map((m) => ({ ...m, rationale: rationales[m.id] ?? m.rationale })) : list.data,
+    () => list.data?.map((m) => {
+      const reworded = rationales?.[m.id];
+      return reworded?.source === m.rationale ? { ...m, rationale: reworded.text } : m;
+    }),
     [list.data, rationales],
   );
   return { ...list, data };
