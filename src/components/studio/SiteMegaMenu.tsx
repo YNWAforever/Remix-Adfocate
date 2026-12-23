@@ -124,7 +124,7 @@ export function SiteMegaMenu({ signedIn }: { signedIn: boolean }) {
   }, [open, drawer]);
 
   const account = signedIn
-    ? <Link to="/login" className="s-btn s-primary">{tx("進入工作室", "Open studio")}</Link>
+    ? <Link to="/login" className="s-btn s-primary a-nav-studio">{tx("進入工作室", "Open studio")}</Link>
     : <>
       <Link to="/login" className="a-nav-signin">{tx("登入", "Sign in")}</Link>
       <Link to="/creator/login" search={SIGNUP} className="s-btn s-primary">{tx("加入", "Join")}</Link>
