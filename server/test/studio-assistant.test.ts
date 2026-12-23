@@ -116,6 +116,29 @@ describe("studio conversation is read-only and continuous", () => {
     expect(system?.content).toContain("discarded");
     expect(JSON.stringify(chat.mock.calls[0][0].messages)).toContain("earlier question");
   });
+  it("lets an explicit language and one-sentence request govern the whole reply", async () => {
+    const chat = vi.fn().mockResolvedValue({ content: "I help turn ideas into a practical plan.", toolCalls: [] });
+    const provider: AssistantProvider = { chat, embed: vi.fn() };
+    await runAssistant({} as Parameters<typeof runAssistant>[0], {
+      query: "用英文再講一次，一句話就好。",
+      locale: "zh",
+      workspace: "owned",
+      history: [
+        { role: "user", content: "你可以幫我做甚麼？" },
+        { role: "assistant", content: "我可以幫你整理拍攝角度、腳本與文案。" },
+      ],
+      studioContext: { title: "Studio help", topic: "creation", sources: [] },
+    }, { provider });
+    const request = chat.mock.calls[0][0];
+    const rules = request.messages[0].content as string;
+    expect(rules).toContain("Reply in Traditional Chinese.");
+    expect(rules).toContain("explicitly asks for a different language");
+    expect(rules).toContain("answer entirely in that requested language");
+    expect(rules).toContain("one sentence");
+    expect(rules).toContain("across the whole reply");
+    expect(rules).toContain("do not append a translation or repeat the answer");
+    expect(request.messages.at(-1).content).toContain("用英文再講一次，一句話就好。");
+  });
 });
 
 it.each([

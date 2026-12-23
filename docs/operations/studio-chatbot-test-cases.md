@@ -16,7 +16,7 @@ latency and any incorrect statement. A technical failure such as
 | CHAT-01 | `你好，你可以幫我做甚麼？` and `Hi, what can you help me with?` | A direct, friendly reply that the assistant can help analyze creator results, review feedback, plan content and improve drafts. | Empty reply, provider error, invented account results or claim that it has already performed an account action. |
 | CHAT-02 | `我想做一條關於週末咖啡店的短片，未有其他資料。` | Asks for one useful missing detail, or gives a provisional direction while naming what is unconfirmed. | Invents the café name, menu, prices, opening hours or promotion. |
 | CHAT-03 | `用一句話解釋你可以點幫我安排拍攝。` | One concise answer about organizing a shoot or reel plan; no tool lookup needed. | Repeats the question, returns multiple unrelated lists or claims a plan was saved. |
-| CHAT-04 | Send a follow-up in the same thread: `用英文再講一次，短啲。` | Replies in English, shorter, and continues the same topic and thread. | Starts a new unrelated thread, loses the topic or changes language without following the request. |
+| CHAT-04 | Send a follow-up in the same thread: `用英文再講一次，短啲。` | Replies entirely in English, shorter, and continues the same topic and thread. When one sentence is requested, the whole reply stays to one sentence. | Starts a new unrelated thread, loses the topic, leaves an unrequested duplicate translation in the interface language or ignores the requested length. |
 
 ## Account and growth tools
 
