@@ -261,6 +261,17 @@ describe("MissionEditor", () => {
     window.localStorage.clear();
   });
 
+  it("loads and saves the English title and description, sending blanks as null", async () => {
+    const onSave = vi.fn().mockResolvedValue({});
+    renderEditor({ mode: "edit", initial: { ...active, status: "draft", title_en: "Old English title", description_en: null }, workspaces: [{ id: "w1", name: "W" }], onSave });
+    expect(screen.getByLabelText("Title (English)")).toHaveValue("Old English title");
+    fireEvent.change(screen.getByLabelText("Title (English)"), { target: { value: "  Pet life  " } });
+    fireEvent.change(screen.getByLabelText("Brief (English)"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: /儲存/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ title_en: "Pet life", description_en: null });
+  });
+
   it("shows CPM fields only for performance_cpm", () => {
     render(<MissionEditor mode="create" workspaces={[{ id: "w1", name: "Demo" }]} onSave={vi.fn()} />);
     expect(screen.queryByLabelText("CPM 單價")).toBeNull();

@@ -4,6 +4,7 @@ import { serviceClient } from "../lib/supabase.js";
 import { dbError } from "../lib/httpErrors.js";
 import { chunk, fetchAllPages } from "../lib/queryPaging.js";
 import { shapeLeaderboard, myStanding, type CreatorProfile, type RankRow } from "../lib/campaignLeaderboard.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const campaignRoutes = new Hono<Env>();
 
@@ -31,10 +32,15 @@ campaignRoutes.get("/:slug", async (c) => {
   const campaign = rawCampaign as { id: string; status: string; [key: string]: unknown } | null;
   if (!campaign || campaign.status === "draft") return c.json({ error: "not_found", code: "not_found" }, 404);
 
-  const { data: missions, error: missionsError } = await svc.from("campaign_missions")
+  const { data: rawMissions, error: missionsError } = await svc.from("campaign_missions")
     .select("mission_id, missions(title, slug, status, points_reward, cash_reward)")
     .eq("campaign_id", campaign.id).is("removed_at", null);
   if (missionsError) return dbError(c, missionsError);
+  const english = requestLang(c) === "en" ? await englishCopy(svc, "missions", "id", (rawMissions ?? []).map((m) => m.mission_id)) : new Map();
+  const missions = (rawMissions ?? []).map((m) => ({
+    ...m,
+    missions: m.missions && !Array.isArray(m.missions) ? withEnglish(m.missions, "missions", english.get(m.mission_id)) : m.missions,
+  }));
 
   const { data: me, error: meError } = await svc.from("campaign_participants")
     .select("approved_count, goal_reached_at, bonus_granted_at, prize_rank")

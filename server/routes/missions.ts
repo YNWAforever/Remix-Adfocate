@@ -7,6 +7,7 @@ import type { Env } from "../app.js";
 import { makeUserClient } from "../lib/supabase.js";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { dbError } from "../lib/httpErrors.js";
+import { englishCopy, localizeRow, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const missionRoutes = new Hono<Env>();
 export const MY_MISSIONS_SELECT =
@@ -133,7 +134,8 @@ missionRoutes.get("/", async (c) => {
     .eq("workspace_id", c.get("workspaceId"));
   if (statusError) return dbError(c, statusError, "db_error", 500);
   const byId = new Map((subs ?? []).map((s) => [s.mission_id, s.status]));
-  const missions = (data ?? []).map((m) => ({ ...serializeMission(m), my_status: byId.get(m.id) ?? null }));
+  const english = requestLang(c) === "en" ? await englishCopy(supabase, "missions", "id", (data ?? []).map((m) => m.id)) : new Map();
+  const missions = (data ?? []).map((m) => ({ ...serializeMission(withEnglish(m, "missions", english.get(m.id))), my_status: byId.get(m.id) ?? null }));
   return c.json({ missions });
 });
 
@@ -151,8 +153,9 @@ missionRoutes.get("/my", async (c) => {
     status: string;
     resubmit_count?: number | null;
     mission_workflows?: { id: string } | Array<{ id: string }> | null;
-    missions?: { creator_workflow_mode?: "legacy" | "active_workspace"; revision_limit?: number | null };
+    missions?: { slug?: string; creator_workflow_mode?: "legacy" | "active_workspace"; revision_limit?: number | null };
   }>;
+  const english = requestLang(c) === "en" ? await englishCopy(supabase, "missions", "slug", rows.map((row) => row.missions?.slug), c.get("workspaceId")) : new Map();
   const submissions = rows.map((row) => {
     const workflows = row.mission_workflows;
     const workflow = Array.isArray(workflows) ? workflows[0] : workflows;
@@ -163,6 +166,7 @@ missionRoutes.get("/my", async (c) => {
     const resubmitRemaining = Math.max(0, revisionLimit - resubmitCount);
     return {
       ...submission,
+      ...(row.missions ? { missions: withEnglish(row.missions, "missions", english.get(String(row.missions.slug))) } : {}),
       resubmit_count: resubmitCount,
       revision_limit: revisionLimit,
       resubmit_remaining: resubmitRemaining,
@@ -189,7 +193,7 @@ missionRoutes.get("/:slug", async (c) => {
   if (error) return dbError(c, error, "db_error", 500);
   if (!data) return c.json({ error: "Not found", code: "not_found" }, 404);
   // Flatten the joined brand name to a top-level `brand`; drop the nested object.
-  return c.json(serializeMission(data));
+  return c.json(serializeMission(localizeRow(data, "missions", requestLang(c))));
 });
 
 /** Join an open mission. */

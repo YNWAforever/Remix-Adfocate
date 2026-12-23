@@ -7,6 +7,7 @@ import { enhanceRationales } from "../lib/llm.js";
 import { MISSION_LIST_SELECT, serializeMission } from "../lib/missionDecision.js";
 import { dbError } from "../lib/httpErrors.js";
 import { calendarDay } from "../../src/lib/workspaceCalendar.js";
+import { englishCopy, requestLang, withEnglish } from "../lib/localizedNames.js";
 
 export const matchRoutes = new Hono<Env>();
 
@@ -56,17 +57,20 @@ async function rankForCaller(c: Context<Env>, lang: "en" | "zh") {
     content: contentFor(ratings),
   };
 
+  // English readers get each mission's English name and description where one is filled in.
+  const english = lang === "en" ? await englishCopy(supabase, "missions", "id", (missions ?? []).map((m) => m.id)) : new Map();
+  const named = (missions ?? []).map((m) => withEnglish(m, "missions", english.get(m.id)));
   const engaged = new Set((subs ?? []).map((s) => s.mission_id as string));
   // The Hong Kong date is never behind the UTC date the SQL gates use today, so this can only hide a
   // mission slightly early; it never suggests one that joining would refuse.
   const today = calendarDay(now.toISOString())!;
-  const candidates = filterCandidates((missions ?? []) as MatchMission[], engaged, today);
+  const candidates = filterCandidates(named as MatchMission[], engaged, today);
   return rankMissions(scoreMissions(creatorInput, candidates, now, lang));
 }
 
 /** GET /api/match — the "今日整乜好？" Mission Matcher, with template rationales. Never waits for the AI. */
 matchRoutes.get("/", async (c) => {
-  const ranked = await rankForCaller(c, c.req.query("lang") === "en" ? "en" : "zh");
+  const ranked = await rankForCaller(c, requestLang(c));
   if (ranked instanceof Response) return ranked;
   return c.json({ matches: ranked.map((m) => ({ ...serializeMission(m), rationale: m.rationale })) });
 });
