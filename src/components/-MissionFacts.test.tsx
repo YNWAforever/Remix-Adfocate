@@ -34,6 +34,12 @@ describe("MissionFacts", () => {
     expect(screen.getByText(/2026.*6.*30/)).toBeInTheDocument();
   });
 
+  it("puts the points and an unstated cash reward on separate lines", () => {
+    render(<MissionFacts mission={base} creatorLevel="L0" />);
+    expect(screen.getByText("300 積分")).toHaveClass("block");
+    expect(screen.getByText("現金獎勵: 未提供")).toHaveClass("block");
+  });
+
   it("does not promise unlimited time when the API date is invalid", () => {
     render(<MissionFacts mission={{ ...base, deadline: "not-a-date" }} creatorLevel="L0" />);
     expect(screen.getByText("未提供")).toBeInTheDocument();

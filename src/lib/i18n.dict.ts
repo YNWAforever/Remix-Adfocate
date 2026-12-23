@@ -90,6 +90,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     // ── app: news ─────────────────────────────────────────────
     "app.news.title": "Updates",
     "app.news.empty": "Nothing here yet.",
+    "app.news.notFound": "This article doesn't exist or is no longer available.",
     "app.news.related": "Related",
 
     // ── app: mission ──────────────────────────────────────────
@@ -1618,6 +1619,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     // ── app: news ─────────────────────────────────────────────
     "app.news.title": "資訊",
     "app.news.empty": "暫時未有內容。",
+    "app.news.notFound": "找不到這篇文章。",
     "app.news.related": "相關內容",
 
     // ── app: mission ──────────────────────────────────────────
