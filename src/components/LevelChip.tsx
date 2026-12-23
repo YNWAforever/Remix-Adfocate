@@ -14,13 +14,11 @@ export function LevelChip({ xp, effectiveLevelId }: { xp: number; effectiveLevel
   return (
     <Link
       to="/creator/passport"
-      className="inline-flex max-w-full items-center gap-1 rounded-full border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-sm font-bold"
+      className="inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-2xl border-2 border-[var(--color-ink)] bg-white px-3 py-1 text-sm font-bold"
     >
       <shownLevel.icon aria-hidden className="h-4 w-4 shrink-0" />
-      {/* Truncate only the label (English level names run long, e.g. "Micro-Influencer");
-          the emoji and the view-passport call-to-action stay visible so the chip never
-          overflows a cramped mobile header. */}
-      <span className="min-w-0 truncate">{t(shownLevel.labelKey)}</span>
+      {/* The call-to-action wraps under the level name in a cramped mobile header. */}
+      <span>{t(shownLevel.labelKey)}</span>
       <span className="shrink-0">{t("app.level.viewPassport")}</span>
     </Link>
   );

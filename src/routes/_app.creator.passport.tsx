@@ -23,7 +23,7 @@ function Passport() {
   const revoke = useRevokePassportShare();
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [shareError, setShareError] = useState<string | null>(null);
-  const [copyNotice, setCopyNotice] = useState(false);
+  const [copyNotice, setCopyNotice] = useState<"copied" | "manual" | null>(null);
 
   if (passport.isLoading) {
     return (
@@ -104,17 +104,19 @@ function Passport() {
             <h2 className="font-heading font-bold">{t("app.passport.shareTitle")}</h2>
             {shareUrl && <p className="break-all text-sm text-[var(--color-soft-ink)]">{shareUrl}</p>}
             {shareError ? <p role="alert" className="text-sm">{shareError}</p> : null}
-            {copyNotice ? <p role="status" className="text-sm">{t("app.passport.copyManually")}</p> : null}
+            {copyNotice ? <p role="status" className="text-sm">{t(copyNotice === "copied" ? "common.copied" : "app.passport.copyManually")}</p> : null}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={async () => {
-                  setShareError(null); setCopyNotice(false);
+                  setShareError(null); setCopyNotice(null);
                   try {
                     const result = await share.mutateAsync();
-                    setShareUrl(result.publicUrl);
-                    try { await globalThis.navigator?.clipboard?.writeText?.(result.publicUrl); }
-                    catch { setCopyNotice(true); }
+                    // The API returns a path; a shared link needs the site address too.
+                    const link = new URL(result.publicUrl, window.location.origin).href;
+                    setShareUrl(link);
+                    try { await navigator.clipboard.writeText(link); setCopyNotice("copied"); }
+                    catch { setCopyNotice("manual"); }
                   } catch { setShareError(t("common.saveError")); }
                 }}
                 disabled={share.isPending || revoke.isPending}
@@ -126,7 +128,7 @@ function Passport() {
                 type="button"
                 onClick={async () => {
                   setShareError(null);
-                  try { await revoke.mutateAsync(); setShareUrl(null); setCopyNotice(false); }
+                  try { await revoke.mutateAsync(); setShareUrl(null); setCopyNotice(null); }
                   catch { setShareError(t("common.saveError")); }
                 }}
                 disabled={share.isPending || revoke.isPending}

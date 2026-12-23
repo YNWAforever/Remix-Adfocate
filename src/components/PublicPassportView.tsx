@@ -5,14 +5,15 @@ import type { PublicPassport } from "@/lib/queries/kocmax";
 import { ScoreRing } from "./ScoreRing";
 
 const TRUST_BADGES: Record<string, string> = {
-  social_scan_connected: "Social scan connected",
-  active_creator: "Active creator",
-  fresh_profile_activity: "Fresh profile activity",
+  social_scan_connected: "app.passport.trust.social",
+  active_creator: "app.passport.trust.active",
+  fresh_profile_activity: "app.passport.trust.fresh",
 };
 
 export function PublicPassportView({ passport }: { passport: PublicPassport }) {
   const { t } = useI18n();
   const lvl = LEVELS[levelIndex(passport.creator.level)];
+  const trustBadges = passport.socialTrustBadges.filter((id) => id in TRUST_BADGES);
   const initial = (passport.creator.displayName[0] ?? "?").toUpperCase();
 
   return (
@@ -40,7 +41,7 @@ export function PublicPassportView({ passport }: { passport: PublicPassport }) {
         {/* Right column: scores, badges, highlights */}
         <div className="mt-6 space-y-6 lg:mt-0">
           <section className="space-y-3">
-            <h2 className="font-heading font-bold">Creator scores</h2>
+            <h2 className="font-heading font-bold">{t("app.passport.scores")}</h2>
             <div className="grid grid-cols-2 gap-4 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4 shadow-[4px_4px_0_0_var(--color-ink)] lg:grid-cols-4">
               {SCORE_ORDER.map((key) => (
                 <ScoreRing key={key} value={passport.scores[key]} label={t(SCORE_META[key].labelKey)} accent={SCORE_META[key].accent} />
@@ -48,25 +49,22 @@ export function PublicPassportView({ passport }: { passport: PublicPassport }) {
             </div>
           </section>
 
-          <section className="space-y-3">
-            <h2 className="font-heading font-bold">Trust badges</h2>
+          {trustBadges.length > 0 && <section className="space-y-3">
+            <h2 className="font-heading font-bold">{t("app.passport.trustBadges")}</h2>
             <div className="grid grid-cols-2 gap-3">
-              {passport.socialTrustBadges.flatMap((id) => {
-                const label = TRUST_BADGES[id];
-                if (!label) return [];
-
+              {trustBadges.map((id) => {
                 return (
                   <div key={id} className="rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3 text-sm font-bold">
-                    {label}
+                    {t(TRUST_BADGES[id])}
                   </div>
                 );
               })}
             </div>
-          </section>
+          </section>}
 
           {passport.profileMedia.highlights.length > 0 ? (
             <section className="space-y-3">
-              <h2 className="font-heading font-bold">Creator highlights</h2>
+              <h2 className="font-heading font-bold">{t("app.passport.highlights")}</h2>
               <div className="space-y-3">
                 {passport.profileMedia.highlights.map((highlight) => (
                   <a

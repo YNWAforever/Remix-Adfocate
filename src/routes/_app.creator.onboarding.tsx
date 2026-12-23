@@ -38,6 +38,11 @@ function handleSignature(platform: string, handle: string): string {
   return `${platform.toLowerCase()}:${handle.trim().toLowerCase()}`;
 }
 
+// These platforms only allow such names; others (小紅書, YouTube) accept any text.
+const HANDLE_PATTERN: Record<string, RegExp> = Object.fromEntries(
+  ["instagram", "threads", "tiktok"].map((platform) => [platform, /^@?[a-z0-9._]+$/i]),
+);
+
 function sameValues(left: string[] | Handles, right: string[] | Handles): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -211,6 +216,13 @@ function Wizard() {
     const entries = skipped
       ? []
       : Object.entries(handles).filter(([, handle]) => handle.trim().length > 0);
+    const invalid = entries.find(([platform, handle]) =>
+      !connectedHandles.current.has(handleSignature(platform, handle)) &&
+      HANDLE_PATTERN[platform.toLowerCase()]?.test(handle.trim()) === false);
+    if (invalid) {
+      setError(t("app.onboarding.handleInvalid", { platform: invalid[0] }));
+      return;
+    }
     const saved = await persistStep(
       4,
       async () => {
@@ -319,8 +331,6 @@ function Wizard() {
       onSignOut={() => void signOut()}
     >
       <fieldset disabled={saveState === "saving"} className="min-w-0 space-y-3">
-      {error ? <p id="onboarding-save-error" role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p> : null}
-
       {step === 1 ? <OnboardingValueStep onContinue={() => void primerNext()} saving={saveState === "saving"} /> : null}
       {step === 2 ? (
         <OnboardingInterestsStep
@@ -363,6 +373,7 @@ function Wizard() {
           completing={saveState === "saving"}
         />
       ) : null}
+      {error ? <p id="onboarding-save-error" role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p> : null}
       </fieldset>
     </OnboardingShell>
   );

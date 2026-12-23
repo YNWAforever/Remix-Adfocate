@@ -75,7 +75,7 @@ function CampaignDetail() {
           {t("app.campaigns.completionBonus")} · {t("app.campaigns.prizes")}
         </h2>
         <div className="text-sm text-muted-foreground">
-          +{campaign.completion_bonus_points} pts · +{campaign.completion_bonus_xp} XP
+          +{t("app.my.pointsReward", { n: campaign.completion_bonus_points })} · +{t("app.activeMission.rewardSettled.xp", { n: campaign.completion_bonus_xp })}
         </div>
         {campaign.prize_tiers.length > 0 && (
           <ul className="text-sm space-y-1">
@@ -83,7 +83,7 @@ function CampaignDetail() {
               <li key={`${tr.rank_from}-${tr.rank_to}`}>
                 #{tr.rank_from}
                 {tr.rank_to !== tr.rank_from ? `–${tr.rank_to}` : ""}: HK${tr.cash} ·{" "}
-                {tr.points} pts · {tr.xp} XP
+                {t("app.my.pointsReward", { n: tr.points })} · {t("app.activeMission.rewardSettled.xp", { n: tr.xp })}
               </li>
             ))}
           </ul>
@@ -94,7 +94,12 @@ function CampaignDetail() {
       {missions.length > 0 && (
         <section className="s-card s-stack">
           <h2>{t("app.campaigns.missions")}</h2>
-          {missions.map((m) => (
+          {missions.map((m) => m.missions?.status === "active" ? (
+            <Link key={m.mission_id} to="/creator/missions/$missionSlug" params={{ missionSlug: m.missions.slug }}
+              className="s-subcard font-semibold" style={{ fontSize: 14 }}>
+              {m.missions.title}
+            </Link>
+          ) : (
             <div key={m.mission_id} className="s-subcard" style={{ fontSize: 14 }}>
               {m.missions?.title}
             </div>

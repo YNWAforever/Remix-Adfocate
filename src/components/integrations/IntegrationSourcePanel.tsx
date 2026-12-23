@@ -92,13 +92,14 @@ function SourceForm({ threadId, revision, onImported, onLoginRequired }: Props) 
   const valid = ready && !resourcesQuery.isError && !resourcesQuery.isFetching && !command.isPending && selected.length > 0 && selected.length <= 5 && question.trim().length > 0 && question.length <= 500 && (!consent.modelConsent || consent.processingRights);
   const setRight = (key: "modelConsent" | "processingRights" | "shareRights", value: boolean) => setRights({ ...consent, scope: consentScope, [key]: value });
   if (unauthorized || loginRequired) return <StudioLoginRequired/>;
+  // Sample connections are a review tool. Where they are off, creators add sources by hand above.
+  if (query.isPending || (query.data?.mode === "disabled" && !connections.length)) return null;
   return <section className="integration-ui i-source-panel" aria-labelledby={`${id}-heading`}>
     <div className="i-row"><span aria-hidden className="i-provider-icon">🌱</span><IntegrationModeBadge mode={query.data?.mode} /></div>
     {(query.data?.pilot?.stage === "D0" || query.data?.mode === "live_pilot") && <D0Notice />}
     <div><h3 id={`${id}-heading`}>{tx("把來源放進這個討論", "Bring sources into this discussion")}</h3><p>{tx("挑選、看清權利，再決定用途。來源預設只屬於你。", "Choose sources, review their rights, then decide their use. Sources are private by default.")}</p></div>
-    {query.isPending && <p role="status">{tx("正在查看模擬連接…", "Checking mock connections…")}</p>}
     {query.isError && <IntegrationError error={query.error} onRetry={() => void query.refetch()} />}
-    {(!ready && !query.isPending && !query.isError) && <p className="i-note">{tx("沒有可用的模擬連接。可在已連接帳號頁檢視授權，或繼續手動加入來源。", "No mock connection is available. Review consent on Connected accounts, or keep adding sources manually.")}</p>}
+    {(!ready && !query.isError) && <p className="i-note">{tx("沒有可用的模擬連接。可在已連接帳號頁檢視授權，或繼續手動加入來源。", "No mock connection is available. Review consent on Connected accounts, or keep adding sources manually.")}</p>}
     {connections.length > 0 && <label className="i-field" htmlFor={`${id}-connection`}>{tx("模擬來源帳號", "Mock source account")}<select id={`${id}-connection`} value={connection?.id ?? ""} disabled={command.isPending} onChange={event => { setConnectionId(event.target.value); setNotice(""); setPicker(false); }}>
       {!connection && <option value="">{tx("選擇連接", "Choose connection")}</option>}
       {connections.map(item => <option key={item.id} value={item.id}>{item.provider === "instagram" ? "Instagram" : "Google Drive"} · {item.label}{!canReadConnection(item) ? tx(" · 不可用", " · unavailable") : ""}</option>)}

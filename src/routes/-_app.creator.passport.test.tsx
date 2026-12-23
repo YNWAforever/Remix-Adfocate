@@ -93,10 +93,10 @@ describe("Passport page", () => {
   it("keeps the existing link visible if revoke fails", async () => {
     hoisted.revokeShare.mockRejectedValueOnce(new Error("outage")); renderPassport();
     fireEvent.click(screen.getByRole("button", { name: "建立連結" }));
-    await screen.findByText("/passport/token");
+    await screen.findByText(`${window.location.origin}/passport/token`);
     fireEvent.click(screen.getByRole("button", { name: "撤銷連結" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("儲存失敗，請重試");
-    expect(screen.getByText("/passport/token")).toBeInTheDocument();
+    expect(screen.getByText(`${window.location.origin}/passport/token`)).toBeInTheDocument();
   });
   it("renders the trust summary with synced private metrics", () => {
     renderPassport();
@@ -151,12 +151,14 @@ describe("Passport page", () => {
     fireEvent.click(screen.getByRole("button", { name: "建立連結" }));
 
     await waitFor(() => expect(hoisted.createShare).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("/passport/token")).toBeInTheDocument();
-    expect(writeText).toHaveBeenCalledWith("/passport/token");
+    const link = `${window.location.origin}/passport/token`;
+    expect(await screen.findByText(link)).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(link);
+    expect(await screen.findByText("已複製")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "撤銷連結" }));
 
     await waitFor(() => expect(hoisted.revokeShare).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.queryByText("/passport/token")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/passport\/token/)).not.toBeInTheDocument());
   });
 });

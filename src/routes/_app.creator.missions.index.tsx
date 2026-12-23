@@ -52,7 +52,7 @@ function Missions() {
         <p className="s-empty">{t("app.mission.emptyCategory")}</p>
       ) : null}
       <h2 className="sr-only">{t("app.mission.resultsHeading")}</h2>
-      <div className="s-grid">
+      <div className="s-grid s-mission-grid">
         {visible?.map((mission) => (
           <Link key={mission.id} to="/creator/missions/$missionSlug" params={{ missionSlug: mission.slug }}>
             <MissionCard

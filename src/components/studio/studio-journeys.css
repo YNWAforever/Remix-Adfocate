@@ -77,7 +77,7 @@ html[data-studio-theme="on"] .dot-pattern[aria-hidden="true"] { display:none }
 html[data-studio-theme="on"] .dot-pattern:not([aria-hidden="true"]) { background-image:none }
 html[data-studio-theme="on"] .sticker { background:#FDE6F3;color:#C4007A;border:1px solid #F08CC6;border-radius:99px;box-shadow:none;transform:none;padding:7px 13px;font-size:12px;letter-spacing:.04em }
 html[data-studio-theme="on"] .tag-mono { background:#fff;border-color:#F08CC6;color:#6B6B6A;box-shadow:none;letter-spacing:.03em;text-transform:none }
-html[data-studio-theme="on"] .glass-panel { background:#fffdf8e8;border-color:#E6E6E4;border-radius:18px }
+html[data-studio-theme="on"] .glass-panel { background:#fffdf8;border-color:#E6E6E4;border-radius:18px }
 html[data-studio-theme="on"] header.sticky h1 { font-size:22px;line-height:1.4 }
 html[data-studio-theme="on"] .s-auth { min-height:calc(100dvh - var(--studio-preview-inset,0px));background:radial-gradient(ellipse at 10% 20%,#FDE6F3 0,transparent 48%),radial-gradient(ellipse at 90% 85%,#e9f2d8 0,transparent 40%),#F5F5F3 }
 .s-auth-art { display:flex;align-items:center;gap:14px;padding:0 0 22px;margin-bottom:20px;border-bottom:1px solid #FDE6F3 }.s-auth-art p { font-size:14px;line-height:1.7;color:#6B6B6A }
@@ -123,3 +123,6 @@ html[data-studio-theme="on"] .s-responsive-table td:last-child { border-right:1p
   .s-public-header .s-btn { white-space:nowrap }
   .s-public-menu>nav { left:0;right:auto }
 }
+/* Onboarding sits outside .studio but shows the same mission cards. */
+.s-onboarding { --s-line:#E6E6E4;--s-muted:#6B6B6A;--s-lilac:#FDE6F3;--s-purple:#C4007A }
+html[data-studio-theme="on"] .s-onboarding .btn-ink { background:#fff;color:#C4007A;border-color:#F08CC6;box-shadow:none }
