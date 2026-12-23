@@ -50,17 +50,22 @@ describe("enhanceRationales", () => {
     expect(await enhanceRationales(items)).toBeNull();
   });
 
-  it("gives up after 2.5 seconds so match results are not held back", async () => {
+  it("gives up after 6 seconds and logs why", async () => {
     vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
         init.signal!.addEventListener("abort", () => reject(new Error("aborted")));
       })));
       const settled = vi.fn();
       void enhanceRationales(items).then(settled);
-      await vi.advanceTimersByTimeAsync(2500);
+      await vi.advanceTimersByTimeAsync(5999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
       expect(settled).toHaveBeenCalledWith(null);
+      expect(warn).toHaveBeenCalledWith("[ai] match reasons timed out after 6000 ms");
     } finally {
+      warn.mockRestore();
       vi.useRealTimers();
     }
   });
