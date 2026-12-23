@@ -100,8 +100,6 @@ export function embedEndpoint(): AiEndpoint {
   };
 }
 const TIMEOUT_MS = 6000;
-/** Polished reasons are optional and the whole match list waits for them, so give up sooner. */
-const RATIONALE_TIMEOUT_MS = 2500;
 
 export type RationaleItem = {
   id: string; title: string; category: string | null; rationale: string; locked: boolean;
@@ -127,7 +125,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
   );
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), RATIONALE_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
@@ -152,6 +150,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
     }
     return Object.keys(out).length ? out : null;
   } catch {
+    if (controller.signal.aborted) console.warn(`[ai] match reasons timed out after ${TIMEOUT_MS} ms`);
     return null;
   } finally {
     clearTimeout(timer);
