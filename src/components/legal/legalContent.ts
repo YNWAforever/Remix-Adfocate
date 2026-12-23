@@ -1,3 +1,4 @@
+import { REWARD_TIMING } from "@/data/creatorTerms";
 import type { Locale } from "@/lib/i18n.dict";
 
 type Section = { heading: Record<Locale, string>; body: Record<Locale, string> };
@@ -19,7 +20,7 @@ export const terms: Doc = {
     zh: "歡迎使用 KOCmax 會員獎賞計劃。使用本計劃即表示您同意以下條款及細則。",
     en: "Welcome to the KOCmax membership rewards programme. By using it you agree to these terms.",
   },
-  updated: { zh: "2026年6月", en: "June 2026" },
+  updated: { zh: "2026年12月", en: "December 2026" },
   contact: {
     label: { zh: "對條款有疑問？", en: "Questions about these terms?" },
     email: "legal@adfocate.hk",
@@ -34,9 +35,16 @@ export const terms: Doc = {
   sections: [
     { heading: { zh: "1. 會員資格", en: "1. Membership" }, body: { zh: "會員資格免費，任何年滿18歲之人士均可申請。每人只限擁有一個會員帳戶。", en: "Membership is free for anyone aged 18+. One account per person." } },
     { heading: { zh: "2. 積分賺取", en: "2. Earning points" }, body: { zh: "積分可透過購物消費、完成任務、每日簽到及上傳收據等方式賺取。積分計算方式以系統記錄為準。", en: "Points are earned via purchases, missions, daily check-ins and receipt uploads. System records are final." } },
-    { heading: { zh: "3. 積分有效期", en: "3. Point validity" }, body: { zh: "積分有效期為獲得後12個月，逾期積分將自動失效且不予補發。", en: "Points expire 12 months after they are earned and are not reissued." } },
-    { heading: { zh: "4. 獎賞兌換", en: "4. Redemption" }, body: { zh: "獎賞一經兌換，恕不退款、退貨或更換。獎賞數量有限，換完即止。", en: "Redeemed rewards are non-refundable and non-exchangeable, while stocks last." } },
-    { heading: { zh: "5. 一般條款", en: "5. General" }, body: { zh: "我們保留隨時修改本條款及細則的權利，修改後的條款將於發布後生效。", en: "We may amend these terms at any time; changes take effect on publication." } },
+    {
+      heading: { zh: "3. 獎勵發放時間", en: "3. When rewards are paid" },
+      body: {
+        zh: `完成任務所得的獎勵，包括積分及任務頁列明的現金獎勵，會在作品通過審核及核實後 ${REWARD_TIMING.zh}發放。`,
+        en: `Mission rewards, meaning points and any cash reward stated on the mission page, are paid ${REWARD_TIMING.en} of your work being approved and verified.`,
+      },
+    },
+    { heading: { zh: "4. 積分有效期", en: "4. Point validity" }, body: { zh: "積分有效期為獲得後12個月，逾期積分將自動失效且不予補發。", en: "Points expire 12 months after they are earned and are not reissued." } },
+    { heading: { zh: "5. 獎賞兌換", en: "5. Redemption" }, body: { zh: "獎賞一經兌換，恕不退款、退貨或更換。獎賞數量有限，換完即止。", en: "Redeemed rewards are non-refundable and non-exchangeable, while stocks last." } },
+    { heading: { zh: "6. 一般條款", en: "6. General" }, body: { zh: "我們保留隨時修改本條款及細則的權利，修改後的條款將於發布後生效。", en: "We may amend these terms at any time; changes take effect on publication." } },
   ],
 };
 

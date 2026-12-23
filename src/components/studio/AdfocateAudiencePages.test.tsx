@@ -28,7 +28,7 @@ describe("For creators page", () => {
 
   it("sends creators to sign up and makes no unsupported claims", () => {
     const { container } = render(<AdfocateCreatorsPage />);
-    expect(screen.getAllByRole("link", { name: /join for free/i })[0]).toHaveAttribute("href", "/creator/login");
+    expect(screen.getAllByRole("link", { name: /join the community/i })[0]).toHaveAttribute("href", "/creator/login");
     expect(container.textContent).not.toMatch(UNSUPPORTED);
   });
 });
@@ -46,7 +46,7 @@ describe("For creators page analytics", () => {
 
   it("records which Join button started a sign-up", () => {
     render(<AdfocateCreatorsPage />);
-    const [hero, footer] = screen.getAllByRole("link", { name: /join for free/i });
+    const [hero, footer] = screen.getAllByRole("link", { name: /join the community/i });
     fireEvent.click(hero);
     fireEvent.click(footer);
     expect(h.track).toHaveBeenCalledWith("signup_started", { locale: "en", deviceCategory: "desktop", source: "creators_hero" });
@@ -59,7 +59,7 @@ describe("For brands page", () => {
     render(<AdfocateBrandsPage />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/right creators in Hong Kong/i);
     expect(screen.getAllByRole("link", { name: /talk to our team/i })[0]).toHaveAttribute("href", "/contact");
-    expect(screen.queryByRole("link", { name: /join for free|start creating/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /join the community|start creating/i })).not.toBeInTheDocument();
   });
 
   it("lists the six services the team runs and no unsupported claims", () => {
@@ -70,11 +70,12 @@ describe("For brands page", () => {
   });
 });
 
-describe("Home page verification section", () => {
-  it("explains what Adfocate verifies and links both audiences", () => {
+describe("Home page trust section", () => {
+  it("keeps the disclosure, review, proof and data commitments on the community home", () => {
     render(<AdfocateHome />);
-    expect(screen.getByRole("heading", { name: /a record at every step/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /how brands work with us/i })).toHaveAttribute("href", "/brands");
-    expect(screen.getByRole("link", { name: /how creators join/i })).toHaveAttribute("href", "/creators");
+    expect(screen.getByRole("heading", { name: /checked by people/i })).toBeInTheDocument();
+    for (const term of ["Disclosure", "Licensing", "Human review", "Proof of publication", "Data isolation"]) {
+      expect(screen.getByText(term)).toBeInTheDocument();
+    }
   });
 });

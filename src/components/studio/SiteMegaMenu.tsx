@@ -16,8 +16,51 @@ type Section = {
 
 const SIGNUP = { mode: "signup", next: "/creator" } as const;
 
-/** Site navigation. Links jump to sections of the For brands / For creators pages and the home page. */
+/** Site navigation. The creator community leads; brands, past work and contact follow. */
 export const SITE_MENU: Section[] = [
+  {
+    key: "community",
+    label: ["社群", "Community"],
+    match: path => path === "/community" || path === "/playbooks",
+    groups: [
+      { title: ["找靈感", "Find something to make"], items: [
+        { to: "/community", label: ["拍攝點子", "Idea board"] },
+        { to: "/playbooks", label: ["行業打法", "Industry playbooks"] },
+        { to: "/creators", hash: "a-c-academy", label: ["創作者學院", "Creator Academy"] },
+      ] },
+      { title: ["一起成長", "Grow together"], items: [
+        { to: "/community", hash: "house-rules", label: ["社群守則", "House rules"] },
+        { to: "/creators", hash: "a-c-levels", label: ["創作者等級", "Creator levels"] },
+      ] },
+    ],
+    feature: {
+      title: ["今日拍甚麼好？", "Nothing to shoot today?"],
+      body: ["由餐飲到寵物，七個類別的拍攝點子，每個附三個分鏡。", "Prompts in seven categories, from food to pets, each with three shots."],
+      cta: { to: "/community", label: ["看拍攝點子", "Open the idea board"] },
+    },
+  },
+  {
+    key: "creators",
+    label: ["創作者", "For creators"],
+    match: path => path === "/creators" || path === "/earn",
+    groups: [
+      { title: ["開始", "Get started"], items: [
+        { to: "/creators", label: ["創作者總覽", "Creators overview"] },
+        { to: "/creators", hash: "a-c-flow", label: ["如何運作", "How it works"] },
+        { to: "/creators", hash: "a-c-promise", label: ["我們的承諾", "Our commitments"] },
+      ] },
+      { title: ["支援", "Support"], items: [
+        { to: "/creators", hash: "a-c-faq", label: ["創作者常見問題", "Creator FAQ"] },
+        { to: "/login", label: ["創作者登入", "Creator sign-in"] },
+      ] },
+    ],
+    feature: {
+      title: ["加入 KOCmax", "Join KOCmax"],
+      body: ["不用先連接社交帳號，由第一個任務開始。", "No social account needed to start. Begin with your first mission."],
+      cta: { to: "/creator/login", search: SIGNUP, label: ["加入社群", "Join the community"] },
+      secondary: { to: "/login", label: ["登入", "Sign in"] },
+    },
+  },
   {
     key: "brands",
     label: ["品牌合作", "For brands"],
@@ -26,12 +69,12 @@ export const SITE_MENU: Section[] = [
       { title: ["服務", "Services"], items: [
         { to: "/brands", label: ["品牌合作總覽", "Brands overview"] },
         { to: "/brands", hash: "a-b-services", label: ["合作方案", "What we run"] },
-        { to: "/brands", hash: "a-b-types", label: ["創作者類型", "Creator types"] },
         { to: "/packages", label: ["活動套餐", "Campaign packages"] },
+        { to: "/brands", hash: "a-b-types", label: ["創作者類型", "Creator types"] },
       ] },
       { title: ["合作方式", "Working with us"], items: [
         { to: "/brands", hash: "a-b-process", label: ["合作流程", "How a campaign runs"] },
-        { to: "/brands", hash: "a-b-compare", label: ["常見難題", "Common problems"] },
+        { to: "/", hash: "a-trust", label: ["信任與合規", "Trust and compliance"] },
         { to: "/brands", hash: "a-b-faq", label: ["品牌常見問題", "Brand FAQ"] },
         { to: "/brand", label: ["品牌工作區", "Brand workspace"] },
       ] },
@@ -42,52 +85,12 @@ export const SITE_MENU: Section[] = [
       cta: { to: "/contact", label: ["聯絡我們", "Contact us"] },
     },
   },
-  {
-    key: "creators",
-    label: ["創作者", "For creators"],
-    match: path => path === "/creators",
-    groups: [
-      { title: ["開始", "Get started"], items: [
-        { to: "/creators", label: ["創作者總覽", "Creators overview"] },
-        { to: "/creators", hash: "a-c-flow", label: ["如何運作", "How it works"] },
-        { to: "/creators", hash: "a-c-levels", label: ["創作者等級", "Creator levels"] },
-        { to: "/creators", hash: "a-c-promise", label: ["我們的承諾", "Our commitments"] },
-      ] },
-      { title: ["學習及支援", "Learn and support"], items: [
-        { to: "/creators", hash: "a-c-academy", label: ["創作者學院", "Creator Academy"] },
-        { to: "/creators", hash: "a-c-faq", label: ["創作者常見問題", "Creator FAQ"] },
-        { to: "/login", label: ["創作者登入", "Creator sign-in"] },
-      ] },
-    ],
-    feature: {
-      title: ["免費加入 KOCmax", "Join KOCmax for free"],
-      body: ["不用先連接社交帳號，由第一個任務開始。", "No social account needed to start. Begin with your first mission."],
-      cta: { to: "/creator/login", search: SIGNUP, label: ["免費加入", "Join for free"] },
-      secondary: { to: "/login", label: ["登入", "Sign in"] },
-    },
-  },
-  {
-    key: "resources",
-    label: ["資源", "Resources"],
-    match: path => path === "/playbooks" || path === "/stories",
-    groups: [
-      { title: ["學習", "Learn"], items: [
-        { to: "/playbooks", label: ["行業打法", "Industry playbooks"] },
-        { to: "/stories", label: ["過往作品", "Selected work"] },
-      ] },
-      { title: ["關於 Adfocate", "About Adfocate"], items: [
-        { to: "/", hash: "a-verify", label: ["我們核實甚麼", "What we verify"] },
-        { to: "/", hash: "a-trust", label: ["信任與合規", "Trust and compliance"] },
-        { to: "/legal/terms", label: ["服務條款", "Terms"] },
-        { to: "/legal/privacy", label: ["私隱政策", "Privacy"] },
-      ] },
-    ],
-    feature: {
-      title: ["按行業的創作者打法", "Creator playbooks by industry"],
-      body: ["美妝、餐飲等行業的活動格式及創作者切入點。", "Campaign formats and creator angles for beauty, food and more."],
-      cta: { to: "/playbooks", label: ["查看行業打法", "See playbooks"] },
-    },
-  },
+];
+
+/** Top-level links without a panel. */
+const PLAIN_LINKS: Item[] = [
+  { to: "/stories", label: ["過往合作", "Our work"] },
+  { to: "/contact", label: ["聯絡我們", "Contact"] },
 ];
 
 function MenuLink({ item, tx, className, onNavigate }: { item: Item; tx: (zh: string, en: string) => string; className?: string; onNavigate: () => void }) {
@@ -122,7 +125,10 @@ export function SiteMegaMenu({ signedIn }: { signedIn: boolean }) {
 
   const account = signedIn
     ? <Link to="/login" className="s-btn s-primary">{tx("進入工作室", "Open studio")}</Link>
-    : <Link to="/login" className="s-btn s-primary">{tx("登入", "Sign in")}</Link>;
+    : <>
+      <Link to="/login" className="a-nav-signin">{tx("登入", "Sign in")}</Link>
+      <Link to="/creator/login" search={SIGNUP} className="s-btn s-primary">{tx("加入", "Join")}</Link>
+    </>;
   const active = SITE_MENU.find(section => section.key === open);
 
   return <div className="a-nav" ref={root} onPointerLeave={event => { if (event.pointerType === "mouse") setOpen(null); }}>
@@ -143,10 +149,10 @@ export function SiteMegaMenu({ signedIn }: { signedIn: boolean }) {
             {tx(...section.label)}<ChevronDown size={15} aria-hidden/>
           </button>
         </li>)}
-        <li><Link to="/contact" className={path === "/contact" ? "is-current" : undefined}>{tx("聯絡我們", "Contact")}</Link></li>
+        {PLAIN_LINKS.map(item => <li key={item.to}><Link to={item.to} className={path === item.to ? "is-current" : undefined}>{tx(...item.label)}</Link></li>)}
       </ul>
       <div className="a-nav-actions">
-        <LangToggle/>
+        <LangToggle className="a-lang"/>
         {account}
         <button type="button" className="a-nav-burger" aria-expanded={drawer} aria-controls="a-nav-drawer" onClick={() => setDrawer(!drawer)}>
           {drawer ? <X size={20} aria-hidden/> : <Menu size={20} aria-hidden/>}<span>{tx("選單", "Menu")}</span>
@@ -183,9 +189,9 @@ export function SiteMegaMenu({ signedIn }: { signedIn: boolean }) {
           </div>)}
         </div>}
       </div>)}
-      <Link to="/contact" className="a-drawer-plain" onClick={close}>{tx("聯絡我們", "Contact")}</Link>
+      {PLAIN_LINKS.map(item => <MenuLink key={item.to} item={item} tx={tx} className="a-drawer-plain" onNavigate={close}/>)}
       <div className="s-row">
-        <Link to="/creator/login" search={SIGNUP} className="s-btn s-primary" onClick={close}>{tx("免費加入", "Join for free")}</Link>
+        {!signedIn && <Link to="/creator/login" search={SIGNUP} className="s-btn s-primary" onClick={close}>{tx("加入創作者社群", "Join the community")}</Link>}
         <Link to="/contact" className="s-btn" onClick={close}>{tx("與我們商討合作", "Talk to our team")}</Link>
         <Link to="/login" className="s-btn" onClick={close}>{signedIn ? tx("進入工作室", "Open studio") : tx("登入", "Sign in")}</Link>
       </div>

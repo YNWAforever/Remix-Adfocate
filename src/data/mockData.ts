@@ -422,25 +422,6 @@ export const packages: PackageCard[] = [
 export { playbooks } from "./marketingShowcase";
 export type { Playbook } from "./marketingShowcase";
 
-// ─── STORIES ───
-export type StoryCard = {
-  name: string;
-  industry: string;
-  activation: string;
-  color: string;
-};
-
-export const storyCards: StoryCard[] = [
-  { name: "ETUDE", industry: "Beauty", activation: "Creator beauty looks, KOC product trials, and seasonal launch posts.", color: "pink" },
-  { name: "Dairy Farm", industry: "Retail", activation: "Multi-brand retail creator content with category-driven storytelling.", color: "mint" },
-  { name: "CLAP for Youth@JC", industry: "Community / Youth", activation: "Youth creator advocacy and community awareness mission.", color: "blue" },
-  { name: "KAO", industry: "Personal Care", activation: "KOC product trial and review content for everyday personal care.", color: "yellow" },
-  { name: "Covermark", industry: "Beauty", activation: "Premium beauty creator storytelling with editorial-style content.", color: "lilac" },
-  { name: "Japan Airlines", industry: "Travel", activation: "Travel creator mission with itinerary content, KOC travel stories, and destination inspiration.", color: "blue" },
-  { name: "Acuvue", industry: "Beauty / Personal Care", activation: "Lifestyle creator content blending beauty, fashion, and daily wear stories.", color: "mint" },
-  { name: "Moo Beef Café", industry: "F&B", activation: "Food creator tasting mission with menu features and visit reels.", color: "yellow" },
-];
-
 // ─── ACADEMY TRACKS + RESOURCES (re-exported from marketingShowcase.ts) ───
 export { academyTracks, resources } from "./marketingShowcase";
 export type { AcademyTrack, Resource } from "./marketingShowcase";

@@ -1,6 +1,6 @@
 import { growthRevisionChangeText, growthRevisionDeadlineState, type CreatorGrowthOverview, type GrowthCoachLocale } from "./growthCoach.js";
 
-export type GrowthExperimentGoal = "reviewer_change" | "apply_feedback" | "answer_question" | "clearer_post" | "build_baseline" | "sync_performance" | "verify_social" | "profile_categories" | "approved_work";
+export type GrowthExperimentGoal = "reviewer_change" | "apply_feedback" | "comparison_follow_up" | "answer_question" | "clearer_post" | "build_baseline" | "sync_performance" | "verify_social" | "profile_categories" | "approved_work";
 export type GrowthExperimentOutcome = "better" | "similar" | "unsure";
 export type GrowthExperimentDraft = Readonly<{
   goal: GrowthExperimentGoal;
@@ -27,7 +27,7 @@ export type GrowthExperimentClient = Readonly<{
   undoComplete(input: Readonly<{ brandId: string | null; id: string }>): Promise<GrowthExperimentState>;
 }>;
 
-const GOALS: readonly GrowthExperimentGoal[] = ["reviewer_change", "apply_feedback", "answer_question", "clearer_post", "build_baseline", "sync_performance", "verify_social", "profile_categories", "approved_work"];
+const GOALS: readonly GrowthExperimentGoal[] = ["reviewer_change", "apply_feedback", "comparison_follow_up", "answer_question", "clearer_post", "build_baseline", "sync_performance", "verify_social", "profile_categories", "approved_work"];
 const OUTCOMES: readonly GrowthExperimentOutcome[] = ["better", "similar", "unsure"];
 const LIMIT = { title: 80, action: 280, measure: 240, baseline: 240, checkGuidance: 280, why: 220, reflection: 180 } as const;
 
@@ -163,6 +163,35 @@ export function suggestGrowthExperiments(overview: CreatorGrowthOverview, locale
       baseline: tx(`Latest review: ${latest.missionTitle}, ${latest.status}${latest.rating ? `, rating ${latest.rating}/5` : ""}.`, `最近評語來自「${latest.missionTitle}」，狀態 ${latest.status}${latest.rating ? `，評分 ${latest.rating}/5` : ""}。`),
       checkGuidance: tx("Check each point before submitting, then compare the next review with this one. Do not add claims the reviewer did not ask for.", "提交前逐項核對，之後比較下一次審核結果，唔好加入評語冇要求嘅承諾。"),
     }, tx("A written reviewer note is available on your latest reviewed mission.", "最近已審核任務附有一段書面品牌評語。"));
+  }
+
+  const comparison = featured?.comparison;
+  if (comparison && comparison.latest.interactions !== comparison.previous.interactions) {
+    const latestInteractions = comparison.latest.interactions;
+    const previousInteractions = comparison.previous.interactions;
+    const higher = latestInteractions > previousInteractions;
+    add({
+      goal: "comparison_follow_up",
+      title: higher
+        ? tx("Test whether the recent lift holds", "測試近期升幅可否延續")
+        : tx("Test one change from your earlier posts", "試一個之前貼文嘅做法"),
+      action: higher
+        ? tx("Publish one more post using a format and topic close to your latest three. Keep everything else you normally do the same, then compare it with the latest-three median.", "用同最近三篇相近嘅格式同主題再發佈一篇貼文。其他平時做法保持一樣，之後同最近三篇嘅中位數比較。")
+        : tx("Compare your latest three posts with the three before them. Pick one specific difference you can describe, such as the opening or format. Apply only that change to your next post and keep the rest similar.", "對照最近三篇同之前三篇貼文，揀一個你講得出嘅具體分別，例如開場或格式。下一篇只試呢一個改動，其餘保持相近。"),
+      measure: tx(
+        `Compare visible likes and comments on the next post with the latest-three median of ${latestInteractions} interactions.`,
+        `比較下一篇貼文嘅公開讚好同留言，同最近三篇嘅中位數 ${latestInteractions} 次互動。`,
+      ),
+      baseline: tx(
+        `Latest 3 posts: median ${latestInteractions} interactions. Previous 3: ${previousInteractions}.`,
+        `最近 3 篇嘅中位數係 ${latestInteractions} 次互動，之前 3 篇係 ${previousInteractions} 次。`,
+      ),
+      checkGuidance: higher
+        ? tx("Check after the next post has had a similar amount of time to collect reactions. Six posts alone do not show what caused the change, so treat this as a replication test.", "等新貼文經過同之前貼文相若嘅時間先比較。單靠六篇貼文未能確定原因，呢個只係重複驗證。")
+        : tx("Check after the next post has had a similar amount of time to collect reactions. Keep the rest similar so the single change is easier to compare. A higher or lower result does not prove the change caused it.", "等新貼文經過同之前貼文相若嘅時間先比較。其餘保持相近，等單一改動更容易比較。無論高低，都唔代表一定係呢個改動造成。"),
+    }, higher
+      ? tx("Your latest three posts had a higher median of public interactions than the previous three.", "最近三篇貼文嘅公開互動中位數高過之前三篇。")
+      : tx("Your latest three posts had a lower median of public interactions than the previous three.", "最近三篇貼文嘅公開互動中位數低過之前三篇。"));
   }
 
   if (featured && performance.state === "pattern") add({

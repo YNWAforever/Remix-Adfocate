@@ -1,149 +1,178 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { communityIdeas } from "@/data/communityIdeas";
+import { credentialCases } from "@/data/credentialCases";
+import { REWARD_TIMING } from "@/data/creatorTerms";
+import { localized } from "@/data/legacyAdfocateContent";
+import { useI18n } from "@/lib/i18n";
+import { LEVELS } from "@/lib/levels";
+import { PeopleHero } from "./IdeaFinder";
+import { Phrases } from "./SitePieces";
+import { StockNote, StockPhoto } from "./StockPhoto";
 import { useStudioText } from "./StudioPrimitives";
+import { WhatsappLink } from "./WhatsappLink";
+import "./adfocate-community.css";
+
+const SIGNUP = { mode: "signup", next: "/creator" } as const;
+const THREADS_IDEA = communityIdeas.find(idea => idea.format === "Threads")!;
 
 /**
- * Adfocate company home (replaces www.adfocate.com).
- * Copy follows the Adfocate Website Mockup and Brand Guideline v1.5:
- * no guaranteed reach/ROI, no unsourced figures, no client names or logos,
- * Hong Kong as the operating base, KOCmax subordinate to Adfocate.
+ * Adfocate home: the creator community first, the trust record right behind it.
+ * Copy follows Brand Guideline v1.5: no guaranteed reach/ROI, no unsourced figures, no client or
+ * creator names, KOCmax subordinate to Adfocate. Nothing here may stand in for a real creator:
+ * no personas, handles, quotes, follower counts or sample posts presented as real. Photos are
+ * anonymous illustrations and stay labelled as such (src/data/stockPhotos.ts).
  */
 export function AdfocateHome() {
   const tx = useStudioText();
-  const services = [
-    ["01", "YouTube", tx("Shorts 與長片", "Shorts and long-form"), tx("Shorts 與長片創作者合作，交付廣告就緒成片、必要披露及授權文件。", "Shorts and long-form creator campaigns, delivered ad-ready with required disclosures and licensing.")],
-    ["02", "Instagram", tx("短片與 Feed", "Reels and Feed"), tx("短片與 Feed 創作者內容策劃與製作，強調品牌安全與清晰授權。", "Reels and Feed content, planned and produced with clear licensing and brand safety.")],
-    ["03", "Threads", tx("對話式內容", "Conversational"), tx("適合需要快速、對話式內容的品牌檔期，仍保留人工把關與品牌審批。", "Fast, conversational brand moments, with human QA and formal approval before publishing.")],
-    ["04", "KOCmax", tx("大規模 KOC", "KOC at scale"), tx("Adfocate 使用 KOCmax 管理大規模 KOC 合作：配對、簡報、製作、質檢及成效分析。", "Adfocate uses KOCmax to run larger KOC campaigns: matching, briefing, production, quality checks and reporting.")],
-  ] as const;
-  const steps = [
-    [tx("創作者配對", "Creator matching"), tx("按受眾契合度為先，為品牌配對合適創作者。", "We match creators by audience fit before follower counts."), tx("香港團隊", "Hong Kong team")],
-    [tx("創意簡報", "Creative brief"), tx("向創作者提供清晰的創意簡報與品牌要求。", "Creators receive a clear brief and brand requirements."), tx("香港團隊", "Hong Kong team")],
-    [tx("製作質檢", "Production QA"), tx("創作者製作內容，香港團隊進行製作質檢。", "Creators produce; our Hong Kong team runs quality checks."), tx("香港團隊", "Hong Kong team")],
-    [tx("授權交接", "Licensed handover"), tx("向品牌與原有媒體夥伴交付授權素材，即收即用。", "Licensed assets are handed to the brand and its media partners, ready to use."), "Adfocate"],
-  ] as const;
+  const { t, lang } = useI18n();
   const trust = [
-    [tx("廣告披露", "Ad disclosure"), tx("付費合作內容須清楚標示 #ad 或「廣告」。", "Paid partnerships are clearly labelled #ad or 「廣告」.")],
-    [tx("授權交接", "Licensing"), tx("從製作質檢到授權交接的完整流程，交付即收即用的授權素材。", "A complete flow from production QA to licensed handover, with ready-to-use assets.")],
-    [tx("品牌安全", "Brand safety"), tx("內容策劃與製作強調品牌安全、授權清晰與可核實的合作紀錄。", "Planning and production put brand safety, clear rights and verifiable records first.")],
-    [tx("PDPO 資料隔離", "PDPO data isolation"), tx("同屬 FIMMICK 生態圈，並不表示可自動共用創作者資料、受眾數據或 CRM 紀錄。Adfocate 及 KOCmax 與 FIMMICK 旗下 AI Creator Studio 保持業務與資料嚴格隔離。", "Belonging to the FIMMICK ecosystem does not mean automatic sharing of creator, audience or CRM data. Adfocate and KOCmax stay strictly isolated from FIMMICK’s AI Creator Studio.")],
-  ] as const;
-  const verify = [
-    [tx("創作者帳號", "Creator accounts"), tx("L2 或以上的任務，只開放給已驗證社交帳號的創作者。", "Missions at L2 and above are open only to creators with a verified social handle.")],
-    [tx("每份作品", "Every submission"), tx("由香港團隊人工審核，需要修改時會說明原因。", "Reviewed by our Hong Kong team, with reasons given when changes are needed.")],
-    [tx("發布證明", "Proof of publication"), tx("創作者須提交發布證明，團隊逐一核對。", "Creators submit proof that posts went live, and our team checks each one.")],
-    [tx("獎勵記錄", "Rewards"), tx("作品通過審核及核實後，獎勵才會記錄。", "Rewards are recorded only after work is approved and verified.")],
+    [tx("合作披露", "Disclosure"), tx("付費或獲贈產品的帖文，一律標示 #ad 或「廣告」。", "Paid and gifted posts are labelled #ad or 廣告.")],
+    [tx("授權清晰", "Licensing"), tx("素材的使用範圍在合作前講明，交付時附上授權文件。", "Usage rights are agreed up front and delivered with the assets.")],
+    [tx("人工審核", "Human review"), tx("每份作品由香港團隊覆核；需要修改時，會說明原因。", "Our Hong Kong team reviews every submission and gives reasons when something needs to change.")],
+    [tx("發佈證明", "Proof of publication"), tx("創作者提交發佈證明，團隊逐一核對。", "Creators submit proof that posts went live, and our team checks each one.")],
+    [tx("資料隔離", "Data isolation"), tx("創作者、受眾及 CRM 資料不會自動與 FIMMICK 集團其他業務共用，並與 AI Creator Studio 嚴格隔離。", "Creator, audience and CRM data is not automatically shared across FIMMICK, and stays strictly isolated from its AI Creator Studio.")],
   ] as const;
 
   return <div className="a-home">
-    <section className="a-hero" aria-labelledby="a-hero-title">
-      <span className="a-disc" aria-hidden/><span className="a-ring" aria-hidden/>
+    <PeopleHero>
+      <h1 id="a-hero-title">{tx("下一條片，", "What will you")}<br/>{tx("拍甚麼？", "make next?")}</h1>
+      <p>{tx("Adfocate 連繫香港創作者與品牌，一起在 YouTube、Instagram 及 Threads 創作。我們重視受眾契合度，先於粉絲數字。", "Adfocate brings Hong Kong creators and brands together on YouTube, Instagram and Threads. We look for fit over followers.")}</p>
+      <div className="s-row">
+        <Link className="s-btn s-primary" to="/creator/login" search={SIGNUP}>{tx("加入創作者社群", "Join the community")}<ArrowRight size={17} aria-hidden/></Link>
+        <Link className="s-btn" to="/brands">{tx("我是品牌", "I’m a brand")}</Link>
+      </div>
+    </PeopleHero>
+
+    <section className="ac-facts" aria-label={tx("創作者最想知道的事", "What creators ask first")}>
+      <div><h2>{tx("沒有粉絲門檻", "No follower minimum")}</h2><p>{tx("粉絲多少都可以加入，由 L0 及 L1 任務開始。", "Join with any following and start with L0 and L1 missions.")}</p></div>
+      <div><h2>{tx(`${REWARD_TIMING.zh}發放獎勵`, `Rewards ${REWARD_TIMING.en}`)}</h2><p>{tx("由作品通過審核及核實起計。", "Counted from when your work is approved and verified.")}</p></div>
+      <div><h2>{tx("有問題，直接問", "Questions? Just ask")}</h2><p>{tx("香港團隊會回覆你。", "Our Hong Kong team will get back to you.")}</p>
+        <WhatsappLink topic="creator" className="ac-text-link"/><Link to="/contact" search={{ topic: "creator" }} className="ac-text-link">{tx("聯絡我們", "Contact us")}<ArrowRight size={16} aria-hidden/></Link>
+      </div>
+    </section>
+
+    <section className="a-section" aria-labelledby="a-formats">
       <div className="a-wrap">
-        <span className="a-hero-rule" aria-hidden/>
-        <h1 id="a-hero-title">{tx("香港創作者及 KOL 營銷，", "Hong Kong creator and KOL marketing,")}<br/><em>{tx("受眾契合度先於粉絲數字。", "fit over followers.")}</em></h1>
-        <p>{tx("Adfocate 是 FIMMICK 集團旗下的香港創作者及 KOL 營銷品牌。我們以可管理的工作流程與可核實的成效，協助品牌在香港推進 YouTube、Instagram 與 Threads 創作者合作。", "Adfocate is the Hong Kong creator and KOL marketing brand of the FIMMICK group. We help brands run compliant, measurable creator campaigns on YouTube, Instagram and Threads.")}</p>
-        <div className="s-row">
-          <Link className="s-btn s-primary" to="/contact">{tx("與我們商討合作", "Talk to our team")}<ArrowRight size={17} aria-hidden/></Link>
-          <Link className="s-btn" to="/creators">{tx("我是創作者", "I’m a creator")}</Link>
+        <h2 id="a-formats" className="a-title"><Phrases>{tx("為觀看、滑動和回覆而創作", "Made for how people watch, scroll and reply")}</Phrases></h2>
+        <div className="ac-formats">
+          <article>
+            <div className="ac-frame video" aria-hidden><StockPhoto id="street" focus="50% 1%" sizes="(max-width: 767px) 100vw, 560px"/></div>
+            <h3>YouTube</h3><p>{tx("Shorts 與長片合作，交付可直接用作廣告的成片。", "Shorts and long-form, delivered ad-ready.")}</p>
+          </article>
+          <article>
+            <div className="ac-frame reel" aria-hidden><StockPhoto id="home-filming" sizes="260px"/></div>
+            <h3>Instagram</h3><p>{tx("Reels 與 Feed，由策劃到製作。", "Reels and Feed, planned and produced.")}</p>
+          </article>
+          <article>
+            <div className="ac-frame post" aria-hidden><p>{localized(THREADS_IDEA.title, lang)}</p><StockPhoto id="cafe-phone" focus="50% 88%" sizes="260px"/></div>
+            <h3>Threads</h3><p>{tx("快速、對話式的內容，同樣由人把關。", "Fast and conversational, still checked by a person.")}</p>
+          </article>
         </div>
-        <span className="a-meta">A FIMMICK Company · FIMMICK 集團旗下</span>
       </div>
     </section>
 
-    <section className="a-section" aria-labelledby="a-services">
-      <div className="a-wrap">
-        <span className="a-kicker">{tx("核心服務", "Core services")}</span>
-        <h2 id="a-services" className="a-title">{tx("YouTube、Instagram、Threads 與 KOCmax", "YouTube, Instagram, Threads and KOCmax")}</h2>
-        <p className="a-lede">{tx("香港團隊負責創作者配對、簡報、製作質檢，並向品牌與媒體夥伴交付授權素材。", "Our Hong Kong team matches creators, briefs them, reviews their work and delivers licensed assets to your brand and media partners.")}</p>
-        <div className="a-cards">{services.map(([n, name, sub, body]) => <article key={n} className={`a-card${n === "04" ? " green" : ""}`}><span className="a-num" aria-hidden>{n}</span><h3>{name}</h3><span className="a-sub">{sub}</span><p>{body}</p></article>)}</div>
-      </div>
-    </section>
-
-    <section className="a-section gray" aria-labelledby="a-process">
-      <div className="a-wrap">
-        <span className="a-kicker">{tx("合作流程", "How we work")}</span>
-        <h2 id="a-process" className="a-title">{tx("從創作者配對到授權交接", "From creator matching to licensed handover")}</h2>
-        <ol className="a-steps">{steps.map(([title, body, owner], i) => <li key={title} className={`a-step${i === steps.length - 1 ? " last" : ""}`}><span className="a-num" aria-hidden>{String(i + 1).padStart(2, "0")}</span><div><h3>{title}</h3><p>{body}</p></div><span className="a-owner">{owner}</span></li>)}</ol>
-      </div>
-    </section>
-
-    <section className="a-section" aria-labelledby="a-hitl">
-      <div className="a-wrap a-hitl">
+    <section className="a-section gray" aria-labelledby="a-levels">
+      <div className="a-wrap ac-grow">
+        <StockPhoto id="sofa-notes" className="ac-photo" focus="42% 3%" sizes="(max-width: 1023px) 100vw, 460px"/>
         <div>
-          <span className="a-kicker green">{tx("人機共治", "Human-in-the-loop")}</span>
-          <h2 id="a-hitl" className="a-title">{tx("AI 輔助，人工審批", "AI assists. People approve.")}</h2>
-          <ul className="a-list">
-            <li>{tx("AI 輔助篩選、整理與草稿。", "AI helps screen, organise and draft.")}</li>
-            <li>{tx("人選、內容、發布、報價與合作承諾，一律由香港團隊覆核，並由負責人作最終批核。", "Creator selection, content, publishing, quotes and commitments are reviewed by our Hong Kong team and approved by the responsible lead.")}</li>
-            <li>{tx("我們不承諾全自動發布，也不保證觸及或投資回報。", "We never promise fully automated publishing, and we do not guarantee reach or ROI.")}</li>
-          </ul>
-        </div>
-        <blockquote className="a-quote">AI prepares the work, your people decide.<span>AI 負責準備，決定權在您的團隊。</span></blockquote>
-      </div>
-    </section>
-
-    <section className="a-section gray" aria-labelledby="a-trust">
-      <div className="a-wrap">
-        <span className="a-kicker">{tx("信任與合規", "Trust and compliance")}</span>
-        <h2 id="a-trust" className="a-title">{tx("披露、授權、品牌安全與資料隔離", "Disclosure, licensing, brand safety and data isolation")}</h2>
-        <table className="a-table"><thead><tr><th scope="col">{tx("項目", "Area")}</th><th scope="col">{tx("說明", "What we do")}</th></tr></thead>
-          <tbody>{trust.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}</tbody></table>
-      </div>
-    </section>
-
-    <section className="a-section" aria-labelledby="a-verify">
-      <div className="a-wrap">
-        <span className="a-kicker green">{tx("我們核實甚麼", "What we verify")}</span>
-        <h2 id="a-verify" className="a-title">{tx("每一步都有紀錄，品牌與創作者都看得清楚", "A record at every step, clear to brands and creators")}</h2>
-        <div className="a-cards">{verify.map(([title, body]) => <article key={title} className="a-card"><h3>{title}</h3><p>{body}</p></article>)}</div>
-        <div className="s-row" style={{ marginTop: 28 }}>
-          <Link className="s-btn" to="/brands">{tx("品牌如何合作", "How brands work with us")}<ArrowRight size={17} aria-hidden/></Link>
-          <Link className="s-btn" to="/creators">{tx("創作者如何加入", "How creators join")}<ArrowRight size={17} aria-hidden/></Link>
+          <h2 id="a-levels" className="a-title"><Phrases>{tx("每個人都由 L0 開始", "Everyone starts at L0")}</Phrases></h2>
+          <p className="a-lede">{tx("KOCmax 是 Adfocate 的創作者網絡。你先看清楚任務的要求、截止日期、名額及獎勵，再決定是否參加。作品通過審核會增加經驗值，累積足夠便會升級；由 L2 開始，亦要驗證一個社交帳號。", "KOCmax is Adfocate’s creator network. You see a mission’s requirements, deadline, places and reward before you join. Approved work earns XP, and enough XP moves you up. From L2 you also verify one social account.")}</p>
+          <ol className="ac-levels">
+            {LEVELS.map(level => <li key={level.id}><strong>{level.id}</strong><span>{t(level.labelKey)}</span><small>{level.xpRequired.toLocaleString("en")} XP</small></li>)}
+          </ol>
+          <Link className="s-btn" to="/creators" hash="a-c-levels">{tx("了解升級方法", "How levels work")}<ArrowRight size={17} aria-hidden/></Link>
         </div>
       </div>
     </section>
 
-    <section className="a-section" aria-labelledby="a-creators">
-      <div className="a-wrap">
-        <div className="a-creator">
+    <section className="a-section" aria-labelledby="a-trust">
+      <div className="a-wrap ac-trust">
+        <div className="ac-trust-lead">
           <div>
-            <span className="a-kicker">KOCmax</span>
-            <h2 id="a-creators">{tx("香港創作者：在 KOCmax 工作室接任務", "Creators: take on missions in the KOCmax studio")}</h2>
-            <p className="a-lede">{tx("KOCmax 是 Adfocate 管理大規模 KOC 合作的工作流程。選任務、整理簡報、提交作品，經人工審核及核實後才記錄獎勵。", "KOCmax is Adfocate’s workflow for KOC campaigns at scale. Pick a mission, plan a brief and submit your work. Rewards are recorded only after human review and verification.")}</p>
-            <div className="s-row" style={{ marginTop: 20 }}>
-              <Link className="s-btn s-primary" to="/creator/login" search={{ mode: "signup", next: "/creator" }}>{tx("加入創作者工作室", "Join the creator studio")}<ArrowRight size={17} aria-hidden/></Link>
-              <Link className="s-btn" to="/login">{tx("登入", "Sign in")}</Link>
-            </div>
+          <h2 id="a-trust" className="a-title"><Phrases>{tx("一起創作，由人把關", "Made together, checked by people")}</Phrases></h2>
+          <p className="a-lede">{tx("創作者用自己的語氣拍攝，香港團隊核對內容、事實及披露。要求先交草稿的任務，獲批後才會發佈。我們不保證觸及或投資回報。", "Creators film in their own voice, and our Hong Kong team checks the content, the facts and the disclosure. When a mission asks for a draft first, it goes live only after approval. We do not guarantee reach or ROI.")}</p>
           </div>
-          <div className="a-creator-points">
-            <div><strong>{tx("清楚的任務", "Clear missions")}</strong>{tx("要求、時間與獎勵一目了然。", "Requirements, timing and rewards up front.")}</div>
-            <div><strong>{tx("人工審核", "Human review")}</strong>{tx("每份作品由香港團隊覆核。", "Every submission is reviewed by our Hong Kong team.")}</div>
-            <div><strong>{tx("由你決定分享", "You choose what to share")}</strong>{tx("不用先連接社交帳號。", "No social account connection required to start.")}</div>
+          <blockquote className="ac-line">{tx("AI 負責準備，決定權在您的團隊。", "AI prepares the work, your people decide.")}</blockquote>
+        </div>
+        <dl className="ac-lines">{trust.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      </div>
+    </section>
+
+    <section className="a-section gray" aria-labelledby="a-work">
+      <div className="a-wrap">
+        <div>
+          <h2 id="a-work" className="a-title"><Phrases>{tx("我們為品牌做過的合作", "What we’ve run for brands")}</Phrases></h2>
+          <p className="a-lede">{tx("未經客戶授權，我們不會公開品牌名稱。", "We don’t name clients without their permission.")}</p>
+        </div>
+        <CaseList/>
+        <ul className="ac-scope" aria-label={tx("服務範圍", "What we do")}>
+          <li><strong>{tx("KOL 營銷", "KOL marketing")}</strong>Instagram, Facebook, YouTube</li>
+          <li><strong>{tx("KOC 營銷", "KOC marketing")}</strong>Threads</li>
+          <li><strong>{tx("廣告策略", "Advertising strategy")}</strong>{tx("及成效監察", "and performance monitoring")}</li>
+        </ul>
+      </div>
+    </section>
+
+    <section className="a-section" aria-label={tx("開始合作", "Get started")}>
+      <div className="a-wrap ac-doors">
+        <div className="photo">
+          <div>
+            <h2>{tx("有想拍的內容？", "Ready to make something?")}</h2>
+            <p>{tx("選好你的內容類別，由第一個任務開始。不用先連接社交帳號。", "Pick your categories and start with one mission. No social account connection needed.")}</p>
+            <Link className="s-btn s-primary" to="/creator/login" search={SIGNUP}>{tx("加入 KOCmax", "Join KOCmax")}<ArrowRight size={17} aria-hidden/></Link>
           </div>
+          <StockPhoto id="desk-earbuds" focus="50% 6%" sizes="(max-width: 767px) 100vw, 340px"/>
+        </div>
+        <div>
+          <h2>{tx("正在籌備創作者活動？", "Planning a creator campaign?")}</h2>
+          <p>{tx("告訴我們類別、平台及時間，我們會提出創作者名單。", "Tell us the category, channels and timing, and we’ll propose a shortlist.")}</p>
+          <div className="s-row"><Link className="s-btn" to="/contact">{tx("與我們商討合作", "Talk to our team")}<ArrowRight size={17} aria-hidden/></Link><WhatsappLink topic="brand"/></div>
         </div>
       </div>
+      <div className="a-wrap"><StockNote/></div>
     </section>
   </div>;
 }
+
+/** Past work, clients unnamed. Shared by the home page and /stories. */
+export function CaseList() {
+  const { lang } = useI18n();
+  return <ul className="ac-cases">{credentialCases.map(item => <li key={item.id}>
+    <h3>{localized(item.client, lang)}</h3><p>{localized(item.work, lang)}</p>
+  </li>)}</ul>;
+}
+
+const FOOTER_LINKS = [
+  [["社群", "Community"], [["/community", "拍攝點子", "Idea board"], ["/creators", "創作者", "For creators"], ["/playbooks", "行業打法", "Playbooks"]]],
+  [["品牌", "Brands"], [["/brands", "品牌合作", "For brands"], ["/packages", "活動套餐", "Packages"], ["/stories", "過往合作", "Our work"]]],
+  [["登入", "Sign in"], [["/login", "創作者", "Creators"], ["/brand", "品牌工作區", "Brand workspace"], ["/admin", "營運入口", "Staff"]]],
+] as const;
 
 /** Mode B close + company information (Brand Guideline v1.5 p.28). */
 export function AdfocateFooter() {
   const tx = useStudioText();
   return <footer className="a-close" aria-label={tx("聯絡及公司資料", "Contact and company information")}>
-    <span className="a-disc" aria-hidden/><span className="a-ring" aria-hidden/>
     <div className="a-wrap">
-      <img src="/brand/adfocate-logo-white.png" alt="Adfocate" width={180} height={46} style={{ width: 180, height: "auto" }}/>
-      <h2>{tx("期待與您展開合作", "Let’s work together")}</h2>
-      <div className="a-contact">
+      <div className="ac-foot">
+        <div className="ac-foot-brand">
+          <img src="/brand/adfocate-logo-white.png" alt="Adfocate" width={180} height={46} style={{ width: 180, height: "auto" }}/>
+          <strong>A FIMMICK Company</strong>
+          <p>{tx("Adfocate 是 FIMMICK 旗下品牌。FIMMICK 是企業級 AI 產品與平台公司，旗下姊妹品牌包括 Kinnso、50 Add Oil、Eldage 及 FIMMICK CRM。", "Adfocate is part of FIMMICK, an enterprise AI product-and-platform company. FIMMICK’s sister brands include Kinnso, 50 Add Oil, Eldage and FIMMICK CRM.")}</p>
+        </div>
+        <nav className="ac-foot-links" aria-label={tx("頁尾連結", "Footer links")}>
+          {FOOTER_LINKS.map(([[zh, en], links]) => <div key={en}><strong>{tx(zh, en)}</strong>
+            {links.map(([to, linkZh, linkEn]) => <Link key={to} to={to}>{tx(linkZh, linkEn)}</Link>)}
+          </div>)}
+        </nav>
+      </div>
+      <div className="a-contact ac-foot">
         <div><strong>{tx("香港辦公室", "Hong Kong office")}</strong>{tx("香港鰂魚涌英皇道979號太古坊多盛大廈3樓 BLUEPRINT 0352-0353室", "Room 0352-0353, BLUEPRINT, 3/F Dorset House Taikoo Place, 979 King's Road, Quarry Bay, Hong Kong")}</div>
-        <div><strong>{tx("聯絡", "Contact")}</strong><a href="mailto:business@adfocate.com">business@adfocate.com</a><br/><a href="tel:+85236225388">+852 3622 5388</a></div>
-        <div><strong>{tx("網站", "Web")}</strong>www.adfocate.com<br/>A FIMMICK Company · FIMMICK 集團旗下</div>
+        <div><strong>{tx("聯絡", "Contact")}</strong><a href="mailto:business@adfocate.com">business@adfocate.com</a><br/><a href="tel:+85236225388">+852 3622 5388</a><WhatsappLink topic="brand" className="ac-foot-whatsapp" showNumber/></div>
       </div>
       <div className="a-legal">
-        <span>© 2026 Fimmick Limited · A FIMMICK Company</span>
-        <nav aria-label={tx("頁尾連結", "Footer links")}>
-          {([["/creators", "創作者", "Creators"], ["/brands", "品牌合作", "Brands"], ["/contact", "聯絡我們", "Contact"], ["/legal/terms", "服務條款", "Terms"], ["/legal/privacy", "私隱政策", "Privacy"], ["/brand", "品牌入口", "Brand workspace"], ["/admin", "營運入口", "Staff"]] as const).map(([to, zh, en]) => <Link key={to} to={to}>{tx(zh, en)}</Link>)}
-        </nav>
+        <span>© 2026 Fimmick Limited</span>
+        <nav aria-label={tx("法律文件", "Legal")}><Link to="/legal/terms">{tx("服務條款", "Terms")}</Link><Link to="/legal/privacy">{tx("私隱政策", "Privacy")}</Link></nav>
       </div>
     </div>
   </footer>;

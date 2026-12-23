@@ -23,7 +23,6 @@ function PlaybooksPage() {
   return (
     <div className="s-public-main s-stack">
       <section className="s-stack">
-        <span className="s-tag mint">📘 {tx("創作指南 · PLAYBOOKS", "Playbooks")}</span>
         <h1>{tx("行業打法，整理成 Playbook。", "Industry plays, filed as playbooks.")}</h1>
         <p>
           {tx(

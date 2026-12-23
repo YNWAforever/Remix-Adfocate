@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Gift, GraduationCap, Target } from "lucide-react";
+import { REWARD_TIMING } from "@/data/creatorTerms";
 import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
 
 export const Route = createFileRoute("/_site/earn")({
@@ -7,16 +8,16 @@ export const Route = createFileRoute("/_site/earn")({
 });
 
 const ENTRY_POINTS = [
-  { icon: "🎯", zh: "任務", en: "Missions", detailZh: "瀏覽品牌任務，按簡報創作並提交成果。", detailEn: "Browse brand missions, create from the brief and submit your work.", to: "/creator/missions" },
-  { icon: "🎁", zh: "獎賞", en: "Rewards", detailZh: "用任務賺到的積分兌換現金券及禮品。", detailEn: "Spend the points you earn on vouchers and gifts.", to: "/creator/rewards" },
-  { icon: "🎓", zh: "學院", en: "Academy", detailZh: "免費課程及指南，幫你準備第一個任務。", detailEn: "Free courses and guides to get you ready for your first mission.", to: "/creator/academy" },
+  { icon: Target, zh: "任務", en: "Missions", detailZh: "瀏覽品牌任務，按簡報創作並提交成果。", detailEn: "Browse brand missions, create from the brief and submit your work.", to: "/creator/missions" },
+  { icon: Gift, zh: "獎賞", en: "Rewards", detailZh: "用任務賺到的積分兌換現金券及禮品。", detailEn: "Spend the points you earn on vouchers and gifts.", to: "/creator/rewards" },
+  { icon: GraduationCap, zh: "學院", en: "Academy", detailZh: "課程及指南，幫你準備第一個任務。", detailEn: "Courses and guides to get you ready for your first mission.", to: "/creator/academy" },
 ] as const;
 
 const FLOW = [
   ["01", "申請", "Apply", "選擇合適的任務並提交申請。", "Pick a mission that fits and apply."],
   ["02", "創作", "Create", "按簡報製作原創內容。", "Create original work from the brief."],
   ["03", "提交", "Submit", "提交內容或發佈證明，等待審核。", "Submit your work or proof of posting for review."],
-  ["04", "獲得獎賞", "Get rewarded", "審核通過後，獎賞記入你的帳戶。", "Once approved, the reward is added to your account."],
+  ["04", "獲得獎賞", "Get rewarded", `作品核實後 ${REWARD_TIMING.zh}，獎賞記入你的帳戶。`, `The reward is added to your account ${REWARD_TIMING.en} of your work being verified.`],
 ] as const;
 
 const LAYERS = [
@@ -30,7 +31,6 @@ function EarnPage() {
   return (
     <div className="s-public-main s-stack">
       <section className="s-stack">
-        <span className="s-tag mint">💸 {tx("收入方式 · EARN", "Earn")}</span>
         <h1>{tx("讓你的創作，成為收入。", "Turn your content into income.")}</h1>
         <p>
           {tx(
@@ -49,7 +49,7 @@ function EarnPage() {
         <div className="s-card-grid-3">
           {ENTRY_POINTS.map((product) => (
             <article className="s-card s-stack" key={product.en}>
-              <span className="s-task-icon" aria-hidden>{product.icon}</span>
+              <span className="s-task-icon" aria-hidden><product.icon size={20}/></span>
               <h3>{tx(product.zh, product.en)}</h3>
               <p className="s-muted">{tx(product.detailZh, product.detailEn)}</p>
               <Link to={product.to} className="s-btn">{tx("開啟", "Open")}<ArrowRight size={15}/></Link>
@@ -87,10 +87,10 @@ function EarnPage() {
         <div className="s-stack">
           <h2>{tx("由第一個任務開始。", "Start with your first mission.")}</h2>
           <div className="s-row">
-            <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("免費加入", "Join free")}<ArrowRight size={16}/></Link>
+            <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("加入創作者社群", "Join the community")}<ArrowRight size={16}/></Link>
             <Link to="/creator/missions" className="s-btn">{tx("瀏覽任務", "Browse missions")}</Link>
           </div>
-          <small>{tx("免費加入 · 無合約 · 香港", "Free to join · no contract · Hong Kong")}</small>
+          <small>{tx("沒有長期合約", "No long-term contract")}</small>
         </div>
         <Sprout/>
       </section>

@@ -4,7 +4,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { I18nProvider } from "@/lib/i18n";
 import { progressToNext } from "@/lib/levels";
-import { mockCreatorPassport, packages, playbooks, storyCards } from "@/data/mockData";
+import { mockCreatorPassport, packages, playbooks } from "@/data/mockData";
+import { communityIdeas } from "@/data/communityIdeas";
+import { credentialCases } from "@/data/credentialCases";
 import { legacyPlaybookTopics } from "@/data/legacyAdfocateContent";
 import type { AcademyTrack } from "@/lib/academy";
 
@@ -30,6 +32,8 @@ vi.mock("@/lib/queries/kocmax", () => ({ useMe: () => ({ data: h.me }) }));
 vi.mock("@/lib/academy", async (original) => ({ ...(await original<object>()), fetchAcademyTrack: h.fetchTrack }));
 
 import { Route as Home } from "./_site.index";
+import { Route as Community } from "./_site.community";
+import { Route as Stories } from "./_site.stories";
 import { Route as Creators } from "./_site.creators";
 import { Route as Brands } from "./_site.brands";
 import { Route as Earn } from "./_site.earn";
@@ -61,7 +65,7 @@ describe("D14 public promises", () => {
   });
   // Unbuilt features stay off the public site until the product supports them.
   const UNBUILT = /Adfoplace|Copilot|affiliate|commission|live shopping|live commerce|creator (capital|funding)|聯盟|佣金|直播|融資/i;
-  for (const [name, route] of [["home", Home], ["creators", Creators], ["brands", Brands], ["earn", Earn], ["playbooks", Playbooks], ["packages", Packages]] as const) {
+  for (const [name, route] of [["home", Home], ["community", Community], ["stories", Stories], ["creators", Creators], ["brands", Brands], ["earn", Earn], ["playbooks", Playbooks], ["packages", Packages]] as const) {
     for (const lang of ["en", "zh"] as const) it(`${name} (${lang}) mentions only features the product has`, async () => {
       localStorage.setItem("lang", lang);
       const { container } = page(route);
@@ -69,8 +73,28 @@ describe("D14 public promises", () => {
       expect(container.textContent).not.toMatch(UNBUILT);
     });
   }
+  // Brand Guideline v1.5 p.20: no client or creator names without authorisation, and no invented people.
+  const NAMED = /ETUDE|Dairy Farm|牛奶公司|CLAP for Youth|KAO|花王|Covermark|Japan Airlines|Acuvue|Moo Beef|Mannings|萬寧|yuu|Abbott|雅培|Samsung/i;
+  const INVENTED_PEOPLE = /simulated|persona|模擬人物|\.sample\b|@[a-z][\w.]+\b(?<!@adfocate\.com)|\d[\d,.]*\s*[KM]?\+?\s*(creators|followers|members|位創作者|粉絲|會員)/i;
+  for (const [name, route] of [["home", Home], ["community", Community], ["stories", Stories], ["creators", Creators], ["brands", Brands]] as const) {
+    for (const lang of ["en", "zh"] as const) it(`${name} (${lang}) names no client, invents no person and never says "free"`, async () => {
+      localStorage.setItem("lang", lang);
+      const { container } = page(route);
+      await screen.findAllByRole("heading", { level: 1 });
+      expect(container.textContent).not.toMatch(NAMED);
+      expect(container.textContent).not.toMatch(INVENTED_PEOPLE);
+      expect(container.textContent).not.toMatch(/\bfree\b|免費/i);
+      // Photos are anonymous illustrations: our own stock folder, no alt that names anyone, always labelled.
+      const photos = [...container.querySelectorAll("img")];
+      for (const photo of photos) {
+        expect(photo.getAttribute("src")).toMatch(/^\/stock\/[a-z-]+\.webp$/);
+        expect(photo).toHaveAttribute("alt", "");
+      }
+      if (photos.length) expect(container.textContent).toMatch(lang === "en" ? /Not Adfocate creators/ : /並非 Adfocate 創作者/);
+    });
+  }
   it("keeps unbuilt features out of the site's card data, including cards behind Show more", () => {
-    expect(JSON.stringify([packages, playbooks, storyCards, legacyPlaybookTopics])).not.toMatch(UNBUILT);
+    expect(JSON.stringify([packages, playbooks, communityIdeas, credentialCases, legacyPlaybookTopics])).not.toMatch(UNBUILT);
   });
   for (const lang of ["en", "zh"] as const) {
     it(`contact ${lang}: stores nothing, sends only through the visitor's email app, never claims receipt`, async () => {

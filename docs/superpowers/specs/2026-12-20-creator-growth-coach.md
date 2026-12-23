@@ -19,10 +19,11 @@ resubmit** checklist for active reviewer-requested changes is also merged.
 Reflection notes, compact completed-experiment history, one-step outcome undo,
 the in-thread experiment companion, explicit reflection saving into brand memory
 and the editable Sponsor Kit outreach handoff with its draft-only scripted
-working copy and the in-thread reviewer checklist are merged. This branch adds a
-compact comparison of the latest three posts with the previous three. Official
-Muse entitlement, a live adapter, private asset storage and a production review
-UI remain unverified or unimplemented. No external provider is enabled or called.
+working copy, the in-thread reviewer checklist and the compact comparison of the
+latest three posts with the previous three are merged. This branch carries the
+comparison into the editable Growth Experiment suggestions. Official Muse
+entitlement, a live adapter, private asset storage and a production review UI
+remain unverified or unimplemented. No external provider is enabled or called.
 
 ## Product direction
 
@@ -192,7 +193,23 @@ metric or predicts that an action will cause a result. Suggestions are ordered
 by the first current gap or opportunity: active reviewer change, missing social
 verification, creator categories, approved mission proof, limited performance
 baseline, unavailable connected performance, an applicable written reviewer note,
-then a standout or steady performance experiment.
+a fresh six-post comparison, then a standout or steady performance experiment.
+
+When the newest three posts have a higher combined visible-interaction median
+than the preceding three, the comparison suggestion asks the creator to publish
+one more post in a close format and topic and compare it with the latest-three
+median. When the median is lower, it asks the creator to describe one concrete
+difference, such as the opening or format, and apply only that change to the next
+post. Both directions use the exact latest-three median as the starting point.
+The higher-median copy treats the next post as a replication, while the
+lower-median copy describes a single controlled change. Both say that six posts
+do not establish why the comparison differs.
+
+An equal combined-interaction median does not produce a comparison suggestion,
+so the existing standout or steady experiment remains. A stale or incomplete
+comparison never produces one. Higher-priority reviewer, sponsor and baseline
+gaps still come first, and the three-suggestion cap can omit the generic
+standout/steady suggestion when those gaps and a comparison fill all three slots.
 
 Every suggestion includes an editable action of at most 280 characters, what the
 creator will compare, the current starting value, check-back guidance and why the
