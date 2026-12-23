@@ -1,4 +1,4 @@
-import { createFileRoute, useParams } from "@tanstack/react-router";
+import { createFileRoute, Link, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { fetchNewsItem, contentKeys } from "@/lib/content";
 import { Markdown } from "@/components/Markdown";
@@ -20,9 +20,16 @@ function NewsDetail() {
   if (!data && error && !(error instanceof ApiError && error.status === 404)) {
     return <div className="p-4"><RequestFeedback error={error} retry={() => void refetch()} /></div>;
   }
-  if (!data) return <div className="p-4 text-sm">{t("app.news.empty")}</div>;
+  const back = <Link to="/creator/news" className="text-sm underline">{t("common.back")}</Link>;
+  if (!data) return (
+    <div className="flex flex-col items-center gap-4 p-8 text-center">
+      <p role="alert" className="text-sm text-[var(--color-magenta)]">{t("app.news.notFound")}</p>
+      {back}
+    </div>
+  );
   return (
     <article className="mx-auto max-w-2xl space-y-4 p-4">
+      {back}
       {data.item.coverImageUrl && (
         <img
           src={data.item.coverImageUrl}
