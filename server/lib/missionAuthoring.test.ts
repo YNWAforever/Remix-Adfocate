@@ -16,6 +16,12 @@ describe("isValidSlug", () => {
   });
 });
 
+describe("mission authoring input guards", () => {
+  it("treats a non-object JSON body as empty input", () => {
+    expect(validateMission(null as never, "draft").ok).toBe(false);
+  });
+});
+
 describe("suggestSlug", () => {
   it("kebabs the mission type", () => {
     expect(suggestSlug("koc_trial")).toBe("koc-trial");

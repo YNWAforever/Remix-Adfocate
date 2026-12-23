@@ -8,6 +8,8 @@ import {
   getAdminAcademy, createAcademy, updateAcademy, academyAction, academyKeys,
   type AdminAcademyRow, type AcademyKind,
 } from "@/lib/academy";
+import { AdminAuthError } from "@/lib/admin";
+import { useAdminAuth } from "./AdminAuthContext";
 import { CONTENT_KIND_LABELS, CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
 import { AcademyIcon } from "@/components/AcademyIcon";
 
@@ -28,6 +30,7 @@ function editedFields(form: Partial<AdminAcademyRow>, baseline: Partial<AdminAca
 export function AcademyEditor({ id }: { id: string }) {
   const isNew = id === "new";
   const { tx, label } = useAdminText();
+  const { reportAuthError } = useAdminAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [lang, setLang] = useState<"zh" | "en">("zh");
@@ -39,6 +42,9 @@ export function AcademyEditor({ id }: { id: string }) {
     queryKey: academyKeys.adminItem(id), enabled: !isNew,
     queryFn: async () => (await getAdminAcademy(id)).item,
   });
+  useEffect(() => {
+    if (existing.error instanceof AdminAuthError) reportAuthError(existing.error);
+  }, [existing.error, reportAuthError]);
 
   // Seed only when the record identity changes: a background refetch (window focus) must never
   // overwrite the draft the operator is typing into.
@@ -68,12 +74,17 @@ export function AcademyEditor({ id }: { id: string }) {
       if (isNew) navigate({ to: "/admin/academy/$id", params: { id: item.id } });
       else setForm(item);
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const act = useMutation({
     mutationFn: (a: "publish" | "unpublish" | "archive") => academyAction(id, a),
     onSuccess: ({ item }) => { baseline.current = item; setForm(item); qc.invalidateQueries({ queryKey: ["admin", "academy"] }); },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
-  const comparison = useMutation({ mutationFn: () => getAdminAcademy(id) });
+  const comparison = useMutation({
+    mutationFn: () => getAdminAcademy(id),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
+  });
   const busy = save.isPending || act.isPending || comparison.isPending;
   const mutationError = save.error ?? act.error;
   const conflict = save.error && "status" in save.error && save.error.status === 409;

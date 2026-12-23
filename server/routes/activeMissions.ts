@@ -15,6 +15,9 @@ import {
   type DraftSaveInput,
 } from "../lib/activeMission/repo.js";
 import { makeUserClient, serviceClient } from "../lib/supabase.js";
+import { dbError } from "../lib/httpErrors.js";
+
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function proofMutation(idempotencyKey: string | undefined, body: unknown) {
   const input = body && typeof body === "object" && !Array.isArray(body)
@@ -28,7 +31,7 @@ function proofMutation(idempotencyKey: string | undefined, body: unknown) {
 }
 
 function errorResponse(c: Parameters<Parameters<Hono<Env>["onError"]>[0]>[1], error: unknown) {
-  if (error instanceof ActiveMissionError) {
+  if (error instanceof ActiveMissionError && error.code !== "UNKNOWN") {
     const details = error.details && typeof error.details === "object" && !Array.isArray(error.details)
       ? error.details as Record<string, unknown>
       : {};
@@ -37,7 +40,11 @@ function errorResponse(c: Parameters<Parameters<Hono<Env>["onError"]>[0]>[1], er
       statusFor(error.code) as ContentfulStatusCode,
     );
   }
-  return c.json({ error: "Active mission request failed", code: "UNKNOWN" }, 500);
+  // Postgres refuses to compare a malformed id, so no such mission or item exists.
+  if (Object.values(c.req.param()).some((id) => !UUID.test(id))) {
+    return c.json({ error: "Active mission not found", code: "WORKFLOW_NOT_FOUND" }, statusFor("WORKFLOW_NOT_FOUND") as ContentfulStatusCode);
+  }
+  return dbError(c, { message: error instanceof Error ? error.message : String(error) }, "UNKNOWN", 500);
 }
 
 export function createActiveMissionRoutes(injectedRepository?: ActiveMissionRepository) {

@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-router",()=>({useBlocker:(options:{shouldBlockFn:()=>bo
 vi.mock("@/lib/assistantStream",()=>({assistantChatWithFallback:(body:unknown)=>h.chat(body)}));
 vi.mock("@/lib/i18n",()=>({useI18n:()=>({lang:"zh",t:(key:string)=>key})}));
 vi.mock("@/lib/queries/kocmax",()=>({useBalance:()=>({data:{balance:120}}),useUnreadCount:()=>({data:0}),useAssistantChat:()=>({isPending:h.pending,mutateAsync:h.chat}),useMe:()=>({data:{id:"creator-a"}}),useMissions:()=>({data:[]}),useMyMissions:()=>({data:[{id:"submission",creator_workflow_mode:"active_workspace",missions:{title:"Tea"}}]})}));
-vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>h.growth,useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history,nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
+vi.mock("@/lib/studio/queries",()=>({studioKeys:{detail:(id:string)=>[id]},useStudioGrowthOverview:()=>h.growth,useStudioThreads:(...args:unknown[])=>{h.threadArgs.push(args);return {data:{threads:h.history.filter(row=>!args[4]||row.title.includes(String(args[4]))),nextPage:h.nextPage},error:h.historyError,isError:!!h.historyError};},useStudioThread:()=>({data:h.detail,isError:!!h.error,error:h.error,refetch:h.refetch}),useStudioCommand:()=>({mutateAsync:h.mutate,isPending:false}),useRefreshThreadTitle:()=>({mutateAsync:h.title,isPending:h.titlePending})}));
 const brandSupport=vi.hoisted(()=>({ available: true, brands: [] as StudioBrand[] }));
 vi.mock("@tanstack/react-query",()=>({useQueryClient:()=>({invalidateQueries:h.invalidate,setQueryData:vi.fn()}),useQuery:({queryKey}:{queryKey:string[]})=>
   queryKey[1] === "brands" ? {data:{available:brandSupport.available,brands:brandSupport.brands}} :
@@ -210,13 +210,74 @@ it("retries a terminal unknown turn with a fresh request id",async()=>{
   h.chat.mockRejectedValueOnce(new ApiError(503,"provider_outcome_unknown","unknown"));
   h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
   render(<StudioWorkspace threadId="thread"/>);
-  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查 slow skill"}});
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我查 slow skill"}});
   fireEvent.click(screen.getByRole("button",{name:"送出"}));
-  await waitFor(()=>expect(screen.getByRole("button",{name:"重試"})).toBeVisible());
-  fireEvent.click(screen.getByRole("button",{name:"重試"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("今次未能完成。文字已保留，重試會建立新要求。")).toBeVisible();
+  expect(within(log).getByRole("button",{name:"編輯草稿"})).toBeVisible();
+  expect(input).toHaveValue("幫我查 slow skill");
+  fireEvent.click(within(log).getByRole("button",{name:"編輯草稿"}));
+  expect(input).toHaveFocus();
+  fireEvent.click(within(log).getByRole("button",{name:"重試"}));
   await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
   expect(h.chat.mock.calls[1][0]).toMatchObject({message:"幫我查 slow skill"});
   expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("retries a transient reply failure with the same request and keeps the draft",async()=>{
+  h.chat.mockRejectedValueOnce(new ApiError(503,"busy","retry"));
+  h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"保留這段草稿"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText(/暫時未能回覆（busy）/)).toBeVisible();
+  expect(input).toHaveValue("保留這段草稿");
+  fireEvent.click(within(log).getByRole("button",{name:"重試"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
+  expect(h.chat.mock.calls[1][0].client_request_id).toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("offers a retry inside the thread when a reply does not start and clears it on edit",async()=>{
+  h.chat.mockResolvedValueOnce({code:"MODEL_UNAVAILABLE",error:"unavailable"});
+  h.chat.mockResolvedValueOnce({persistence:"saved",request_id:"req-retry",conversation_id:"conversation",answer:"重試後的回覆"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我準備短片"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("未能開始回覆。文字已保留，請再試一次。")).toBeVisible();
+  fireEvent.change(input,{target:{value:"新的方向"}});
+  expect(within(log).queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
+  fireEvent.change(input,{target:{value:"幫我準備短片"}});
+  expect(within(log).queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  await waitFor(()=>expect(h.chat).toHaveBeenCalledTimes(2));
+  expect(h.chat.mock.calls[1][0].client_request_id).not.toBe(h.chat.mock.calls[0][0].client_request_id);
+});
+it("offers a fresh retry after a pending result becomes unknown",async()=>{
+  vi.spyOn(api,"apiFetch").mockResolvedValue({state:"unknown",request_id:"req-check"} as never);
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
+  render(<StudioWorkspace threadId="thread"/>);
+  const input=screen.getByRole("textbox",{name:"繼續討論"});
+  fireEvent.change(input,{target:{value:"幫我查未完成事項"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
+  const log=await screen.findByRole("region",{name:"對話紀錄"});
+  expect(await within(log).findByText("今次未能完成。文字已保留，重試會建立新要求。")).toBeVisible();
+  expect(input).toHaveValue("幫我查未完成事項");
+  expect(within(log).getByRole("button",{name:"重試"})).toBeVisible();
+});
+it("keeps waiting while a checked request is still generating",async()=>{
+  vi.spyOn(api,"apiFetch").mockResolvedValue({state:"generating",persistence:"unknown",request_id:"req-check"} as never);
+  h.chat.mockResolvedValue({persistence:"unknown",request_id:"req-check"});
+  render(<StudioWorkspace threadId="thread"/>);
+  fireEvent.change(screen.getByRole("textbox",{name:"繼續討論"}),{target:{value:"幫我查未完成事項"}});
+  fireEvent.click(screen.getByRole("button",{name:"送出"}));
+  fireEvent.click(await screen.findByRole("button",{name:"查看結果"}));
+  await waitFor(()=>expect(document.body).toHaveTextContent("要求仍在處理，請稍後再查看。"));
+  expect(screen.getByRole("button",{name:"查看結果"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
 });
 it("recovers a streamed error before reservation without checking an undefined identifier",async()=>{
   h.chat.mockResolvedValueOnce({code:"RATE_LIMITED",error:"wait"});
@@ -227,6 +288,7 @@ it("recovers a streamed error before reservation without checking an undefined i
   expect(await screen.findByText("請稍候再送出。文字已保留。")).toBeVisible();
   expect(input).toHaveValue("Give me options");
   expect(screen.queryByRole("button",{name:"查看結果"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"重試"})).not.toBeInTheDocument();
 });
 it("offers a single explicit retry for a terminal stream outcome",async()=>{
   h.chat.mockResolvedValueOnce({code:"provider_outcome_unknown",persistence:"unknown",request_id:"req-ended"});
@@ -864,6 +926,26 @@ it("sends a private selection reference without sending or clearing the chat not
     expect(h.mutate).not.toHaveBeenCalled();
   } finally { cleanup(); restore(); }
 });
+it("does not insert a failed hidden edit instruction into the composer", async () => {
+  const restore = mockStudioDialog();
+  try {
+    const note = renderFollowUps("第一段，保留。\n第二段，改寫。\n第三段，保留。");
+    h.chat.mockRejectedValueOnce(new ApiError(503,"provider_outcome_unknown","unknown"));
+    fireEvent.click(screen.getByRole("button",{name:"局部改寫"}));
+    const source = screen.getByRole("textbox",{name:"選取要改寫的文字"}) as HTMLTextAreaElement;
+    source.focus();
+    const at = source.value.indexOf("第二段");
+    source.setSelectionRange(at,at+3);
+    fireEvent.select(source);
+    fireEvent.change(screen.getByRole("textbox",{name:"想怎樣改？"}),{target:{value:"用更短的句子"}});
+    fireEvent.click(screen.getByRole("button",{name:"改寫成新版本"}));
+    const log = await screen.findByRole("region",{name:"對話紀錄"});
+    expect(await within(log).findByRole("button",{name:"編輯草稿"})).toBeVisible();
+    fireEvent.click(within(log).getByRole("button",{name:"編輯草稿"}));
+    expect(note).toHaveValue("");
+    expect(note).toHaveFocus();
+  } finally { cleanup(); restore(); }
+});
 
 it("collapses and resumes the brief with unsaved sections, undo and composer intact", () => {
   const note=renderFollowUps("開場草稿");
@@ -1447,6 +1529,26 @@ it("shows the active brand and the latest thread on the welcome screen",()=>{
   expect(screen.getByText("1 個記憶")).toBeInTheDocument();
   expect(screen.getAllByText("Weekend café").length).toBeGreaterThan(0);
   expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=thread-9");
+});
+it("keeps the latest chat on the welcome while the history is searched",async()=>{
+  h.history=[{id:"latest",title:"Weekend café"},{id:"older",title:"Reels plan"}];
+  render(<StudioWorkspace/>);
+  fireEvent.change(screen.getByRole("searchbox",{name:"搜尋對話"}),{target:{value:"Reels"}});
+  await waitFor(()=>expect(h.threadArgs.at(-1)?.[4]).toBe("Reels"),{timeout:1500});
+  expect(screen.getByRole("link",{name:"繼續"})).toHaveAttribute("href","/creator?c=latest");
+});
+it("offers no brand setup when brand profiles are unavailable",()=>{
+  brandSupport.available=false;
+  render(<StudioWorkspace/>);
+  expect(screen.queryByRole("button",{name:"設定你的品牌"})).not.toBeInTheDocument();
+});
+it("sets up the creator's own unnamed brand instead of adding another",()=>{
+  const restoreDialog=mockStudioDialog();
+  try {
+    render(<StudioWorkspace/>);
+    fireEvent.click(screen.getByRole("button",{name:"設定你的品牌"}));
+    expect(screen.getByRole("dialog",{name:"設定 · 我的品牌"})).toBeInTheDocument();
+  } finally { restoreDialog(); }
 });
 it("searches all chats through the active brand and retains the query while paging",async()=>{
   h.history=Array.from({length:6},(_,index)=>({id:`thread-${index}`,title:`Chat ${index}`}));

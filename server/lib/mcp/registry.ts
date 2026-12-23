@@ -228,7 +228,7 @@ export async function runFencedMcpTool(
   run: () => Promise<string>,
 ): Promise<{ result: string; outcome: string }> {
   const result = await run();
-  const outcome = result.startsWith("error:") ? result.slice(7, 40) : "ok";
+  const outcome = result.startsWith("error:") ? result.split("\n", 1)[0].slice(7, 40) : "ok";
   if (!state.serverId) return { result, outcome };
   if (await hasLiveConsent(store, state.serverId, state.creatorId, state.workspaceId)) return { result, outcome };
   return { result: "error: consent_revoked", outcome: "consent_revoked" };

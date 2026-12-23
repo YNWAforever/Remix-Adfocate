@@ -128,6 +128,7 @@ describe("Profile page", () => {
     fireEvent.click(screen.getByText("編輯"));
     expect(screen.getByLabelText("顯示名稱")).toBeInTheDocument();
     expect(screen.getByLabelText("Instagram 帳號")).toBeInTheDocument();
+    expect(screen.getByLabelText("Threads 帳號")).toBeInTheDocument();
   });
 
   it("locks edited input while the profile write is pending", () => {
@@ -148,6 +149,15 @@ describe("Profile page", () => {
         social_handles: [{ platform: "Instagram", handle: "@ming", followers: 500, verified: true }],
       }),
     );
+  });
+
+  it.each([["", "請輸入顯示名稱。"], ["長".repeat(61), "顯示名稱最多 60 個字。"]])("explains why a name cannot be saved", async (value, message) => {
+    renderProfile();
+    fireEvent.click(screen.getByText("編輯"));
+    fireEvent.change(screen.getByLabelText("顯示名稱"), { target: { value } });
+    fireEvent.click(screen.getByText("儲存"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(hoisted.update).not.toHaveBeenCalled();
   });
 
   it("links to the creator passport via the level chip", () => {

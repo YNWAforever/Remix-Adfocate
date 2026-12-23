@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyAuthError } from "./authFeedback";
+import { classifyAuthError, safeStaffReturn } from "./authFeedback";
 
 describe("classifyAuthError", () => {
   it.each([
@@ -219,5 +219,36 @@ describe("classifyAuthError", () => {
       status: 500,
       message: "Error sending recovery email",
     }).category).toBe("delivery_failed");
+  });
+});
+
+describe("safeStaffReturn", () => {
+  it.each([
+    ["/admin", "/admin"],
+    ["/admin?workspace=demo&status=submitted", "/admin?workspace=demo&status=submitted"],
+    ["/operator?queue=overdue#next", "/operator?queue=overdue#next"],
+    ["/operator/creators/creator-1?workspace=demo", "/operator/creators/creator-1?workspace=demo"],
+    ["/admin/submissions/../review", "/admin/review"],
+  ])("preserves an allowed staff destination %s", (input, expected) => {
+    expect(safeStaffReturn(input)).toBe(expected);
+  });
+
+  it.each([
+    null,
+    "",
+    "admin",
+    "//outside.example/admin",
+    "https://outside.example/admin",
+    "/adminfoo",
+    "/administrator",
+    "/brand/missions",
+    "/admin/../brand",
+    "/admin/%2e%2e/brand",
+    "/admin/%2foutside",
+    "/operator/%5coutside",
+    "/admin\\outside",
+    "/admin\r\nLocation: https://outside.example",
+  ])("rejects an unsafe or unrelated return value: %s", (input) => {
+    expect(safeStaffReturn(input)).toBeNull();
   });
 });

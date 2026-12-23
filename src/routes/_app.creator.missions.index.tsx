@@ -12,10 +12,10 @@ import { canonicalMissionCategory, missionCategoryOptions, ALL_CATEGORY } from "
 export const Route = createFileRoute("/_app/creator/missions/")({ component: Missions });
 
 const STATUS_LABEL_KEY: Record<SubmissionStatus, string> = {
-  applied: "app.mission.statusApplied",
+  applied: "app.mission.statusApplicationPending",
   joined: "app.mission.statusJoined",
-  submitted: "app.mission.statusApplied",
-  under_review: "app.mission.statusApplied",
+  submitted: "app.mission.statusWorkUnderReview",
+  under_review: "app.mission.statusWorkUnderReview",
   approved: "app.mission.statusApproved",
   rejected: "app.mission.statusRejected",
   declined: "app.mission.statusDeclined",
@@ -52,7 +52,7 @@ function Missions() {
         <p className="s-empty">{t("app.mission.emptyCategory")}</p>
       ) : null}
       <h2 className="sr-only">{t("app.mission.resultsHeading")}</h2>
-      <div className="s-grid">
+      <div className="s-grid s-mission-grid">
         {visible?.map((mission) => (
           <Link key={mission.id} to="/creator/missions/$missionSlug" params={{ missionSlug: mission.slug }}>
             <MissionCard

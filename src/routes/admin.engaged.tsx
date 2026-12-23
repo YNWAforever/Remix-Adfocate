@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AdminAuthError, adminKeys, fetchEngagedUsers, type EngagedCreator } from "@/lib/admin";
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
+import { RequestFeedback } from "@/components/RequestFeedback";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/admin/engaged")({ component: EngagedTab });
@@ -22,7 +23,8 @@ function EngagedTab() {
     if (q.error instanceof AdminAuthError) reportAuthError(q.error);
   }, [q.error, reportAuthError]);
 
-  if (q.isLoading) return <p className="text-sm">{t("common.loading")}</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">{t("common.loading")}</p>;
+  if (q.error && !q.data && !(q.error instanceof AdminAuthError)) return <RequestFeedback error={q.error} retry={() => void q.refetch()} />;
   if (q.data?.creators.length === 0) return <p className="text-sm text-[var(--color-soft-ink)]">{t("app.admin.engagedEmpty")}</p>;
 
   return (

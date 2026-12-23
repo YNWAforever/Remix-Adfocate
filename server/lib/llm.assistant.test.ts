@@ -37,6 +37,22 @@ describe("chatComplete", () => {
     expect(res.toolCalls).toEqual([{ id: "t1", name: "get_my_points", arguments: '{"a":1}' }]);
   });
 
+  const stream = (sse: string) => {
+    process.env.AI_GATEWAY_API_KEY = "test";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(sse, { status: 200 })));
+    return chatComplete({ messages: [{ role: "user", content: "x" }], onDelta: () => {} });
+  };
+
+  it("rejects a stream that reports a provider error or ends early", async () => {
+    await expect(stream('data: {"choices":[{"delta":{"content":"H"}}]}\n\ndata: {"error":{"message":"secret upstream"}}\n\ndata: [DONE]\n\n')).rejects.toThrow("chat stream failed");
+    await expect(stream('data: {"choices":[{"delta":{"content":"H"}}]}\n\n')).rejects.toThrow("chat stream ended early");
+  });
+
+  it("accepts a finish reason or an unterminated final marker as completion", async () => {
+    expect((await stream('data: {"choices":[{"delta":{"content":"H"},"finish_reason":"stop"}]}\n\n')).content).toBe("H");
+    expect((await stream('data: {"choices":[{"delta":{"content":"H"}}]}\n\ndata: [DONE]')).content).toBe("H");
+  });
+
   it("returns content and tool calls from the gateway", async () => {
     process.env.AI_GATEWAY_API_KEY = "test";
     mockFetchOnce({

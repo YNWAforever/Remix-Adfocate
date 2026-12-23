@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActiveMissionNextAction, ActiveMissionWorkspace, MissionWorkItemView } from "@/lib/activeMission";
+import type { ActiveMissionNextAction, ActiveMissionWorkspace, MissionPublicationView, MissionWorkItemView } from "@/lib/activeMission";
 import type { ActiveMissionWorkflow } from "@/lib/admin";
 import { I18nProvider } from "@/lib/i18n";
 import { dict, type Locale } from "@/lib/i18n.dict";
@@ -19,6 +19,8 @@ import { FulfillmentCard } from "./FulfillmentCard";
 import { ReviewFeedback } from "./ReviewFeedback";
 import { VersionTimeline } from "./VersionTimeline";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { ProofSubmissionForm } from "./ProofSubmissionForm";
+import { PublicationInstructions } from "./PublicationInstructions";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const original = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -124,7 +126,7 @@ function renderOutcomeNotification(
     }
     return value;
   };
-  return renderNotification(row, t);
+  return renderNotification(row, t, locale);
 }
 
 describe("active mission bilingual UI", () => {
@@ -171,6 +173,18 @@ describe("active mission bilingual UI", () => {
     fireEvent.change(fileInput!, { target: { files: [new File(["draft"], "draft.png", { type: "image/png" })] } });
     const retry = await screen.findByRole("button", { name: "重試 draft.png" });
     expect(retry).toHaveTextContent("重試");
+  });
+
+  it("renders live publication instructions in Chinese with a Hong Kong deadline", async () => {
+    await renderLocale(<PublicationInstructions publication={{
+      workItemId: "item-1", platform: "instagram", state: "approved_to_publish", revision: 1, approvedVersionId: "version-3",
+      instructions: { publicationInstructions: "Post it.", requiredDisclosures: ["#Ad"], expectedAccount: null, proofEvidencePolicy: { required: true }, publishDueAt: "2026-07-27T15:59:00.000Z", frozenAt: "2026-07-24T08:00:00.000Z" },
+      attempts: [], currentAttempt: null, acceptedAttempt: null,
+    }} />, "zh");
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/Frozen|Publication|Platform|Expected|Approved|disclosures|Evidence|your approved/);
+    expect(screen.getByRole("heading", { name: "發佈指示" })).toBeVisible();
+    expect(document.querySelector("time")).toHaveTextContent(/2026年7月27日.*11:59.*GMT\+8/);
   });
 
   it("renders operator queue and review copy in zh-Hant-HK", async () => {
@@ -227,14 +241,14 @@ describe("active mission bilingual UI", () => {
       "en",
       "mission_publication_correction_requested",
       "Publication proof needs correction",
-      "\"Instagram Reel\" publication proof (attempt 2) needs correction. Reason categories: content,disclosure.",
+      "\"Instagram Reel\" publication proof (attempt 2) needs correction. Reason categories: Content, Disclosure.",
       XCircle,
     ],
     [
       "zh",
       "mission_publication_correction_requested",
       "發佈證明需要修正",
-      "「Instagram Reel」的發佈證明（第 2 次提交）需要修正。原因類別：content,disclosure。",
+      "「Instagram Reel」的發佈證明（第 2 次提交）需要修正。原因類別：內容、披露標示。",
       XCircle,
     ],
     [
@@ -337,4 +351,33 @@ describe("publication proof operational copy", () => {
       }
     },
   );
+});
+
+describe("proof submission form localization", () => {
+  it("renders Chinese copy with the mobile sticky action above navigation", async () => {
+    const publication: MissionPublicationView = {
+      workItemId: "item-1",
+      platform: "instagram",
+      state: "approved_to_publish",
+      revision: 1,
+      approvedVersionId: "version-1",
+      instructions: {
+        publicationInstructions: "Publish the approved version.",
+        requiredDisclosures: ["#Ad"],
+        expectedAccount: "@creator",
+        proofEvidencePolicy: {},
+        publishDueAt: "2026-07-27T08:00:00.000Z",
+        frozenAt: "2026-07-24T08:00:00.000Z",
+      },
+      attempts: [],
+      currentAttempt: null,
+      acceptedAttempt: null,
+    };
+    await renderLocale(<ProofSubmissionForm publication={publication} onSubmit={vi.fn()} />, "zh");
+
+    expect(screen.getByRole("heading", { name: "提交發佈證明" })).toBeVisible();
+    const button = screen.getByRole("button", { name: "發佈並提交證明" });
+    expect(button.parentElement).toHaveClass("bottom-36", "sm:static");
+    expect(screen.getByText("私人證明 · 選填")).toBeVisible();
+  });
 });

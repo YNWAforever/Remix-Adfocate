@@ -9,6 +9,7 @@ import {
   validateAcademyInput, validateAcademyEdit,
 } from "../lib/academyAuthoring.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
 
 export const adminAcademyRoutes = new Hono<AdminEnv>();
 adminAcademyRoutes.route("/", adminAcademyLessonsRoutes);
@@ -44,7 +45,7 @@ adminAcademyRoutes.get("/academy/:id", async (c) => {
 
 // ---- create (draft) ----
 adminAcademyRoutes.post("/academy", async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as AcademyInput & { slug?: string };
+  const body = await readJsonObject<AcademyInput & { slug?: string }>(c);
   const { errors } = validateAcademyInput(body);
   if (Object.keys(errors).length) return c.json({ error: "invalid", code: "validation_error", fields: errors }, 422);
   const svc = serviceClient();
@@ -59,7 +60,7 @@ adminAcademyRoutes.post("/academy", async (c) => {
 // ---- edit (optimistic concurrency; slug only while draft) ----
 adminAcademyRoutes.patch("/academy/:id", async (c) => {
   const id = c.req.param("id");
-  const body = (await c.req.json().catch(() => ({}))) as AcademyEditInput & { updated_at?: string; slug?: string };
+  const body = await readJsonObject<AcademyEditInput & { updated_at?: string; slug?: string }>(c);
   const { errors } = validateAcademyEdit(body);
   if (Object.keys(errors).length) return c.json({ error: "invalid", code: "validation_error", fields: errors }, 422);
   const svc = serviceClient();

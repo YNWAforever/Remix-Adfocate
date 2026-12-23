@@ -380,4 +380,13 @@ describe("operator creator detail", () => {
     expect(hoisted.postCreatorNote.mock.calls[1][1].requestId).not.toBe(hoisted.postCreatorNote.mock.calls[0][1].requestId);
   });
 
+
+  it("shows a retry when the creator record cannot load", async () => {
+    hoisted.fetchCreatorDetail.mockRejectedValue(new AdminRequestError("Offline", "unavailable", undefined, 503));
+    renderRoute();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    hoisted.fetchCreatorDetail.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(hoisted.fetchCreatorDetail).toHaveBeenCalled());
+  });
 });

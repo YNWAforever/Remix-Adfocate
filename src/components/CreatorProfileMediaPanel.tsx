@@ -161,7 +161,7 @@ export function CreatorProfileMediaPanel() {
     return (
       <section className="s-card s-stack">
         <h2 className="font-heading font-bold">{t("app.media.heading")}</h2>
-        <p className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>
       </section>
     );
   }

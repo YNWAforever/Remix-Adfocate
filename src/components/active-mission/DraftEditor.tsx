@@ -45,6 +45,12 @@ type UploadEntry = {
   status: UploadStatus;
   attempt: number;
 };
+/** An edit whose autosave timer has not fired yet, bound to the item and handler it was typed for. */
+type PendingEdit = {
+  input: SaveMissionDraftInput;
+  save: DraftEditorProps["onSave"];
+  previous: Promise<unknown>;
+};
 type SubmitAttempt = {
   workItemId: string;
   revision: number;
@@ -121,6 +127,8 @@ export function DraftEditor({
   const saveHandlerRef = useRef(onSave);
   saveHandlerRef.current = onSave;
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingEditRef = useRef<PendingEdit | null>(null);
+  const submittingRef = useRef(false);
   const attemptedEditRef = useRef({ generation: 0, sequence: 0 });
   const scopeRef = useRef({ itemId: item.id, generation: 0 });
   const saveQueueRef = useRef<{ generation: number; promise: Promise<unknown> }>({ generation: 0, promise: Promise.resolve() });
@@ -146,8 +154,24 @@ export function DraftEditor({
     if (submitError) submitErrorRef.current?.focus();
   }, [submitError]);
 
+  const flushPendingEdit = useCallback(() => {
+    const pending = pendingEditRef.current;
+    pendingEditRef.current = null;
+    if (!pending || submittingRef.current) return;
+    void pending.previous
+      .catch((error: unknown) => { if (isStaleError(error)) throw error; })
+      .then((result) => pending.save({
+        ...pending.input,
+        revision: revisionFrom(result as DraftSaveResult, pending.input.revision),
+      }))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => flushPendingEdit, [flushPendingEdit]);
+
   useEffect(() => {
     if (stateItemId === item.id) return;
+    flushPendingEdit();
+    submittingRef.current = false;
     setStateItemId(item.id);
     setCaption(item.draft?.caption ?? "");
     setExternalUrl(item.draft?.externalUrl ?? "");
@@ -161,7 +185,7 @@ export function DraftEditor({
     setIsSubmitting(false);
     setIsRecovering(false);
     submitAttemptRef.current = null;
-  }, [item.draft, item.id, stateItemId]);
+  }, [flushPendingEdit, item.draft, item.id, stateItemId]);
 
   const isCurrentScope = useCallback((generation: number, workItemId: string): boolean => {
     return scopeRef.current.generation === generation && scopeRef.current.itemId === workItemId;
@@ -193,19 +217,22 @@ export function DraftEditor({
   }, [isCurrentScope]);
 
   useEffect(() => {
+    pendingEditRef.current = null;
     if (editSequence === 0 || !canEdit || stateItemId !== item.id || conflict) return;
     if (attemptedEditRef.current.generation === renderGeneration && attemptedEditRef.current.sequence === editSequence) return;
     setSaveStatus("saving");
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    const input: SaveMissionDraftInput = {
+      workItemId: item.id,
+      revision: revisionRef.current,
+      caption,
+      externalUrl: externalUrl.trim() || null,
+      checklist,
+    };
+    pendingEditRef.current = { input, save: saveHandlerRef.current, previous: saveQueueRef.current.promise };
     autosaveTimerRef.current = setTimeout(() => {
-      const input: SaveMissionDraftInput = {
-        workItemId: item.id,
-        revision: revisionRef.current,
-        caption,
-        externalUrl: externalUrl.trim() || null,
-        checklist,
-      };
       autosaveTimerRef.current = null;
+      pendingEditRef.current = null;
       const generation = renderGeneration;
       attemptedEditRef.current = { generation, sequence: editSequence };
       void queueSave(input, generation)
@@ -230,6 +257,7 @@ export function DraftEditor({
     if (!canEdit || isRecovering || isSubmitting) return;
     if (effectiveSaveStatus === "conflict" && !conflict?.currentDraft) return;
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    pendingEditRef.current = null;
     // The user has compared the server draft and explicitly chosen to save local input.
     if (conflict?.currentDraft) revisionRef.current = conflict.currentDraft.revision;
     const generation = renderGeneration, workItemId = item.id;
@@ -248,6 +276,8 @@ export function DraftEditor({
   async function submitVersion() {
     if (!canEdit || !allRequiredChecked || isSubmitting) return;
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    pendingEditRef.current = null;
+    submittingRef.current = true;
     setSubmitError(null);
     setIsSubmitting(true);
     const generation = renderGeneration;
@@ -287,6 +317,7 @@ export function DraftEditor({
       };
       try {
         await onSubmit(submission);
+        pendingEditRef.current = null;
         clearAttempt();
       } catch (initialError) {
         let finalError: unknown = initialError;
@@ -295,6 +326,7 @@ export function DraftEditor({
             await onReconcileSubmit();
             if (!isCurrentScope(generation, workItemId)) return;
             await onSubmit(submission);
+            pendingEditRef.current = null;
             clearAttempt();
             return;
           } catch (retryError) {
@@ -310,7 +342,10 @@ export function DraftEditor({
         setSubmitError(t("app.activeMission.editor.submitError"));
       }
     } finally {
-      if (isCurrentScope(generation, workItemId)) setIsSubmitting(false);
+      if (isCurrentScope(generation, workItemId)) {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+      }
     }
   }
 

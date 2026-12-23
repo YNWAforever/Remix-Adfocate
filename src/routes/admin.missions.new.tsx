@@ -1,7 +1,7 @@
 // src/routes/admin.missions.new.tsx
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminAuthError, AdminRequestError, adminMissionKeys, createMission, fetchWorkspaces, type MissionDraftInput } from "@/lib/admin";
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
@@ -64,6 +64,7 @@ function NewMission() {
 function AuthorizedNewMissionEditor({ scope, canManage }: { scope: EditorScope; canManage: boolean }) {
   const { reportAuthError } = useAdminAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const editorNavigation = useMissionEditorNavigation();
   const currentAuthority = useRef(false);
   useLayoutEffect(() => {
@@ -81,9 +82,11 @@ function AuthorizedNewMissionEditor({ scope, canManage }: { scope: EditorScope; 
       return createMission(body);
     },
     onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-missions"] });
       if (!currentAuthority.current) return;
       editorNavigation.saved(); return navigate({ to: "/admin/missions" });
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const workspaces = ws.data?.workspaces.filter(item => item.id === scope.workspaceId) ?? [];
   return (
@@ -100,7 +103,7 @@ function AuthorizedNewMissionEditor({ scope, canManage }: { scope: EditorScope; 
           <button type="button" className="underline" disabled={!canManage} onClick={() => void ws.refetch()}>重試載入</button>
         </div>
       ) : (
-        <p className="text-sm text-[var(--color-soft-ink)]">載入中…</p>
+        <p role="status" className="text-sm text-[var(--color-soft-ink)]">載入中…</p>
       )}
     </div>
   );

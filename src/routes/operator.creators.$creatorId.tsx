@@ -118,9 +118,13 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
       setNoteBody(""); noteRequest.current = null; noteRevision.current = null; noteComparison.reset();
       await queryClient.invalidateQueries({ queryKey: ["admin-creator-detail", creatorId] });
     },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
 
-  const noteComparison = useMutation({ mutationFn: () => fetchCreatorDetail(creatorId, workspace) });
+  const noteComparison = useMutation({
+    mutationFn: () => fetchCreatorDetail(creatorId, workspace),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
+  });
   const noteConflict = noteMutation.error && "status" in noteMutation.error && noteMutation.error.status === 409;
   const noteUnknown = Boolean(noteMutation.error && !noteConflict && noteRequest.current);
 
@@ -190,7 +194,9 @@ function OperatorCreatorDetail({ creatorId, workspace }: { creatorId: string; wo
           </Link>
         </div>
 
-        {detail.isLoading ? <p className="text-sm">{t("common.loading")}</p> : null}
+        {detail.isLoading ? <p role="status" className="text-sm">{t("common.loading")}</p> : null}
+        {detail.error && !(detail.error instanceof AdminAuthError)
+          ? <RequestFeedback error={detail.error} retry={() => void detail.refetch()} stale={Boolean(visibleDetail)} /> : null}
 
         {creator && review && detailData ? (
           <>

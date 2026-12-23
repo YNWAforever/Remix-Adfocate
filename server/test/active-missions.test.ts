@@ -27,7 +27,7 @@ function scriptedClient(scripts: Script[]) {
     if (!script || script.table !== table) throw new Error("unexpected table " + table);
     const result = { data: script.data, error: script.error ?? null };
     const builder: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "is", "in", "order", "limit", "update"]) {
+    for (const op of ["select", "eq", "is", "in", "order", "range", "limit", "update"]) {
       builder[op] = (...args: unknown[]) => {
         calls.push({ table, op, args });
         return builder;
@@ -737,7 +737,6 @@ describe("active mission operator routes without a live database", () => {
       { table: "mission_revision_grants", data: [] },
       { table: "mission_publication_instructions", data: [] },
       { table: "mission_publication_proof_attempts", data: [] },
-      { table: "mission_publication_proof_reviews", data: [] },
       { table: "mission_publication_proof_assets", data: [] },
       { table: "mission_reward_contracts", data: {
         id: "contract-1", workspace_id: owner.workspaceId, mission_workflow_id: workflowId,
@@ -799,7 +798,6 @@ describe("active mission operator routes without a live database", () => {
       { table: "mission_revision_grants", data: [] },
       { table: "mission_publication_instructions", data: [] },
       { table: "mission_publication_proof_attempts", data: [] },
-      { table: "mission_publication_proof_reviews", data: [] },
       { table: "mission_publication_proof_assets", data: [] },
       { table: "mission_reward_contracts", data: {
         id: "contract-1", workspace_id: owner.workspaceId, mission_workflow_id: workflowId,

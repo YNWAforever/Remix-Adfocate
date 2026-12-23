@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const h = vi.hoisted(() => ({ correct: vi.fn(), urls: ["wwww"], sqlValid: true, revision: 0 }));
 vi.mock("@/lib/admin", () => ({ AdminAuthError: class extends Error {}, adminKeys: { submissions: () => ["synthetic-submissions"] },
-  fetchSubmissions: async () => ({ submissions: [{ id: "submission", content_urls: h.urls, evidence_revision: h.revision, legacy_evidence_sql_valid: h.sqlValid, creators: { display_name: "Synthetic Creator" }, missions: { title: `Synthetic Mission ${h.revision}` } }] }),
+  fetchSubmissions: async () => ({ submissions: [{ id: "submission", status: "submitted", content_urls: h.urls, evidence_revision: h.revision, legacy_evidence_sql_valid: h.sqlValid, creators: { display_name: "Synthetic Creator" }, missions: { title: `Synthetic Mission ${h.revision}` } }] }),
   approveSubmission: vi.fn(), rejectSubmission: vi.fn(), requestLegacyEvidenceCorrection: h.correct,
 }));
 vi.mock("@/components/admin/AdminAuthContext", () => ({ useAdminAuth: () => ({ authed: true, reportAuthError: vi.fn() }) }));

@@ -63,6 +63,7 @@ export function validateGift(
   mode: "create" | "edit",
   existing?: { valid_from: string | null; valid_to: string | null },
 ): { ok: true; write: GiftWrite } | { ok: false; errors: Record<string, string> } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {};
   const errors: Record<string, string> = {};
   const write: GiftWrite = {};
   const wants = (field: keyof GiftInput) => mode === "create" || has(input, field);

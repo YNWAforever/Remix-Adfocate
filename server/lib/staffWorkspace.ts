@@ -30,6 +30,8 @@ export async function requireStaffWorkspace(client: SupabaseClient, staff: Staff
 
 export async function assertStaffResource(client: SupabaseClient, scope: AuthorizedWorkspace, table: string, id: string) {
   const { data, error } = await client.from(table).select("workspace_id").eq("id", id).maybeSingle();
+  // 22P02: the id is not a UUID, so it names no resource; retrying cannot help.
+  if (error?.code === "22P02") throw new StaffWorkspaceError("NOT_FOUND", 404);
   if (error) throw new StaffWorkspaceError("WORKSPACE_UNAVAILABLE", 503);
   if (!data || data.workspace_id !== scope.workspaceId) throw new StaffWorkspaceError("NOT_FOUND", 404);
 }

@@ -987,18 +987,20 @@
 @media(max-width:767px){.studio .s-subcard{padding:12px}}
 
 /* B3.1 discovery cards */
-.studio{--s-mission-art:#FDE6F3}
-.studio .s-mission-card{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--s-line);border-radius:20px;background:#fff;padding:16px;min-width:0;height:100%;box-shadow:0 4px 0 #ece7f170}
-.studio .s-mission-art{width:64px;height:64px;flex:none;border-radius:16px;background:var(--s-lilac);display:grid;place-items:center;overflow:hidden;color:var(--s-purple)}
-.studio .s-mission-art img{width:100%;height:100%;object-fit:cover}
-.studio .s-mission-body{min-width:0;flex:1;display:grid;gap:8px}
-.studio .s-mission-card h3{font-size:15px;line-height:1.35;margin:0;font-weight:750}
-.studio .s-mission-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--s-muted);align-items:center}
-.studio .s-mission-meta svg{width:14px;height:14px}
-.studio .s-mission-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin:0;font-size:12px}
-.studio .s-mission-facts dt{font-weight:650;color:var(--s-muted)}
-.studio .s-mission-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
-@media(max-width:420px){.studio .s-mission-facts{grid-template-columns:minmax(0,1fr)}}
+.studio,.s-onboarding{--s-mission-art:#FDE6F3}
+:is(.studio,.s-onboarding) .s-mission-card{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--s-line);border-radius:20px;background:#fff;padding:16px;min-width:0;height:100%;box-shadow:0 4px 0 #ece7f170}
+:is(.studio,.s-onboarding) .s-mission-art{width:64px;height:64px;flex:none;border-radius:16px;background:var(--s-lilac);display:grid;place-items:center;overflow:hidden;color:var(--s-purple)}
+:is(.studio,.s-onboarding) .s-mission-art img{width:100%;height:100%;object-fit:cover}
+:is(.studio,.s-onboarding) .s-mission-body{min-width:0;flex:1;display:grid;gap:8px}
+:is(.studio,.s-onboarding) .s-mission-card h3{font-size:15px;line-height:1.35;margin:0;font-weight:750}
+:is(.studio,.s-onboarding) .s-mission-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--s-muted);align-items:center}
+:is(.studio,.s-onboarding) .s-mission-meta svg{width:14px;height:14px}
+:is(.studio,.s-onboarding) .s-mission-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin:0;font-size:12px}
+:is(.studio,.s-onboarding) .s-mission-facts dt{font-weight:650;color:var(--s-muted)}
+:is(.studio,.s-onboarding) .s-mission-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+@media(max-width:640px){:is(.studio,.s-onboarding) .s-mission-grid{grid-template-columns:minmax(0,1fr)}}
+.studio .skeleton-acid{border:1px solid var(--s-line);box-shadow:none;background:#fff}
+.studio .skeleton-acid::after{background:linear-gradient(90deg,transparent 0%,#F1F1EF 50%,transparent 100%);background-size:200% 100%;mix-blend-mode:normal}
 
 /* A4 creator-facing trace detail (tool names only) */
 .studio .s-why{margin-top:8px;font-size:13px}.studio .s-why summary{cursor:pointer;color:var(--s-purple);font-weight:700;min-height:32px;display:flex;align-items:center}.studio .s-why p{margin:6px 0 2px}

@@ -87,4 +87,20 @@ describe("assistant tools", () => {
     const out = await runTool("definitely_not_a_tool", "{}", {} as unknown as Parameters<typeof runTool>[2]);
     expect(out.toLowerCase()).toContain("unknown tool");
   });
+
+  it("redacts database error details from model-visible tool output", async () => {
+    const from = vi.fn(() => {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        limit: () => chain,
+        then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: { message: "secret relation internal_table violated" } }).then(resolve),
+      };
+      return chain;
+    });
+    const out = await runTool("get_my_points", "{}", { from } as unknown as Parameters<typeof runTool>[2]);
+    expect(out).toBe("error: tool_unavailable");
+    expect(out).not.toContain("secret");
+    expect(out).not.toContain("internal_table");
+  });
 });

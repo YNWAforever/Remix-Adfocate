@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Flag, UserRound } from "lucide-react";
 import { useStaffAccess } from "@/components/admin/StaffAccessContext";
+import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { ReviewActionPanel } from "@/components/operator/ReviewActionPanel";
 import {
   RiskBadge,
@@ -12,6 +13,7 @@ import {
 } from "@/components/operator/OperatorBadges";
 import { SCORE_LABELS, SOCIAL_LABELS, useAdminText } from "@/lib/adminLabels";
 import {
+  AdminAuthError,
   postMissionShortlist,
   type AdminCreatorReviewRow,
 } from "@/lib/admin";
@@ -61,6 +63,7 @@ function formatLastActivity(lastActivityAt: string | null, tx: Tx, lang: string)
 
 export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: CreatorReviewRowProps) {
   const access=useStaffAccess(),canReview=!access||access.can("creator.review");
+  const { reportAuthError } = useAdminAuth();
   const queryClient = useQueryClient();
   const { tx, label, lang } = useAdminText();
   const [showShortlistNote, setShowShortlistNote] = useState(false);
@@ -92,6 +95,7 @@ export function CreatorReviewRow({ creator, missionId, onShortlistSuccess }: Cre
       onShortlistSuccess?.();
     },
     onError: (error) => {
+      if (error instanceof AdminAuthError) reportAuthError(error);
       setShortlistError(formatAdminErrorMessage(error, tx));
     },
   });

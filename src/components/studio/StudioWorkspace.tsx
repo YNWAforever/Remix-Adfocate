@@ -82,6 +82,13 @@ import {
 
 const previewPlanClient = STUDIO_SKILL_PLANNER_PREVIEW ? createStudioSkillPlanClient() : undefined;
 
+type ReplyFailure = Readonly<{
+  threadId: string;
+  message: string;
+  kind: "outcome_unknown" | "not_started" | "transient";
+  code?: string;
+}>;
+
 export function StudioWorkspace({ threadId, newBrandId, skill, autoSend, resumePane }: {
   threadId?: string; newBrandId?: string; skill?: GrowthSkillId; autoSend?: boolean; resumePane?: StudioDraftPane;
 }) {
@@ -121,6 +128,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
     setHistorySearchInput("");
     setHistoryQuery("");
   }, [brandId]);
+  // Searching or paging the history must not change which chat "continue" offers.
+  const latest = useStudioThreads(0, !!owner && !threadId, brandId, owner);
   const history = useStudioThreads(page, !!owner && (!threadId || !!detail.data), brandId, owner, historyQuery);
   const growthVisible = Boolean(owner) && (!threadId || Boolean(review?.growthExperiment || review?.revisionChecklistThread));
   const growthOverview = useStudioGrowthOverview(growthVisible, owner);
@@ -242,8 +251,8 @@ function OwnerStudio({ threadId, newBrandId, skill, autoSend, resumePane, me }: 
       <section className="cs-welcome">
         <Sprout/>
         <h1>{name ? tx(`${name}，今天想創作些甚麼？`, `What will you create today, ${name}?`) : tx("今天，想創作些甚麼？", "What will you create today?")}</h1>
-        <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(true)}/>
-        <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={history.data?.threads}
+        {brand && <StudioContextStrip brand={brand} onManage={() => openSettings(false)} onSetup={() => openSettings(false)}/>}
+        <StudioResumeRecent key={lastWorkKey(resumeScope)} scope={resumeScope} threads={latest.data?.threads}
           onLoginRequired={onLoginRequired}/>
         <StudioStarter key={`${owner}:${brandId}`} brandId={brandId} onLoginRequired={onLoginRequired} growth={growthOverview.isError ? undefined : growthOverview.data} growthState={growthState} growthRetrying={growthOverview.isFetching === true} onRetryGrowth={typeof growthOverview.refetch === "function" ? () => { void growthOverview.refetch().catch(() => undefined); } : undefined}
           onCreate={thread => {
@@ -527,7 +536,10 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
   const [streaming, setStreaming] = useState(false);
   const [streamPreview, setStreamPreview] = useState("");
   const [partialContinuation, setPartialContinuation] = useState<string | null>(null);
-  const [retryMessage, setRetryMessage] = useState<string | null>(null);
+  const [replyFailure, setReplyFailure] = useState<ReplyFailure | null>(null);
+  useEffect(() => {
+    setReplyFailure(current => current && current.threadId !== detail.thread.id ? null : current);
+  }, [detail.thread.id]);
   function replaceInput(value: string) {
     setClearedDraft(null);
     setInput(value);
@@ -537,7 +549,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     if (!clearedDraft) return;
     const rescued = clearedDraft;
     replaceInput(rescued.text);
-    setRetryMessage(null);
+    setReplyFailure(null);
     requestAnimationFrame(() => {
       const field = composer.current;
       if (!field) return;
@@ -790,21 +802,27 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     setPartialContinuation(reply.persistence === "saved" && reply.limitations?.includes("soft_deadline") ? sentMessage ?? null : null);
     if (reply.persistence === "saved") {
       if (!parseEdit(sentMessage ?? "")) replaceInput("");
-      setPendingChat(null); setRequestCheck(null); setFeedback("");
+      setPendingChat(null); setRequestCheck(null); setReplyFailure(null); setFeedback("");
       await client.invalidateQueries({ queryKey:studioKeys.detail(detail.thread.id) });
       setEphemeral([]);
     }
     else if (reply.code === "provider_outcome_unknown" || reply.state === "unknown") {
-      setPendingChat(null); setRequestCheck(null); setRetryMessage(sentMessage ?? null);
-      setFeedback(tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Retry starts a new request."));
+      setPendingChat(null); setRequestCheck(null); setFeedback("");
+      setReplyFailure(sentMessage ? { threadId: detail.thread.id, message: sentMessage, kind: "outcome_unknown" } : null);
+      if (!sentMessage) setFeedback(tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Retry starts a new request."));
     }
     else if (!reply.request_id && !reply.persistence) {
       // A pre-reservation error can arrive in the final SSE event with HTTP 200.
       setPendingChat(null); setRequestCheck(null); setEphemeral([]);
-      if (sentMessage && parseEdit(sentMessage)) setRetryMessage(sentMessage);
-      setFeedback(["RATE_LIMITED", "REQUEST_INFLIGHT"].includes(reply.code ?? "")
-        ? tx("請稍候再送出。文字已保留。", "Wait a moment before sending again. Your draft is safe.")
-        : tx("未能開始回覆。文字已保留，請再試一次。", "Could not start a reply. Your draft is safe. Please try again."));
+      if (["RATE_LIMITED", "REQUEST_INFLIGHT"].includes(reply.code ?? "")) {
+        setReplyFailure(null);
+        setFeedback(tx("請稍候再送出。文字已保留。", "Wait a moment before sending again. Your draft is safe."));
+      } else if (sentMessage) {
+        setReplyFailure({ threadId: detail.thread.id, message: sentMessage, kind: "not_started" });
+      } else {
+        setReplyFailure(null);
+        setFeedback(tx("未能開始回覆。文字已保留，請再試一次。", "Could not start a reply. Your draft is safe. Please try again."));
+      }
     }
     else if(reply.persistence==="failed" && reply.code==="studio_context_changed") {setPendingChat(null);setFeedback(tx("來源或任務要求已更新，上次尚未開始的要求已取消。文字仍保留；核對後再按送出，會建立新的要求。", "Sources or mission rules changed. The unstarted request was cancelled. Your text is retained; review it and press Send to create a new request."));}
     else if(reply.answer) {
@@ -828,17 +846,29 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
       const status = await apiFetch<AssistantReply>("/assistant/requests/" + requestCheck.id);
       if (status.persistence === "saved" && status.answer) {
         if (!parseEdit(requestCheck.message)) replaceInput("");
-        setPendingChat(null); setRequestCheck(null); setEphemeral([]);
+        setPendingChat(null); setRequestCheck(null); setReplyFailure(null); setEphemeral([]);
         setFeedback(tx("要求已保存；討論內容已更新。", "Request saved; the thread has been refreshed."));
         await client.invalidateQueries({ queryKey: studioKeys.detail(detail.thread.id) });
-      } else if (status.state === "unknown" || status.persistence === "unknown") {
-        setPendingChat(null); setRequestCheck(null); setRetryMessage(requestCheck.message); setEphemeral(current => current.filter(message => !message.pending));
-        setFeedback(tx("要求未有結果（或逾時）。文字已保留；按「重試」會建立新要求。", "This request has no result (or timed out). Your text is kept; press Retry to create a new request."));
+      } else if (status.state === "unknown") {
+        setPendingChat(null); setRequestCheck(null); setFeedback("");
+        setReplyFailure({ threadId: detail.thread.id, message: requestCheck.message, kind: "outcome_unknown" });
+        setEphemeral(current => current.filter(message => !message.pending));
       } else {
         setFeedback(tx("要求仍在處理，請稍後再查看。", "The request is still processing; check again shortly."));
       }
     } catch (error) { if (rejectUnauthorized(error)) return; setFeedback(tx("暫時未能查看要求狀態。", "Request status is unavailable right now.")); }
     finally { setCheckingRequest(false); }
+  }
+  async function checkPendingChat() {
+    const pending = pendingChat;
+    if (!pending || busy) return;
+    setReplyFailure(null);
+    try {
+      await receive(await apiFetch<AssistantReply>(`/assistant/requests/${pending.id}`), pending.message);
+    } catch (error) {
+      if (rejectUnauthorized(error)) return;
+      setFeedback(tx("尚未取得結果，請稍後再試。", "No result yet. Try again later."));
+    }
   }
   async function send(text = input) {
     const message = text.trim();
@@ -854,7 +884,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
           clearSuggestions();
           setFollowing(true);
           if (!split) setTab("chat");
-          setRetryMessage(null);
+          setReplyFailure(null);
           setFeedback("");
           setPlanState({ plan: proposed, message, requestId: proposed.executionRequestId, instruction: "", phase: "preview" });
           return;
@@ -878,7 +908,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     setPendingChat(request); clearSuggestions(); setFeedback("");
     if (!split) setTab("chat");
     setEphemeral([{ id:"user-" + request.id, role:"user" as const, content: message }]);
-    setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setRetryMessage(null); setRequestCheck(null);
+    setUsedTools([]); setUsedToolDetails([]); setStreaming(true); setStreamPreview(""); setPartialContinuation(null); setReplyFailure(null); setRequestCheck(null);
     try {
       const body = { message:request.message, conversation_id:detail.thread.conversation_id, client_request_id:request.id, locale:request.locale };
       const handlers = {
@@ -892,14 +922,12 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
       if (error instanceof ApiError && error.code === "provider_outcome_unknown") {
         // The server recorded a terminal unknown outcome; replaying the same request id can
         // never succeed, so a retry needs a fresh request.
-        setPendingChat(null); setRetryMessage(message);
-        setFeedback(tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Retry starts a new request."));
+        setPendingChat(null);
+        setReplyFailure({ threadId: detail.thread.id, message, kind: "outcome_unknown" });
         return;
       }
       const code = error instanceof ApiError && error.code ? error.code : "";
-      setFeedback(code
-        ? tx(`暫時未能回覆（${code}）。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。`, `No reply yet (${code}). Your input is safe; press Send again to retry the same request, or work on evidence and a brief.`)
-        : tx("暫時未能回覆。輸入已保留，請再按一次送出；系統會沿用同一個要求。也可以直接整理證據與簡報。", "No reply yet. Your input is safe; press Send again to retry the same request, or work on evidence and a brief.")); }
+      setReplyFailure({ threadId: detail.thread.id, message, kind: "transient", ...(code ? { code } : {}) }); }
     finally { setStreaming(false); setStreamPreview(""); }
   }
   async function recoverSavedPlan(recoveryRef: string) {
@@ -925,7 +953,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
       }
       replaceInput(recovered.message);
       if (!split) setTab("chat");
-      setRetryMessage(null);
+      setReplyFailure(null);
       setFeedback("");
       setPlanState({
         plan: recovered.plan,
@@ -1285,6 +1313,27 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     catch (error) { if (rejectUnauthorized(error)) return; if(error instanceof ApiError && error.status===409) { pendingCommand.current=null; setConfirmed(false); } setFeedback(tx("未能確認轉存。保留草稿，重新檢查來源和任務版本；未增加積分。", "Transfer not confirmed. Check sources and mission version. No points were added.")); }
   }
   const busy = chat.isPending || streaming || planChecking || Boolean(recoveringPlan) || planState?.phase === "running" || Boolean(planState?.replanning);
+  const activeReplyFailure = replyFailure?.threadId === detail.thread.id ? replyFailure : null;
+  function replyFailureText(failure: ReplyFailure) {
+    if (failure.kind === "outcome_unknown") return tx("今次未能完成。文字已保留，重試會建立新要求。", "No reply this time. Your draft is safe. Trying again starts a new request.");
+    if (failure.kind === "not_started") return tx("未能開始回覆。文字已保留，請再試一次。", "Could not start a reply. Your draft is safe. Try again.");
+    return failure.code
+      ? tx(`暫時未能回覆（${failure.code}）。輸入已保留，請按「重試」沿用同一個要求；也可以直接整理證據與簡報。`, `No reply yet (${failure.code}). Your input is safe. Try again to continue the same request, or work on evidence and a brief.`)
+      : tx("暫時未能回覆。輸入已保留，請按「重試」沿用同一個要求；也可以直接整理證據與簡報。", "No reply yet. Your input is safe. Try again to continue the same request, or work on evidence and a brief.");
+  }
+  function editFailedReply(failure: ReplyFailure) {
+    if (busy) return;
+    if (!split) setTab("chat");
+    if (!input.trim() && !parseEdit(failure.message)) replaceInput(failure.message);
+    const focusDraft = () => {
+      const field = composer.current;
+      if (!field) return;
+      field.focus({ preventScroll: true });
+      field.setSelectionRange(field.value.length, field.value.length);
+    };
+    focusDraft();
+    requestAnimationFrame(focusDraft);
+  }
   const actions = useStudioActions();
   // A completed receipt stays visible until dismissed, but the finished turn should not lock
   // follow-up suggestions, reply actions or tool inserts behind that dismissal.
@@ -1348,7 +1397,9 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     !brand.profile.reviewedMessageIds?.includes(lastUser.id) && candidate && !duplicateMemory &&
     memoryTotal < MAX_MEMORIES && !memoryFixture?.loading && !memoryFixture?.error);
   const chipMemoryCount = memoryFixture
-    ? memoryFixture.loading && !memoryFixture.memories.length ? "…" : String(activeMemoryCount)
+    ? memoryFixture.loading && !memoryFixture.memories.length
+      ? tx("載入中…", "Loading…")
+      : String(activeMemoryCount)
     : String(brand?.profile.memories.length ?? 0);
   const canDraft = !commandOutstanding && !command.isPending && !detail.sources.some(source => source.revoked_at || source.integration) && activeSources.length <= 8;
   const canUseReply = ready && canDraft && canInsert && !choices.length && !partialContinuation && chatVisible;
@@ -1383,7 +1434,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     setBeforeAddition(null);
     setSelection(items.length || mixing ? {answer: lastAnswer.id, base, items, mixing} : null);
     replaceInput(next);
-    setRetryMessage(null);
+    setReplyFailure(null);
     if (!mixing) composer.current?.focus();
   }
   function beginMemorySuggestion(messageId: string, text: string) {
@@ -1437,7 +1488,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
     replaceInput(next);
     setSelection(null);
     setTooLong(false);
-    setRetryMessage(null);
+    setReplyFailure(null);
     return true;
   }
 
@@ -1670,6 +1721,22 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
             {!streamPreview && elapsed > 0 && <small>{elapsed}s</small>}
           </div>}
           {usedTools.length > 0 && !lastAnswer?.tools?.length && <ToolSummary tools={usedTools} details={usedToolDetails}/>}
+          {activeReplyFailure && <article className="cs-answer cs-reply-failure">
+            <p role="status">{replyFailureText(activeReplyFailure)}</p>
+            <div className="cs-row">
+              <button type="button" className="cs-action cs-primary"
+                disabled={busy || Boolean(requestCheck) || proposalSaving !== null}
+                onClick={() => void send(activeReplyFailure.message)}>
+                {tx("重試", "Try again")}
+              </button>
+              <button type="button" className="cs-quiet" disabled={busy} onClick={() => editFailedReply(activeReplyFailure)}>
+                {tx("編輯草稿", "Edit draft")}
+              </button>
+              {pendingChat && <button type="button" className="cs-quiet" disabled={busy} onClick={() => void checkPendingChat()}>
+                {tx("查看上次要求結果", "Check last request")}
+              </button>}
+            </div>
+          </article>}
           {pendingProposals.map((proposal, index) => <article className="s-card s-stack" key={`${index}-${proposal.sections[0]?.slice(0, 12)}`}><div className="s-between"><h2>{tx("建議的私人簡報", "Proposed private brief")}</h2><span className="s-tag ghost">{tx("未保存", "Not saved")}</span></div><ol style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>{proposal.sections.map((section, sectionIndex) => <li key={sectionIndex}>{section}</li>)}</ol><div className="s-row">{proposal.token ? <button type="button" className="s-btn s-primary" disabled={proposalSaving === index} onClick={() => void executeProposal(proposal, index)}>{proposalSaving === index ? tx("保存中…", "Saving…") : tx("確認並保存私人簡報", "Confirm and save private brief")}</button> : null}<button type="button" className="s-btn" onClick={() => applyProposal(proposal)}>{tx("套用到簡報編輯器", "Apply to brief editor")}</button><button type="button" className="s-btn" onClick={() => setPendingProposals(current => current.filter((_, currentIndex) => currentIndex !== index))}>{tx("忽略", "Dismiss")}</button></div><small>{tx("確認後才會保存，你也可以先修改。", "Review or edit before saving.")}</small>{proposalError && <small role="alert" style={{ color: "var(--color-danger, #89382f)" }}>{proposalError}</small>}</article>)}
           {ready && chatVisible && <div className="cs-guidance">
             <div className="cs-followup-head">
@@ -1758,15 +1825,14 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
       {!briefOpen && copyPrompt}
       {!briefOpen && feedback && <div role="status" className="s-note">{feedback}</div>}
       {partialContinuation && <div className="s-note s-row" role="status"><span>{tx("已先整理到一部分；可以繼續查詢相同主題。", "Partial answer kept; continue the same topic.")}</span><button className="s-btn" onClick={() => void send(partialContinuation)}>{tx("繼續查詢", "Continue")}</button></div>}
-      {retryMessage && <div className="s-row"><button className="s-btn" onClick={() => void send(retryMessage)}>{tx("重試", "Retry")}</button></div>}
       {requestCheck && <div className="s-row"><button className="s-btn s-primary" onClick={() => void checkRequest()} disabled={checkingRequest}>{checkingRequest ? tx("查看中…", "Checking…") : tx("查看結果", "Check result")}</button></div>}
-        {pendingChat && !requestCheck && !busy && parseEdit(pendingChat.message) &&
+        {pendingChat && !requestCheck && !busy && !activeReplyFailure && parseEdit(pendingChat.message) &&
           <button type="button" className="s-btn" onClick={() => void send(pendingChat.message)}>{tx("重試改寫", "Retry rewrite")}</button>}
-        {pendingChat && !requestCheck && !busy && <button className="s-btn" onClick={async()=>{try{await receive(await apiFetch<AssistantReply>(`/assistant/requests/${pendingChat.id}`), pendingChat.message);}catch(error){if(rejectUnauthorized(error))return;setFeedback(tx("尚未取得結果，請稍後再試。", "No result yet. Try again later."));}}}>{tx("查看上次要求結果", "Check last request")}</button>}
+        {pendingChat && !requestCheck && !busy && !activeReplyFailure && <button className="s-btn" onClick={() => void checkPendingChat()}>{tx("查看上次要求結果", "Check last request")}</button>}
         <div id="studio-panel-chat" role="tabpanel" aria-labelledby="studio-tab-chat" hidden={tab !== "chat"}>
           {activeSources.some(s => s.integration) && <small>{tx("含模擬來源 · 未驗證", "Mock sources · unverified")}</small>}
         </div>
-      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("手動與模擬內容均標示未驗證；地區和語言依實際來源顯示。", "Manual and mock evidence stay unverified; coverage follows each source.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);advanceSourceRevision();}}/>}
+      {tab==="evidence" && <section id="studio-panel-evidence" role="tabpanel" aria-labelledby="studio-tab-evidence" className="s-stack"><div className="s-between"><div><h2>{tx("每個建議，都有出處", "Know what supports your idea")}</h2><p className="s-muted">{tx("所有來源均標示為未驗證。", "Every source stays marked as unverified.")}</p></div><button className="s-btn" onClick={()=>setSourceOpen(!sourceOpen)}>＋ {tx("加入來源", "Add source")}</button></div>{sourceOpen && <SourceForm onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onSaved={()=>{setSourceOpen(false);advanceSourceRevision();}}/>}
         {!review && <><IntegrationSourcePanel onLoginRequired={onLoginRequired} threadId={detail.thread.id} revision={detail.thread.revision} onImported={()=>{advanceSourceRevision();setSelected([]);setConfirmed(false);}}/><StudioSkillSummary/></>}
         {detail.sources.map(s=><article className="s-source s-stack" key={s.id}><div className="s-between"><h3>{s.title}</h3><span className="s-tag ghost">{s.revoked_at?tx("已撤銷", "Revoked"):tx("未驗證", "Unverified")}</span></div><p className="s-muted">{s.question}</p><small>{s.platform} · {new Intl.DateTimeFormat("zh-HK",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Hong_Kong"}).format(new Date(s.observed_at))} HKT · {s.region??tx("地區未知", "Region unknown")} / {s.language??tx("語言未知", "Language unknown")}{s.integration&&` · ${s.integration.source_version} · ${s.integration.sample_only ? tx("模擬", "Mock") : tx("平台來源", "Provider source")}${s.integration.evidence ? ` · API ${s.integration.evidence.apiVersion} · ${tx("指標期間", "Measurement period")}: ${s.integration.evidence.measurementPeriod}` : ""}`}</small><details><summary>{tx("展開來源內容", "Expand source")}</summary><p style={{whiteSpace:"pre-wrap"}}>{s.content}</p>{s.url && <a href={s.url} target="_blank" rel="noreferrer" className="s-btn">{tx("原始連結", "Original source")}</a>}</details><div className="s-between"><span className="s-tag">{s.shareable?tx("已聲明有分享權", "Sharing rights declared"):tx("只限私人整理", "Private use only")}</span>{!s.revoked_at && <RevokeSource onLoginRequired={onLoginRequired} detail={detail} sourceId={s.id} onRevoked={()=>{setRemovedSection(null);setSections(current=>current.filter(section=>!section.sourceIds.includes(s.id)));advanceSourceRevision();setSelected([]);setConfirmed(false);setFeedback(tx("已撤銷來源，並移除編輯草稿中由它產生的整段內容。先前已轉存的副本仍保留在任務記錄。", "Source revoked and derived draft paragraphs removed. Previously transferred copies remain in the mission record."));}}/>}</div></article>)}{!detail.sources.length && <div className="s-empty">{tx("加入任務要求、公開連結或你自己的觀察，讓簡報有依據。", "Add a requirement, public link or your own observation to support your brief.")}</div>}
         {activeSources.length > sourceExcerptLimit && <small>{tx("使用最近 8 項來源。", "Uses the 8 most recent sources.")}</small>}
@@ -1931,7 +1997,7 @@ function ThreadContent({ detail, skill, growth, autoSend, resumePane, onStart, i
           setInput(value);
           if (!value) setLinkedPlanStep(null);
           clearSuggestions();
-          setRetryMessage(null);
+          setReplyFailure(null);
           if (planState?.phase === "preview" && value !== planState.message) setPlanState(null);
         }}
         onKeyDown={event => {

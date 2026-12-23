@@ -8,6 +8,7 @@ import type {
   PublicationProofCorrectionInput,
 } from "@/lib/admin";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
+import { formatHongKongDateTime } from "@/lib/creatorFormatting";
 import { useI18n } from "@/lib/i18n";
 import {
   proofReviewTimingBucket,
@@ -468,7 +469,7 @@ export function PublicationProofReview({
             <dl className="grid gap-2 text-sm sm:grid-cols-2">
               <div><dt className="font-bold">{c.platform}</dt><dd>{item.platform}</dd></div>
               <div><dt className="font-bold">{c.expectedAccount}</dt><dd>{instructions.expectedAccount ?? "—"}</dd></div>
-              <div><dt className="font-bold">{c.deadline}</dt><dd><time dateTime={instructions.publicationDueAt}>{new Date(instructions.publicationDueAt).toLocaleString()}</time></dd></div>
+              <div><dt className="font-bold">{c.deadline}</dt><dd><time dateTime={instructions.publicationDueAt}>{formatHongKongDateTime(instructions.publicationDueAt, lang === "zh" ? "zh-HK" : "en-US")}</time></dd></div>
             </dl>
             {instructions.requiredDisclosures.length ? <div><h4 className="font-bold">{c.disclosures}</h4><ul className="list-disc pl-5">{instructions.requiredDisclosures.map((value) => <li key={value}>{value}</li>)}</ul></div> : null}</> : null}
         </article>

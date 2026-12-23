@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import type { Env } from "../app.js";
 import { serviceClient } from "../lib/supabase.js";
-import { shapeLeaderboard, myStanding } from "../lib/campaignLeaderboard.js";
+import { dbError } from "../lib/httpErrors.js";
+import { chunk, fetchAllPages } from "../lib/queryPaging.js";
+import { shapeLeaderboard, myStanding, type CreatorProfile, type RankRow } from "../lib/campaignLeaderboard.js";
 
 export const campaignRoutes = new Hono<Env>();
 
@@ -29,15 +31,19 @@ campaignRoutes.get("/:slug", async (c) => {
   const campaign = rawCampaign as { id: string; status: string; [key: string]: unknown } | null;
   if (!campaign || campaign.status === "draft") return c.json({ error: "not_found", code: "not_found" }, 404);
 
-  const { data: missions } = await svc.from("campaign_missions")
+  const { data: missions, error: missionsError } = await svc.from("campaign_missions")
     .select("mission_id, missions(title, slug, status, points_reward, cash_reward)")
     .eq("campaign_id", campaign.id).is("removed_at", null);
+  if (missionsError) return dbError(c, missionsError);
 
-  const { data: me } = await svc.from("campaign_participants")
+  const { data: me, error: meError } = await svc.from("campaign_participants")
     .select("approved_count, goal_reached_at, bonus_granted_at, prize_rank")
     .eq("campaign_id", campaign.id).eq("creator_id", c.get("userId")).maybeSingle();
+  if (meError) return dbError(c, meError);
 
-  const { data: ranked } = await svc.rpc("rank_campaign", { p_campaign: campaign.id });
+  const { data: ranked, error: rankError } = await svc.rpc("rank_campaign", { p_campaign: campaign.id })
+    .eq("creator_id", c.get("userId"));
+  if (rankError) return dbError(c, rankError);
   const mine = myStanding(ranked ?? [], c.get("userId"));
 
   return c.json({
@@ -55,27 +61,34 @@ campaignRoutes.get("/:slug", async (c) => {
 // Public leaderboard for one campaign in the caller's workspace.
 campaignRoutes.get("/:slug/leaderboard", async (c) => {
   const svc = serviceClient();
-  const { data: rawLb } = await svc.from("campaigns").select("id")
+  const { data: rawLb, error: lookupError } = await svc.from("campaigns").select("id")
     .eq("workspace_id", c.get("workspaceId")).eq("slug", c.req.param("slug")).maybeSingle();
+  if (lookupError) return dbError(c, lookupError);
   const campaign = rawLb as { id: string } | null;
   if (!campaign) return c.json({ error: "not_found", code: "not_found" }, 404);
-  const { data: ranked, error } = await svc.rpc("rank_campaign", { p_campaign: campaign.id });
-  if (error) { console.error("[campaigns] db_error", error); return c.json({ error: "伺服器錯誤", code: "db_error" }, 500); }
-  const ids = (ranked ?? []).map((r: { creator_id: string }) => r.creator_id);
-  const { data: profiles } = ids.length
-    ? await svc.from("creators").select("id, display_name, avatar_url, level").in("id", ids)
-    : { data: [] };
-
-  // latest snapshot batch → prevRank map (for ↑/↓/NEW movement)
-  const { data: latest } = await svc.from("campaign_rank_snapshots")
-    .select("captured_at").eq("campaign_id", campaign.id)
-    .order("captured_at", { ascending: false }).limit(1).maybeSingle();
-  const prevRanks = new Map<string, number>();
-  if (latest?.captured_at) {
-    const { data: snap } = await svc.from("campaign_rank_snapshots")
-      .select("creator_id, rank").eq("campaign_id", campaign.id).eq("captured_at", latest.captured_at);
-    for (const s of snap ?? []) prevRanks.set(s.creator_id, s.rank);
+  const { data: ranked, error } = await fetchAllPages<RankRow>((from, to) =>
+    svc.rpc("rank_campaign", { p_campaign: campaign.id }).order("rank").range(from, to));
+  if (error) return dbError(c, error);
+  const profiles: CreatorProfile[] = [];
+  for (const ids of chunk(ranked.map((r) => r.creator_id))) {
+    const { data, error: profileError } = await svc.from("creators").select("id, display_name, avatar_url, level").in("id", ids);
+    if (profileError) return dbError(c, profileError);
+    profiles.push(...(data ?? []));
   }
 
-  return c.json({ leaderboard: shapeLeaderboard(ranked ?? [], profiles ?? [], prevRanks) });
+  // latest snapshot batch → prevRank map (for ↑/↓/NEW movement)
+  const { data: latest, error: latestError } = await svc.from("campaign_rank_snapshots")
+    .select("captured_at").eq("campaign_id", campaign.id)
+    .order("captured_at", { ascending: false }).limit(1).maybeSingle();
+  if (latestError) return dbError(c, latestError);
+  const prevRanks = new Map<string, number>();
+  if (latest?.captured_at) {
+    const { data: snap, error: snapError } = await fetchAllPages<{ creator_id: string; rank: number }>((from, to) =>
+      svc.from("campaign_rank_snapshots").select("creator_id, rank")
+        .eq("campaign_id", campaign.id).eq("captured_at", latest.captured_at).order("rank").range(from, to));
+    if (snapError) return dbError(c, snapError);
+    for (const s of snap) prevRanks.set(s.creator_id, s.rank);
+  }
+
+  return c.json({ leaderboard: shapeLeaderboard(ranked, profiles, prevRanks) });
 });

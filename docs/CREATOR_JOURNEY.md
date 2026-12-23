@@ -3,6 +3,8 @@
 Date: 15 July 2026
 Scope: acquisition, authentication, onboarding, dashboard, discovery, and first mission commitment
 
+> **Status note (2026-12-22):** This is the 15 July activation-spine snapshot. The active-mission workspace, revision history, approval-to-publication workflow, proof submission, and related recovery states have since shipped and are gated by the [current masterplan](superpowers/plans/2026-10-31-kocmax-full-product-plan.md). Current code requires sign-in before mission browsing unless the separate public-preview flag is enabled.
+
 ## Journey map
 
 ```text
@@ -24,7 +26,7 @@ The implemented activation moment is evidence-based: onboarding is complete and 
 
 | Step | Creator goal and question | System evidence | Primary action | Failure and recovery | Analytics |
 | --- | --- | --- | --- | --- | --- |
-| 1. Public acquisition | “Is this for creators, and how can I earn and grow?” | `/creators` explains the flow and progression; creator CTAs route to `/login` | Create an account | Creator can still browse missions before signup; unsupported income guarantees must not be introduced | `landing_page_viewed`, `signup_started` |
+| 1. Public acquisition | “Is this for creators, and how can I earn and grow?” | `/creators` explains the flow and progression; creator CTAs route to `/login` | Create an account | Unsupported income guarantees must not be introduced; public mission previews remain feature-gated | `landing_page_viewed`, `signup_started` |
 | 2. Auth request | “How do I get into my account?” | Email magic-link form with visible label, expectations, and busy status | Send login link | Preserved email; classified delivery/rate-limit feedback; retry or request a new link | `auth_link_requested`, `auth_link_failed` |
 | 3. Auth callback | “Did the link work, and where am I going?” | PKCE code exchange, bootstrap, admin bypass, onboarding/home destination | Continue automatically | Expired, used, malformed, rate-limited, or unknown errors show safe actions; post-exchange retry does not replay a successful exchange | `signup_completed` only when bootstrap reports a newly created creator |
 | 4. Onboarding resume | “What have I completed?” | Server `onboarding_step` and completion state seed a five-step shell | Resume saved step | Status failure offers retry; stale responses cannot move confirmed progress backward | `onboarding_step_viewed` |

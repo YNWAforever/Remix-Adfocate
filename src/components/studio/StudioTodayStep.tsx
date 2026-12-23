@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Coins, Sparkles } from "lucide-react";
 import { useMissions } from "@/lib/queries/kocmax";
 import { useMemo } from "react";
+import { formatCreatorDate } from "@/lib/creatorFormatting";
+import { useI18n } from "@/lib/i18n";
 import { StudioSkeleton } from "./StudioSkeleton";
 import { StudioError, useStudioText } from "./StudioPrimitives";
 
@@ -11,6 +13,7 @@ import { StudioError, useStudioText } from "./StudioPrimitives";
  */
 export function StudioTodayStep() {
   const tx = useStudioText();
+  const { lang } = useI18n();
   const missions = useMissions();
   const open = useMemo(() => (missions.data ?? []).slice(0, 2), [missions.data]);
 
@@ -47,7 +50,7 @@ export function StudioTodayStep() {
                 <span className="s-tag ghost">{mission.required_level}</span>
               ) : null}
               {mission.deadline ? (
-                <span className="s-tag ghost">{mission.deadline.slice(0, 10)}</span>
+                <span className="s-tag ghost">{formatCreatorDate(mission.deadline, lang) ?? mission.deadline}</span>
               ) : null}
             </span>
           </Link>

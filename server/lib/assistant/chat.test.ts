@@ -37,6 +37,24 @@ describe("runAssistant", () => {
     expect(res.toolsUsed).toEqual(["propose_brief"]);
   });
 
+  it("reports a failed built-in lookup and does not cache it", async () => {
+    let reads = 0;
+    const chain: Record<string, unknown> = {
+      select: () => chain, limit: () => chain,
+      then: (resolve: (value: unknown) => unknown) => { reads += 1; return Promise.resolve({ data: null, error: { message: "private" } }).then(resolve); },
+    };
+    const client = { rpc: vi.fn(async () => ({ data: [], error: null })), from: () => chain } as unknown as Parameters<typeof runAssistant>[0];
+    const lookup = { content: null, toolCalls: [{ id: "t1", name: "get_my_points", arguments: "{}" }] };
+    const provider: AssistantProvider = {
+      embed: vi.fn(async () => [[0.1]]),
+      chat: vi.fn().mockResolvedValueOnce(lookup).mockResolvedValueOnce(lookup).mockResolvedValueOnce({ content: "done", toolCalls: [] }),
+    };
+    const res = await runAssistant(client, { query: "points", locale: "en", workspace: "demo", history: [], studioContext: { title: "T", topic: "t", sources: [] } },
+      { provider, studioToolDefs: [{ type: "function", function: { name: "get_my_points", description: "points", parameters: { type: "object" } } }] });
+    expect(res.toolFailures).toEqual(["get_my_points"]);
+    expect(reads).toBe(2);
+  });
+
   it("stops at the iteration cap and returns whatever content exists", async () => {
     const client = { rpc: vi.fn(async () => ({ data: [], error: null })), from: vi.fn() } as unknown as Parameters<typeof runAssistant>[0];
     const provider: AssistantProvider = {

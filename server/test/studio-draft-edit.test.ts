@@ -38,6 +38,7 @@ it("uses only the selection and instructions, checks ownership and never saves a
   expect(chat).toHaveBeenCalledOnce();
   const options=chat.mock.calls[0][0];
   expect(options.tools).toBeUndefined();
+  expect(options.sessionId).toBe(id);
   expect(options.messages[0].content).toMatch(/English/);
   expect(options.messages[0].content).not.toContain("你好");
   expect(options.messages.at(-1).content).toContain("你好");

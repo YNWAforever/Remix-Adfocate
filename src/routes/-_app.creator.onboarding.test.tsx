@@ -261,8 +261,10 @@ describe("Onboarding wizard", () => {
     renderWizard();
 
     const instagramLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "Instagram");
+    const threadsLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "Threads");
     const tiktokLabel = dict.zh["common.platformHandleLabel"].replace("{platform}", "TikTok");
     expect(screen.getByText(instagramLabel, { selector: "label" })).toBeInTheDocument();
+    expect(screen.getByLabelText(threadsLabel)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(instagramLabel), { target: { value: "creator.ig" } });
     fireEvent.change(screen.getByLabelText(tiktokLabel), { target: { value: "creator.tt" } });
     fireEvent.click(screen.getByRole("button", { name: dict.zh["app.onboarding.next"] }));
@@ -289,6 +291,31 @@ describe("Onboarding wizard", () => {
     expect(input).toHaveValue("old.handle");
     fireEvent.change(input, { target: { value: "new.handle" } });
     expect(input).toHaveValue("new.handle");
+  });
+
+  it.each([
+    ["Instagram", "not a handle!!"],
+    ["Threads", "小貓"],
+    ["TikTok", "https://www.tiktok.com/@cat"],
+  ])("refuses a %s handle that cannot exist and says why beside the buttons", async (platform, value) => {
+    hoisted.onboardingStep = 3;
+    renderWizard();
+    fireEvent.change(screen.getByLabelText(new RegExp(platform)), { target: { value } });
+    fireEvent.click(screen.getByText("下一步"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(`${platform} 帳號只可包含英文字母、數字、句號及底線。`);
+    expect(screen.getByText("下一步").compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hoisted.connectSocial).not.toHaveBeenCalled();
+    expect(hoisted.saveProfile).not.toHaveBeenCalled();
+  });
+
+  it("accepts an @handle, and a Chinese name where the platform allows one", async () => {
+    hoisted.onboardingStep = 3;
+    renderWizard();
+    fireEvent.change(screen.getByLabelText(/Instagram/), { target: { value: "@cat.meow_1" } });
+    fireEvent.change(screen.getByLabelText(/小紅書/), { target: { value: "小貓 日記" } });
+    fireEvent.click(screen.getByText("下一步"));
+    await waitFor(() => expect(hoisted.connectSocial).toHaveBeenCalledTimes(2));
   });
 
   it("omits empty social handles and records a skipped step without PII", async () => {
@@ -340,5 +367,12 @@ describe("Onboarding wizard", () => {
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey });
     }
     expect(hoisted.track).toHaveBeenCalledWith("onboarding_completed", { locale: "zh", rewardType: "welcome_points" });
+  });
+
+  it("shows readable copy when onboarding status cannot load", () => {
+    hoisted.statusLoading = true; // no cached status data
+    hoisted.statusError = new Error("offline");
+    renderWizard();
+    expect(screen.getByRole("alert")).toHaveTextContent(dict.zh["common.loadFailed"]);
   });
 });

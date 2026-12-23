@@ -79,7 +79,7 @@ export async function draftEdit(c: Context<Env>, provider?: AssistantProvider) {
     try {
       const system=instructions(body);
       const result=await withProviderDeadline(signal=>{
-        const options={signal,messages:[
+        const options={signal,sessionId:threadId,messages:[
           {role:"system" as const,content:system},
           {role:"user" as const,content:JSON.stringify({passage,instruction})},
         ]};

@@ -30,7 +30,10 @@ consentRoutes.get("/", async (c) => {
 
 /** Accept the current Terms and Privacy Policy (versions must match what was shown). */
 consentRoutes.post("/", async (c) => {
-  const body = await c.req.json<{ terms_version?: unknown; privacy_version?: unknown; marketing?: unknown }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { terms_version?: unknown; privacy_version?: unknown; marketing?: unknown }
+    : {};
   if (body.terms_version !== LEGAL_VERSIONS.terms || body.privacy_version !== LEGAL_VERSIONS.privacy) {
     return c.json({ error: "條款已更新，請重新閱讀 / The documents changed; please review the latest versions", code: "consent_version_mismatch", required: LEGAL_VERSIONS }, 409);
   }
@@ -50,7 +53,10 @@ consentRoutes.post("/", async (c) => {
 
 /** Grant or withdraw marketing consent at any time (the legal copy promises withdrawal). */
 consentRoutes.post("/marketing", async (c) => {
-  const body = await c.req.json<{ granted?: unknown }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { granted?: unknown }
+    : {};
   if (typeof body.granted !== "boolean") return c.json({ error: "granted must be true or false", code: "bad_request" }, 400);
   const { error } = await serviceClient().from("creator_consents").insert({
     creator_id: c.get("userId"), workspace_id: c.get("workspaceId"),

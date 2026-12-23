@@ -13,6 +13,13 @@ describe("slugify", () => {
   });
 });
 
+describe("content authoring input guards", () => {
+  it("treats a non-object JSON body as empty input", () => {
+    expect(validateContentInput(null as never).errors).toHaveProperty("title_zh");
+    expect(validateContentEdit([] as never).errors).toEqual({});
+  });
+});
+
 describe("uniqueSlug", () => {
   it("returns base when free", () => {
     expect(uniqueSlug("news", [])).toBe("news");

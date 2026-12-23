@@ -16,6 +16,7 @@ export const adminMissionRoutes = new Hono<AdminEnv>();
 
 import { DEFAULT_MISSION_WORKFLOW_POLICY, validateMissionWorkflowAuthoring, type MissionWorkflowPolicyInput, type MissionDeliverableTemplateInput, type MissionWorkflowAuthoringInput } from "../../src/lib/missionWorkflowAuthoring.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
 export { DEFAULT_MISSION_WORKFLOW_POLICY, validateMissionWorkflowAuthoring };
 export type { MissionWorkflowPolicyInput, MissionDeliverableTemplateInput, MissionWorkflowAuthoringInput };
 type MissionAuthoringRequest = MissionInput & MissionWorkflowAuthoringInput;
@@ -174,7 +175,7 @@ adminMissionRoutes.get("/missions/:id", async (c) => {
 });
 
 adminMissionRoutes.post("/missions", async (c) => {
-  const body = await c.req.json<MissionAuthoringRequest>().catch(() => ({}) as MissionAuthoringRequest);
+  const body = await readJsonObject<MissionAuthoringRequest>(c);
   const { ok, errors } = validateMission(body, "draft");
   if (!ok) return c.json({ error: "請修正欄位後再儲存", code: "validation", fields: errors }, 422);
 
@@ -210,7 +211,7 @@ adminMissionRoutes.post("/missions", async (c) => {
 
 adminMissionRoutes.patch("/missions/:id", async (c) => {
   const id = c.req.param("id");
-  const patch = await c.req.json<MissionAuthoringRequest>().catch(() => ({}) as MissionAuthoringRequest);
+  const patch = await readJsonObject<MissionAuthoringRequest>(c);
   const svc = serviceClient();
 
   const { data: existing, error: exErr } = await svc.from("missions").select(MISSION_COLS).eq("id", id).maybeSingle();
@@ -332,7 +333,7 @@ adminMissionRoutes.post("/missions/:id/duplicate", async (c) => {
   const source = src as unknown as Record<string, unknown> & { workspace_id: string; slug: string };
 
   // 2. Resolve target workspace.
-  const body = await c.req.json<{ workspace_id?: string }>().catch(() => ({}) as { workspace_id?: string });
+  const body = await readJsonObject<{ workspace_id?: string }>(c);
   const targetWs = body.workspace_id ?? source.workspace_id;
   if (body.workspace_id) {
     const { data: ws, error: wErr } = await svc.from("workspaces").select("id").eq("id", body.workspace_id).maybeSingle();
@@ -340,20 +341,28 @@ adminMissionRoutes.post("/missions/:id/duplicate", async (c) => {
     if (!ws) return c.json({ error: "not_found", code: "not_found" }, 404);
   }
 
-  // Pure draft-builder from a source row + chosen slug.
-  const draftFrom = (slug: string) => {
-    const base: Record<string, unknown> = {};
-    for (const k of EDITABLE_COLS) base[k] = source[k as string];
-    return {
-      ...base,
-      workspace_id: targetWs,
-      slug,
-      status: "draft",
-      filled: 0,
-      published_at: null,
-      closed_at: null,
-      created_by: null,
-    };
+  const workflow = validateMissionWorkflowAuthoring(hydrateMissionWorkflowAuthoring(source));
+  if (!workflow.ok) return c.json({ error: "validation_failed", code: "validation", fields: workflow.errors }, 422);
+  // The authoring RPC treats a present id as "update this row", so copies must not carry one.
+  const withoutId = <T extends { id?: string }>(row: T): Omit<T, "id"> => {
+    const copy = { ...row };
+    delete copy.id;
+    return copy;
+  };
+  const templates = workflow.templates.map((template) => ({
+    ...withoutId(template), requirements: template.requirements.map(withoutId),
+  }));
+
+  // The RPC always creates an unfilled, unpublished draft.
+  const saveCopy = (slug: string) => {
+    const mission: Record<string, unknown> = {};
+    for (const k of EDITABLE_COLS) mission[k] = source[k as string];
+    return persistMissionWorkflowAuthoring(svc, {
+      missionId: null,
+      mission: { ...mission, workspace_id: targetWs, slug, status: "draft" },
+      policy: workflow.policy,
+      templates,
+    });
   };
 
   const fetchSlugs = async () => {
@@ -365,18 +374,18 @@ adminMissionRoutes.post("/missions/:id/duplicate", async (c) => {
   // 3-5. Compute slug, insert, retry once on a racy unique clash.
   try {
     let slug = nextDuplicateSlug(source.slug, await fetchSlugs());
-    let ins = await svc.from("missions").insert(draftFrom(slug)).select(MISSION_COLS).single();
+    let ins = await saveCopy(slug);
     if (ins.error?.code === "23505") {
       slug = nextDuplicateSlug(source.slug, await fetchSlugs());
-      ins = await svc.from("missions").insert(draftFrom(slug)).select(MISSION_COLS).single();
+      ins = await saveCopy(slug);
     }
     if (ins.error?.code === "23505") {
       return c.json({ error: "Slug 已被使用", code: "validation", fields: { slug: "無法產生唯一 slug，請稍後再試" } }, 422);
     }
-    if (ins.error) return c.json({ error: ins.error.message, code: "db_error" }, 500);
-    return c.json({ mission: ins.data }, 201);
+    if (ins.error) return dbError(c, ins.error, "db_error", 500);
+    return c.json({ mission: hydrateMissionWorkflowAuthoring(ins.data as Record<string, unknown>) }, 201);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "duplicate failed", code: "db_error" }, 500);
+    return dbError(c, err instanceof Error ? err : { message: "duplicate failed" }, "db_error", 500);
   }
 });
 

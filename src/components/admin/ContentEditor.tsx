@@ -7,6 +7,8 @@ import {
   getAdminContent, createContent, updateContent, contentAction,
   listCategories, uploadContentImage, contentKeys, type AdminContentRow,
 } from "@/lib/content";
+import { AdminAuthError } from "@/lib/admin";
+import { useAdminAuth } from "./AdminAuthContext";
 import { CONTENT_KIND_LABELS, CONTENT_STATUS_LABELS, useAdminText } from "@/lib/adminLabels";
 
 const EMPTY: Partial<AdminContentRow> = { kind: "article", audience: "creator", title_zh: "", body_zh: "", title_en: "", body_en: "" };
@@ -14,6 +16,7 @@ const EMPTY: Partial<AdminContentRow> = { kind: "article", audience: "creator", 
 export function ContentEditor({ id }: { id: string }) {
   const isNew = id === "new";
   const { tx, label } = useAdminText();
+  const { reportAuthError } = useAdminAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [lang, setLang] = useState<"zh" | "en">("zh");
@@ -24,6 +27,10 @@ export function ContentEditor({ id }: { id: string }) {
     queryFn: async () => (await getAdminContent(id)).item,
   });
   const cats = useQuery({ queryKey: contentKeys.categories(), queryFn: listCategories });
+  useEffect(() => {
+    if (existing.error instanceof AdminAuthError) reportAuthError(existing.error);
+    if (cats.error instanceof AdminAuthError) reportAuthError(cats.error);
+  }, [existing.error, cats.error, reportAuthError]);
 
   // Seed only when the record identity changes: a background refetch (window focus) must never
   // overwrite the draft the operator is typing into.
@@ -45,10 +52,12 @@ export function ContentEditor({ id }: { id: string }) {
       return (await updateContent(id, { ...form, updated_at: form.updated_at })).item;
     },
     onSuccess: (item) => { qc.invalidateQueries({ queryKey: ["admin", "content"] }); if (isNew) navigate({ to: "/admin/content/$id", params: { id: item.id } }); else setForm(item); },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const act = useMutation({
     mutationFn: (a: "publish" | "unpublish" | "archive") => contentAction(id, a),
     onSuccess: ({ item }) => { setForm(item); qc.invalidateQueries({ queryKey: ["admin", "content"] }); },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const accessDenial = [save.error, act.error].find(error => !canShowPreviousData(error));
   const mutationError = accessDenial ?? (act.submittedAt > save.submittedAt ? act.error : save.error);

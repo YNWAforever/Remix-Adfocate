@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiError } from "@/lib/api";
+import { formatCreatorDate } from "@/lib/creatorFormatting";
 const LEVEL_LABELS: Record<string, string> = {
   "app.level.l0": "訪客",
   "app.level.l1": "KOC 新手",
@@ -162,7 +163,7 @@ it("shows the level gate and deadline on today's missions",()=>{
   h.missions=[{id:"m1",slug:"tasting",title:"試飲任務",points_reward:200,required_level:"L2",deadline:"2026-12-01T00:00:00.000Z"}];
   render(<StudioHome/>);
   expect(screen.getByText("L2")).toBeInTheDocument();
-  expect(screen.getByText("2026-12-01")).toBeInTheDocument();
+  expect(screen.getByText(formatCreatorDate("2026-12-01T00:00:00.000Z", "zh")!)).toBeInTheDocument();
 });
 it("surfaces one unfinished mission above the composer",()=>{
   h.myMissions=[{id:"s1",status:"joined",missions:{slug:"tasting",title:"試飲任務",points_reward:200},creator_studio_available:false}];

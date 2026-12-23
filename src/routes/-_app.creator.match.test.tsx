@@ -41,7 +41,7 @@ describe("Match page", () => {
     h.match = { data: [row()], isLoading: false, isError: false };
     renderMatch();
     expect(screen.getByText("夏日美妝開箱")).toBeInTheDocument();
-    expect(screen.getByText("92% 適合你")).toBeInTheDocument();
+    expect(screen.getAllByText(/92%/)).toHaveLength(1);
     expect(screen.getByText("適合你的美妝範疇")).toBeInTheDocument();
   });
 

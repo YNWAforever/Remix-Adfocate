@@ -50,9 +50,11 @@ describe("public passport route", () => {
   it("renders only public-safe trust badges", () => {
     renderRoute();
     expect(screen.getByText("阿明")).toBeInTheDocument();
-    expect(screen.getByText("Social scan connected")).toBeInTheDocument();
-    expect(screen.getByText("Active creator")).toBeInTheDocument();
-    expect(screen.getByText("Creator highlights")).toBeInTheDocument();
+    expect(screen.getByText("社交帳號已連結")).toBeInTheDocument();
+    expect(screen.getByText("活躍創作者")).toBeInTheDocument();
+    expect(screen.getByText("精選作品")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "創作者評分" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "信任徽章" })).toBeInTheDocument();
     expect(screen.getByText("Public campaign")).toBeInTheDocument();
     expect(screen.getByText("Launch recap")).toBeInTheDocument();
     expect(screen.queryByText("internal_only_flag")).not.toBeInTheDocument();

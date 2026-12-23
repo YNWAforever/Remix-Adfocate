@@ -78,6 +78,14 @@ function rpcFailure(error: { message?: string | null }): never {
   if (message.includes("wrong_state") || message.includes("assets_not_ready") || message.includes("upload_grant_expired")) {
     throw new ActiveMissionError("WRONG_STATE", message);
   }
+  if (message.includes("deadline_passed")) throw new ActiveMissionError("DEADLINE_PASSED", "The mission deadline has passed");
+  if (message.includes("revision_limit_reached")) throw new ActiveMissionError("REVISION_LIMIT_REACHED", "No revisions remain for this work item");
+  if (message.includes("checklist_incomplete")) throw new ActiveMissionError("VALIDATION_FAILED", "Complete every required checklist item before submitting");
+  if (message.includes("submission_content_required")) throw new ActiveMissionError("VALIDATION_FAILED", "Add a caption, link or file before submitting");
+  if (message.includes("duplicate_content")) throw new ActiveMissionError("VALIDATION_FAILED", "This draft matches an earlier submission");
+  if (message.includes("upload_metadata_mismatch")) throw new ActiveMissionError("ASSET_UPLOAD_FAILED", "The uploaded file does not match its upload grant");
+  if (message.includes("validation_failed")) throw new ActiveMissionError("VALIDATION_FAILED", "The request is invalid");
+  if (message.includes("not_authorized")) throw new ActiveMissionError("NOT_AUTHORIZED", "This action is not authorized");
   if (message.includes("asset_limit")) throw new ActiveMissionError("VALIDATION_FAILED", "A work item can have at most 5 assets");
   throw new ActiveMissionError("UNKNOWN", message, error);
 }

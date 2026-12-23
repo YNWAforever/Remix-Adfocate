@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import type { Env } from "../app.js";
 import { makeUserClient } from "../lib/supabase.js";
+import { logServerError } from "../lib/httpErrors.js";
 
 export const contentRoutes = new Hono<Env>();
 
@@ -18,6 +19,10 @@ const SEL =
   "id, slug, kind, title_zh, title_en, excerpt_zh, excerpt_en, body_zh, body_en, cover_image_url, " +
   "published_at, pinned, pinned_rank, views, content_categories(slug,label_zh,label_en), " +
   "content_item_tags(content_tags(slug,label_zh,label_en))";
+// Filtering on an embed only drops parent rows when the embed is an inner join.
+const SEL_BY_CATEGORY = SEL.replace("content_categories(", "content_categories!inner(");
+// Match through a second alias so the returned tags stay complete.
+const SEL_BY_TAG = SEL + ", tag_match:content_item_tags!inner(content_tags!inner(slug))";
 
 function pick(en: string | null | undefined, zh: string, lang: string) {
   return lang === "en" && en ? en : zh;
@@ -42,9 +47,10 @@ contentRoutes.get("/", async (c) => {
   const lang = c.req.query("lang") === "en" ? "en" : "zh-HK";
   const page = Math.max(1, Number(c.req.query("page") ?? 1));
   const pageSize = 20;
-  let q = supabase.from("content_items").select(SEL, { count: "exact" }).eq("audience", "creator");
+  const category = c.req.query("category");
+  let q = supabase.from("content_items").select(category ? SEL_BY_CATEGORY : SEL, { count: "exact" }).eq("audience", "creator");
   const kind = c.req.query("kind"); if (kind) q = q.eq("kind", kind);
-  const category = c.req.query("category"); if (category) q = q.eq("content_categories.slug", category);
+  if (category) q = q.eq("content_categories.slug", category);
   q = q.order("pinned_rank", { ascending: true, nullsFirst: false })
        .order("published_at", { ascending: false })
        .order("id", { ascending: false })
@@ -67,14 +73,17 @@ contentRoutes.get("/:slug", async (c) => {
   const tagSlugs = row.content_item_tags?.map((t) => t.content_tags.slug) ?? [];
   let related: ReturnType<typeof shape>[] = [];
   if (tagSlugs.length) {
-    const { data: rel } = await supabase.from("content_items").select(SEL)
-      .eq("audience", "creator").neq("slug", slug).contains("content_item_tags.content_tags.slug", tagSlugs).limit(4);
+    const { data: rel, error: relError } = await supabase.from("content_items").select(SEL_BY_TAG)
+      .eq("audience", "creator").neq("slug", slug).in("tag_match.content_tags.slug", tagSlugs)
+      .order("published_at", { ascending: false }).limit(4);
+    if (relError) logServerError(c, "related_content_failed", relError.message);
     related = ((rel as unknown as Row[]) ?? []).map((r) => shape(r, lang, false));
   }
   if (!related.length && row.content_categories) {
-    const { data: rel2 } = await supabase.from("content_items").select(SEL)
+    const { data: rel2, error: rel2Error } = await supabase.from("content_items").select(SEL_BY_CATEGORY)
       .eq("audience", "creator").neq("slug", slug).eq("content_categories.slug", row.content_categories.slug)
       .order("published_at", { ascending: false }).limit(4);
+    if (rel2Error) logServerError(c, "related_content_failed", rel2Error.message);
     related = ((rel2 as unknown as Row[]) ?? []).map((r) => shape(r, lang, false));
   }
   return c.json({ item: shape(row, lang, true), related });

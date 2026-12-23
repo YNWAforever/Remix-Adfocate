@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useI18n } from "@/lib/i18n";
+import { formatCreatorDate } from "@/lib/creatorFormatting";
 import { ApiError } from "@/lib/api";
 import { completeLesson, getLearning, learningKey, type Lesson } from "@/lib/academyProgress";
 import { Markdown } from "./Markdown";
@@ -33,12 +34,12 @@ export function AcademyLearning({ creatorId, slug }: { creatorId: string; slug: 
     {learning.lessons.map(lesson => <article key={`${lesson.id}:${lesson.contentVersion}`} className="space-y-3 rounded-[var(--radius)] border-2 border-[var(--color-ink)] p-4">
       <h3 className="font-heading font-bold">{lesson.title} <span className="text-xs">v{lesson.contentVersion}</span></h3>
       <Markdown source={lesson.body} />
-      {lesson.completed ? <p>{en ? "Completed" : "已完成"} · {lesson.completedAt}</p> : <button
+      {lesson.completed ? <p>{en ? "Completed" : "已完成"} · {formatCreatorDate(lesson.completedAt, en ? "en" : "zh")}</p> : <button
         disabled={complete.isPending || query.isFetching || Boolean(complete.error) || query.isError}
         className="btn-primary disabled:opacity-50" onClick={() => complete.mutate(lesson)}>{en ? "Mark complete" : "標記完成"}</button>}
     </article>)}
     {learning.history.length > 0 && <details><summary>{en ? "Completion history" : "完成紀錄"}</summary><ul>
-      {learning.history.map(row => <li key={`${row.lessonId}:${row.contentVersion}`}>v{row.contentVersion} · {row.completedAt}</li>)}
+      {learning.history.map(row => <li key={`${row.lessonId}:${row.contentVersion}`}>{[learning.lessons.find(lesson => lesson.id === row.lessonId)?.title, `v${row.contentVersion}`, formatCreatorDate(row.completedAt, en ? "en" : "zh")].filter(Boolean).join(" · ")}</li>)}
     </ul></details>}
   </section>;
 }

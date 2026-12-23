@@ -1,0 +1,20 @@
+{
+  "status": "proposed",
+  "version": "20261223001000",
+  "name": "assistant_lease",
+  "path": "supabase/proposals/assistant-lease/20261223001000_assistant_lease.sql",
+  "sha256": "d77ec383dfef841a00228d0a6a1e2512b3c886b5d8ecb60b1ce118ab28ac6250",
+  "phase": "assistant_lease",
+  "dependsOn": [
+    "20261029000000"
+  ],
+  "capabilities": [
+    "function:public.claim_assistant_request",
+    "grant:service_role.public.claim_assistant_request(uuid,uuid,uuid)",
+    "grant-removed:public.public.claim_assistant_request(uuid,uuid,uuid)",
+    "grant-removed:anon.public.claim_assistant_request(uuid,uuid,uuid)",
+    "grant-removed:authenticated.public.claim_assistant_request(uuid,uuid,uuid)"
+  ],
+  "transactionExpectation": "transactional",
+  "replayExpectation": "migration_history_noop"
+}

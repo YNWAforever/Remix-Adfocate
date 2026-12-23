@@ -3,7 +3,8 @@ import { chatComplete, chatEndpoint, embedEndpoint, embedTexts, enhanceRationale
 
 
 const NAMES = ["AI_BASE_URL", "AI_API_KEY", "AI_MODEL", "AI_EMBED_BASE_URL", "AI_EMBED_API_KEY", "AI_EMBED_MODEL",
-  "AI_GATEWAY_API_KEY", "AI_GATEWAY_MODEL", "AI_GATEWAY_EMBED_MODEL"];
+  "AI_GATEWAY_API_KEY", "AI_GATEWAY_MODEL", "AI_GATEWAY_EMBED_MODEL",
+  "OPENCODE_GO_API_KEY", "OPENCODE_API_KEY", "OPENCODE_GO_MODEL"];
 const set = (values: Record<string, string>) => Object.assign(process.env, values);
 
 beforeEach(() => { for (const name of NAMES) delete process.env[name]; });
@@ -34,6 +35,100 @@ describe("AI provider settings", () => {
     expect(chatEndpoint().key).toBeUndefined();
     set({ AI_BASE_URL: "https://ai-gateway.vercel.sh/v1", AI_GATEWAY_API_KEY: "vercel-key" });
     expect(chatEndpoint().key).toBe("opencode-key");
+  });
+
+  it("uses the dedicated OpenCode Go key and model only for the OpenCode endpoint", () => {
+    set({
+      AI_BASE_URL: "https://opencode.ai/inference/go/openai/v1",
+      AI_API_KEY: "old-provider-key",
+      AI_MODEL: "old-provider-model",
+      OPENCODE_GO_API_KEY: "opencode-go-key",
+      OPENCODE_GO_MODEL: "deepseek-v4.1-flash-fast",
+    });
+    expect(chatEndpoint()).toEqual({
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      key: "opencode-go-key",
+      model: "deepseek-v4.1-flash-fast",
+    });
+    delete process.env.OPENCODE_GO_MODEL;
+    delete process.env.AI_MODEL;
+    expect(chatEndpoint().model).toBe("deepseek-v4.1-flash");
+    set({ OPENCODE_GO_MODEL: "deepseek-v4.1-flash-fast", AI_MODEL: "old-provider-model" });
+    expect(embedEndpoint()).toMatchObject({
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      key: "opencode-go-key",
+    });
+
+    set({ AI_BASE_URL: "https://llm.example.com/v1" });
+    expect(chatEndpoint()).toEqual({
+      baseUrl: "https://llm.example.com/v1",
+      key: "old-provider-key",
+      model: "old-provider-model",
+    });
+
+    delete process.env.AI_BASE_URL;
+    delete process.env.AI_MODEL;
+    set({ AI_GATEWAY_API_KEY: "gateway-key", AI_GATEWAY_MODEL: "gateway-model" });
+    expect(chatEndpoint()).toEqual({
+      baseUrl: "https://ai-gateway.vercel.sh/v1",
+      key: "gateway-key",
+      model: "gateway-model",
+    });
+  });
+
+  it("keeps the existing key and model as a fallback for OpenCode Go", () => {
+    set({
+      AI_BASE_URL: "https://opencode.ai/inference/go/openai/v1",
+      AI_API_KEY: "existing-key",
+      AI_MODEL: "existing-model",
+    });
+    expect(chatEndpoint()).toEqual({
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      key: "existing-key",
+      model: "existing-model",
+    });
+    set({ OPENCODE_GO_API_KEY: "opencode-go-key" });
+    expect(chatEndpoint()).toEqual({
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      key: "opencode-go-key",
+      model: "existing-model",
+    });
+  });
+
+  it("never sends the dedicated OpenCode Go key to another provider", () => {
+    set({
+      AI_BASE_URL: "https://llm.example.com/v1",
+      OPENCODE_GO_API_KEY: "opencode-go-key",
+      OPENCODE_GO_MODEL: "deepseek-v4.1-flash-fast",
+    });
+    expect(chatEndpoint()).toMatchObject({
+      baseUrl: "https://llm.example.com/v1",
+      key: undefined,
+      model: "deepseek/deepseek-v4-flash",
+    });
+  });
+
+  it("adds an OpenCode session header to embedding and helper chat requests", async () => {
+    set({
+      AI_BASE_URL: "https://opencode.ai/inference/go/openai/v1",
+      OPENCODE_GO_API_KEY: "opencode-go-key",
+    });
+    const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async url =>
+      new Response(JSON.stringify(String(url).endsWith("/embeddings")
+        ? { data: [{ embedding: [1, 2] }] }
+        : { choices: [{ message: { content: '{"m1":"A clearer reason."}' } }] }), {
+        status: 200, headers: { "Content-Type": "application/json" },
+      }));
+    vi.stubGlobal("fetch", fetch);
+    await embedTexts(["coffee"]);
+    await enhanceRationales([{ id: "m1", title: "Coffee", category: "lifestyle", rationale: "Fresh.", locked: false }]);
+    for (const [, init] of fetch.mock.calls) {
+      expect(init?.headers).toMatchObject({
+        Authorization: "Bearer opencode-go-key",
+        "User-Agent": "Adfocate-Studio-Assistant/1.0",
+        "x-opencode-session": expect.any(String),
+      });
+    }
   });
 
   it("never sends the chat key to a separate embeddings host", () => {

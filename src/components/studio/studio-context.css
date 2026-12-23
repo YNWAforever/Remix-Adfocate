@@ -11,7 +11,7 @@
 .cs-context-brand:focus-visible { outline: 2px solid #e6a7cc; outline-offset: 2px; }
 .cs-continue {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-top: 12px; padding: 12px 16px;
+  margin: 12px 0; padding: 12px 16px; text-align: left;
   border: 1px solid var(--s-line); border-radius: 16px;
   background: linear-gradient(120deg, #fff0f8, #fff8fc);
 }
@@ -20,6 +20,6 @@
 .cs-continue-copy strong { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .cs-continue .cs-action { flex: none; background: #fff; }
 @media (max-width: 480px) {
-  .cs-continue { align-items: stretch; flex-direction: column; text-align: left; }
+  .cs-continue { align-items: stretch; flex-direction: column; }
   .cs-continue .cs-action { align-self: flex-start; }
 }

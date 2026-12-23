@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { insertSnapshot, latestScanSnapshotAt, SOCIAL_SCAN_SNAPSHOT_RETENTION } from "./repo";
+import { addOrUpdateSocialAccount, insertSnapshot, latestScanSnapshotAt, SOCIAL_SCAN_SNAPSHOT_RETENTION } from "./repo";
 import type { SocialScanResult } from "./types";
 
 const scanResult: SocialScanResult = {
@@ -25,6 +25,17 @@ const scanResult: SocialScanResult = {
     hasBio: true,
   },
 };
+
+describe("social repo account save", () => {
+  it("leaves sync_status to the column default so re-saving a handle keeps its status", async () => {
+    let row: Record<string, unknown> = {};
+    const chain = { select: () => chain, single: () => Promise.resolve({ data: row, error: null }) };
+    const supabase = { from: () => ({ upsert: (value: Record<string, unknown>) => { row = value; return chain; } }) };
+    await addOrUpdateSocialAccount(supabase as never, { creatorId: "c1", workspaceId: "w1", platform: "instagram", handle: "@Ming" });
+    expect(row).toMatchObject({ creator_id: "c1", platform: "instagram", handle: "ming" });
+    expect(row).not.toHaveProperty("sync_status");
+  });
+});
 
 describe("social repo snapshot retention", () => {
   it("retains only the latest bounded snapshot window per account", async () => {

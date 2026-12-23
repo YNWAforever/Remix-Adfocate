@@ -40,11 +40,12 @@ function ApplicationsTab() {
     mutationFn: ({ id, action, notes, requestId }: { id: string; action: "accept" | "decline"; notes?: string; workspace: string; requestId: string }) =>
       action === "accept" ? acceptApplication(id, requestId) : declineApplication(id, notes, requestId),
     onSuccess: (_data, variables) => qc.invalidateQueries({ queryKey: adminKeys.applications(variables.workspace) }),
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const decisionError = decide.variables?.workspace === workspace ? decide.error : null;
   const alreadyDecided = decisionError && "code" in decisionError && decisionError.code === "APPLICATION_DECIDED";
 
-  if (apps.isLoading) return <p className="text-sm">{t("common.loading")}</p>;
+  if (apps.isLoading) return <p role="status" className="text-sm">{t("common.loading")}</p>;
 
   return (
     <div className="space-y-3">

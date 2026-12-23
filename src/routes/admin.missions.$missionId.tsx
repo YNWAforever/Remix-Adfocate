@@ -1,7 +1,7 @@
 // src/routes/admin.missions.$missionId.tsx
 import { createFileRoute, Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useState, type ComponentProps } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminAuthError, adminMissionKeys, fetchAdminMission, updateMission, type AdminMission, type MissionDraftInput } from "@/lib/admin";
 import { useAdminAuth } from "@/components/admin/AdminAuthContext";
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspaceContext";
@@ -18,18 +18,26 @@ function EditMission() {
   const { workspace } = useAdminWorkspace();
   const access = useStaffAccess();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const editorNavigation = useMissionEditorNavigation();
   const q = useQuery({
     queryKey: adminMissionKeys.detail(missionId),
     queryFn: () => fetchAdminMission(missionId),
     enabled: authed, retry: false,
+    // The form is filled once at mount, so a reopened editor must never start from a cached older copy.
+    gcTime: 0,
   });
   useEffect(() => { if (q.error instanceof AdminAuthError) reportAuthError(q.error); }, [q.error, reportAuthError]);
   const update = useMutation({
     // The version must be the one the form was filled from, not the latest refetch (F-022).
     mutationFn: ({ body, version }: { body: MissionDraftInput; version: string }) =>
       updateMission(missionId, { ...body, expected_updated_at: version }),
-    onSuccess: () => { editorNavigation.saved(); return navigate({ to: "/admin/missions" }); },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-missions"] });
+      editorNavigation.saved();
+      return navigate({ to: "/admin/missions" });
+    },
+    onError: (error) => { if (error instanceof AdminAuthError) reportAuthError(error); },
   });
   const [tab, setTab] = useState<"edit" | "manage">(
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "manage" ? "manage" : "edit",
@@ -77,7 +85,7 @@ function EditMission() {
     </div>
   );
   if (accessUnavailable && !(authed && tab === "edit" && authorizedEditorKey === editorIdentity && q.data)) return accessState;
-  if (q.isLoading) return <p className="text-sm">載入中…</p>;
+  if (q.isLoading) return <p role="status" className="text-sm">載入中…</p>;
   if (!q.data) return <p className="text-sm text-red-600">找不到任務。</p>;
   const m = q.data.mission;
   const engaged = (m.filled ?? 0) > 0; // server is authoritative; this drives the disabled hints

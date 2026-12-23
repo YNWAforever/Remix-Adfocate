@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { LayoutDashboard, Target, BookOpen } from "lucide-react";
+import { LayoutDashboard, Target, BookOpen, LogOut } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { useBrandAuth } from "./BrandAuthContext";
 
 const ITEMS = [
   { to: "/brand", exact: true, icon: LayoutDashboard, labelKey: "app.brand.navDashboard" },
@@ -19,6 +20,7 @@ const MOBILE_ITEM_ACTIVE =
 
 export function BrandNav() {
   const { t } = useI18n();
+  const { signOut } = useBrandAuth();
   return (
     <>
       <nav
@@ -37,6 +39,14 @@ export function BrandNav() {
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className={`${DESKTOP_ITEM} mt-auto`}
+        >
+          <LogOut size={20} aria-hidden />
+          <span>{t("app.brand.signOut")}</span>
+        </button>
       </nav>
 
       <nav
@@ -52,6 +62,14 @@ export function BrandNav() {
             </Link>
           );
         })}
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className={MOBILE_ITEM}
+        >
+          <LogOut size={20} aria-hidden />
+          <span>{t("app.brand.signOut")}</span>
+        </button>
       </nav>
     </>
   );

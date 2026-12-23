@@ -55,6 +55,19 @@ it("runs the interactive walkthrough in memory, keeps brands separate and never 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("simulates one interrupted preview reply and then recovers it in the same conversation",async()=>{
+  const {request,reply}=createReviewClient();
+  const {result:thread}=await request<{result:StudioThread}>("/studio/commands",{
+    method:"POST",body:JSON.stringify({action:"create_thread",payload:{title:"Weekend café",topic:"creation"}}),
+  });
+  const body={conversation_id:thread.conversation_id,locale:"zh-HK"};
+  await expect(reply({...body,message:"示範中斷回覆"})).rejects.toMatchObject({code:"provider_outcome_unknown"});
+  expect((await request<StudioDetail>("/studio/threads/"+thread.id)).messages).toHaveLength(0);
+  const recovered=await reply({...body,message:"示範中斷回覆"});
+  expect(recovered.answer).toContain("已重新連線。");
+  expect((await request<StudioDetail>("/studio/threads/"+thread.id)).messages).toHaveLength(2);
+});
+
 it("uses the current brand's active sample memory, with no fallback after pausing or removal", async () => {
   const { memory, request, reply } = createReviewClient();
   if (!memory) throw new Error("Missing review memory client");

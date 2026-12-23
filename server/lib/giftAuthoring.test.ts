@@ -4,6 +4,11 @@ import { MAX_GIFT_NAME_LEN, validateGift } from "./giftAuthoring.js";
 const valid = { name: " HK$50 現金券 ", points_cost: 500, gift_type: "voucher" };
 
 describe("validateGift", () => {
+  it("treats a non-object JSON body as empty input", () => {
+    expect(validateGift(null as never, "create").ok).toBe(false);
+    expect(validateGift([] as never, "edit").ok).toBe(true);
+  });
+
   it("creates with a name, a whole-number cost and a known type, trimming text and blanking empty fields", () => {
     expect(validateGift({ ...valid, description: "  ", category: " 現金券 ", image_url: "" }, "create")).toEqual({
       ok: true,

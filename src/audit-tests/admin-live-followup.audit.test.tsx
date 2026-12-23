@@ -39,7 +39,7 @@ describe('2026-10-22 staff live follow-up acceptance',()=>{
  });
  it('UC-A54: invalid legacy evidence must not enable ordinary approval',async()=>{
   h.submissions.mockResolvedValue({submissions:[{
-   id:'synthetic-submission',content_urls:['wwww'],
+   id:'synthetic-submission',status:'submitted',content_urls:['wwww'],submitted_at:null,
    creators:{display_name:'Audit Creator'},missions:{title:'Audit Mission'},
   }]});
   show(SubmissionsRoute.options.component);

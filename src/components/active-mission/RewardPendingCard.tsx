@@ -73,6 +73,7 @@ function formatTarget(value: string, locale: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "Asia/Hong_Kong",
     timeZoneName: "short",
   }).format(new Date(value));
 }

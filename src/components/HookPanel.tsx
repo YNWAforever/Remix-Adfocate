@@ -1,3 +1,4 @@
+import { CopyButton } from "@/components/CopyButton";
 import { useMemo, useState } from "react";
 import { useGenerateHooks, useMe, type Hook } from "@/lib/queries/kocmax";
 import { BadgePill } from "@/components/BadgePill";
@@ -50,7 +51,7 @@ export function HookPanel({ missionSlug }: { missionSlug: string }) {
         ))}
       </div>
       <button
-        onClick={() => gen.mutateAsync({ mission_slug: missionSlug, platform })}
+        onClick={() => gen.mutate({ mission_slug: missionSlug, platform })}
         disabled={gen.isPending}
         className="btn-primary block w-full rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] py-2 text-center font-heading font-bold text-[var(--color-ink)]"
       >
@@ -65,13 +66,11 @@ export function HookPanel({ missionSlug }: { missionSlug: string }) {
               <li key={i} className="flex items-start gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-2">
                 <BadgePill>{h.angle}</BadgePill>
                 <p className="flex-1 text-sm">{h.text}</p>
-                <button
-                  aria-label={t("app.hook.copyAria")}
-                  onClick={() => navigator.clipboard?.writeText(h.text)}
-                  className="shrink-0 rounded border border-[var(--color-ink)] px-2 py-0.5 text-xs"
-                >
-                  {t("app.hook.copyAria")}
-                </button>
+                <CopyButton
+                  text={h.text}
+                  label={t("app.hook.copyAria")}
+                  className="max-w-24 shrink-0 rounded border border-[var(--color-ink)] px-2 py-0.5 text-xs"
+                />
               </li>
             ))}
           </ul>

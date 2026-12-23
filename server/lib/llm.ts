@@ -4,11 +4,27 @@
  *  timeout/abort, parse error) so callers keep their templated text; they never throw into
  *  the request path. */
 
+import { randomUUID } from "node:crypto";
 import type { Hook } from "./hookGen.js";
 
 const VERCEL_AI_GATEWAY = "https://ai-gateway.vercel.sh/v1";
 const DEFAULT_MODEL = "deepseek/deepseek-v4-flash";
 const DEFAULT_EMBED_MODEL = "openai/text-embedding-3-small";
+export const OPENCODE_GO_BASE_URL = "https://opencode.ai/inference/go/openai/v1";
+export const OPENCODE_GO_DEFAULT_MODEL = "deepseek-v4.1-flash";
+const OPENCODE_GO_ASSISTANT_USER_AGENT = "Adfocate-Studio-Assistant/1.0";
+
+function openCodeHeaders(baseUrl: string, sessionId?: string): Readonly<Record<string, string>> {
+  if (baseUrl !== OPENCODE_GO_BASE_URL) return {};
+  const session = sessionId?.trim() || randomUUID();
+  if (session.length > 128 || /[\s\r\n]/.test(session)) {
+    throw new Error("OpenCode Go requires a valid session ID in x-opencode-session.");
+  }
+  return {
+    "User-Agent": OPENCODE_GO_ASSISTANT_USER_AGENT,
+    "x-opencode-session": session,
+  };
+}
 
 /**
  * Log a provider's refusal so it can be diagnosed from the runtime logs: status, host, model
@@ -53,10 +69,17 @@ export function chatEndpoint(): AiEndpoint {
   const explicit = setting("AI_BASE_URL");
   const url = baseUrl(explicit);
   const vercel = url === VERCEL_AI_GATEWAY;
+  const openCode = url === OPENCODE_GO_BASE_URL;
+  const key = openCode
+    ? setting("OPENCODE_GO_API_KEY") ?? setting("OPENCODE_API_KEY") ?? setting("AI_API_KEY")
+    : setting("AI_API_KEY");
+  const model = openCode
+    ? setting("OPENCODE_GO_MODEL") ?? setting("AI_MODEL") ?? OPENCODE_GO_DEFAULT_MODEL
+    : setting("AI_MODEL") ?? (vercel ? setting("AI_GATEWAY_MODEL") : undefined) ?? DEFAULT_MODEL;
   return {
     baseUrl: url ?? "",
-    key: !url ? undefined : (explicit ? setting("AI_API_KEY") : undefined) ?? (vercel ? setting("AI_GATEWAY_API_KEY") : undefined),
-    model: setting("AI_MODEL") ?? (vercel ? setting("AI_GATEWAY_MODEL") : undefined) ?? DEFAULT_MODEL,
+    key: !url ? undefined : (explicit ? key : undefined) ?? (vercel ? setting("AI_GATEWAY_API_KEY") : undefined),
+    model,
   };
 }
 
@@ -107,7 +130,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages: [{ role: "system", content: sys }, { role: "user", content: user }],
@@ -127,6 +150,7 @@ export async function enhanceRationales(items: RationaleItem[]): Promise<Record<
     }
     return Object.keys(out).length ? out : null;
   } catch {
+    if (controller.signal.aborted) console.warn(`[ai] match reasons timed out after ${TIMEOUT_MS} ms`);
     return null;
   } finally {
     clearTimeout(timer);
@@ -168,7 +192,7 @@ export async function enhanceHooks(input: {
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
         messages: [{ role: "system", content: sys }, { role: "user", content: user }],
@@ -246,7 +270,7 @@ export async function embedTexts(texts: string[], signal?: AbortSignal): Promise
   const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     signal,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { ...openCodeHeaders(base), Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, input: texts }),
   });
   if (!res.ok) {
@@ -264,6 +288,8 @@ export type ChatCompletionOptions = {
   temperature?: number;
   onDelta?: (text: string) => void | Promise<void>;
   headers?: Readonly<Record<string, string>>;
+  /** Stable conversation or request ID used by providers that route on a session header. */
+  sessionId?: string;
 };
 
 /** Chat completion against one explicit endpoint. Callers control which provider receives the key. */
@@ -276,6 +302,7 @@ export async function chatCompleteAt(
     method: "POST",
     signal: opts.signal,
     headers: {
+      ...openCodeHeaders(endpoint.baseUrl),
       ...(opts.headers ?? {}),
       Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
@@ -313,10 +340,12 @@ export async function chatCompleteAt(
   let content = "";
   let buffer = "";
   let usage: ChatUsage | undefined;
-  for (;;) {
+  let finished = false;
+  for (let ended = false; !ended;) {
     const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    ended = done;
+    // The closing newline flushes a final line the provider left unterminated.
+    buffer += done ? `${decoder.decode()}\n` : decoder.decode(value, { stream: true });
     let index = buffer.indexOf("\n");
     while (index >= 0) {
       const line = buffer.slice(0, index).trim();
@@ -324,11 +353,15 @@ export async function chatCompleteAt(
       index = buffer.indexOf("\n");
       if (!line.startsWith("data:")) continue;
       const data = line.slice(5).trim();
+      if (data === "[DONE]") finished = true;
       if (!data || data === "[DONE]") continue;
       const chunk = JSON.parse(data) as {
-        choices?: Array<{ delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }>;
+        error?: unknown;
+        choices?: Array<{ finish_reason?: string | null; delta?: { content?: string | null; tool_calls?: Array<{ index?: number; id?: string; function?: { name?: string; arguments?: string } }> } }>;
         usage?: unknown;
       };
+      if (chunk.error) throw new Error("chat stream failed");
+      if (chunk.choices?.[0]?.finish_reason) finished = true;
       usage = parseChatUsage(chunk.usage) ?? usage;
       const delta = chunk.choices?.[0]?.delta;
       if (!delta) continue;
@@ -346,6 +379,7 @@ export async function chatCompleteAt(
       }
     }
   }
+  if (!finished) throw new Error("chat stream ended early");
   return {
     content: content || null,
     toolCalls: [...toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call).filter((call) => call.name),
@@ -357,5 +391,20 @@ export async function chatCompleteAt(
 export async function chatComplete(
   opts: ChatCompletionOptions,
 ): Promise<{ content: string | null; toolCalls: ToolCall[]; usage?: ChatUsage }> {
-  return chatCompleteAt(required(chatEndpoint(), "AI chat"), opts);
+  const endpoint = required(chatEndpoint(), "AI chat");
+  const { sessionId, ...request } = opts;
+  if (endpoint.baseUrl === OPENCODE_GO_BASE_URL) {
+    const session = sessionId?.trim();
+    if (!session || session.length > 128 || /[\s\r\n]/.test(session)) {
+      throw new Error("OpenCode Go requires a valid session ID in x-opencode-session.");
+    }
+    return chatCompleteAt(endpoint, {
+      ...request,
+      headers: {
+        ...request.headers,
+        ...openCodeHeaders(endpoint.baseUrl, session),
+      },
+    });
+  }
+  return chatCompleteAt(endpoint, request);
 }

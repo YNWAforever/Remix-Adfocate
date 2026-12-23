@@ -47,6 +47,12 @@ describe("rewardTerm", () => {
 });
 
 describe("urgencyTerm", () => {
+  it("counts days from the Hong Kong date, not the UTC date", () => {
+    // 01:00 on 17 June in Hong Kong is still 16 June in UTC.
+    const lateUtc = new Date("2026-06-16T17:00:00Z");
+    expect(urgencyTerm(mission({ deadline: "2026-06-20" }), lateUtc)).toBe(1);
+    expect(urgencyTerm(mission({ deadline: "2026-06-16" }), lateUtc)).toBe(0);
+  });
   it("buckets days-to-deadline and treats no-deadline as neutral", () => {
     expect(urgencyTerm(mission({ deadline: null }), NOW)).toBe(0.4);
     expect(urgencyTerm(mission({ deadline: "2026-06-18" }), NOW)).toBe(1);   // 2d
