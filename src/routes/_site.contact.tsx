@@ -1,9 +1,12 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Copy, Handshake, Mail, Phone, Sprout as SproutIcon, Tag } from "lucide-react";
-import { Sprout, useStudioText } from "@/components/studio/StudioPrimitives";
+import { Copy, Mail } from "lucide-react";
+import { Phrases } from "@/components/studio/SitePieces";
+import { useStudioText } from "@/components/studio/StudioPrimitives";
+import { WhatsappLink } from "@/components/studio/WhatsappLink";
 import { legacyContact } from "@/data/legacyAdfocateContent";
 import { buildContactMailto } from "@/lib/contactMailto";
+import "@/components/studio/adfocate-community.css";
 
 type Topic = "brand" | "creator" | "partnership" | "other";
 const TOPICS: Array<[Topic, string, string]> = [
@@ -57,22 +60,20 @@ function ContactPage() {
   };
 
   return (
-    <div className="s-public-main s-stack">
-      <section className="s-stack">
-        <span className="s-tag mint"><Mail size={14} aria-hidden /> {tx("聯絡我們", "Contact")}</span>
-        <h1>{tx("談談你的下一步。", "Let's talk about your next step.")}</h1>
-        <p>
-          {tx(
-            "填寫以下表格，我們會為你開啟電郵程式並預先填好內容，寄往 ",
-            "Fill in the form and we'll open your email app with the message ready to send to ",
-          )}
-          <a href={`mailto:${legacyContact.email}`}>{legacyContact.email}</a>
-          {tx("。本網站不會儲存你填寫的資料。", ". This site does not store what you type.")}
-        </p>
-      </section>
-
-      <section className="s-card s-stack" aria-labelledby="contact-form-title">
-        <h2 id="contact-form-title">{tx("寫信給我們", "Write to us")}</h2>
+    <div className="a-home">
+      <div className="a-wrap ac-contact">
+        <div>
+          <h1><Phrases>{tx("談談你的下一步。", "Let’s talk about your next step.")}</Phrases></h1>
+          <WhatsappLink topic={topic === "creator" ? "creator" : "brand"} className="s-btn s-primary" showNumber/>
+          <dl className="ac-lines">
+            <div><dt>{tx("電郵", "Email")}</dt><dd><a href={`mailto:${legacyContact.email}`}>{legacyContact.email}</a>
+              <button type="button" className="ac-copy" onClick={copyEmail}><Copy size={15} aria-hidden /> {copied ? tx("已複製", "Copied") : tx("複製", "Copy")}</button></dd></div>
+            <div><dt>{tx("電話", "Phone")}</dt><dd><a href={`tel:${legacyContact.phone.replace(/\s/g, "")}`}>{legacyContact.phone}</a></dd></div>
+            <div><dt>{tx("辦公室", "Office")}</dt><dd>{tx("香港鰂魚涌太古坊多盛大廈3樓", "3/F Dorset House, Taikoo\u00a0Place, Quarry\u00a0Bay, Hong\u00a0Kong")}</dd></div>
+          </dl>
+        </div>
+        <section aria-labelledby="contact-form-title">
+          <h2 id="contact-form-title">{tx("寫信給我們", "Write to us")}</h2>
         <form className="s-stack" onSubmit={onSubmit} noValidate={false}>
           <label className="s-stack" style={{ gap: 6 }}>
             <span>{tx("查詢類型", "Topic")}</span>
@@ -103,56 +104,15 @@ function ContactPage() {
             <button type="submit" className="s-btn s-primary"><Mail size={15} aria-hidden /> {tx("用電郵程式寄出", "Open in my email app")}</button>
           </div>
         </form>
+          <small>{tx("按下按鈕會開啟你的電郵程式，內容已預先填好；在電郵程式按「傳送」後才會寄出。本網站不會儲存你填寫的資料。", "The button opens your email app with this message filled in, and it’s sent only when you press Send there. This site does not store what you type.")}</small>
         {opened && (
           <div role="status" className="s-note s-stack" style={{ gap: 6 }}>
             <p><strong>{tx("已為你開啟電郵程式。", "Your email app should now be open.")}</strong> {tx("請在電郵程式按「傳送」，訊息才會寄出。", "Press Send there to deliver the message.")}</p>
             <p className="s-muted">{tx("如電郵程式沒有開啟，請直接電郵至 ", "If nothing opened, email ")}{legacyContact.email}{tx(" 或致電 ", " or call ")}{legacyContact.phone}{tx("。", ".")}</p>
           </div>
         )}
-      </section>
-
-      <section className="s-stack" aria-label={tx("其他聯絡方式", "Other ways to reach us")}>
-        <div className="s-card-grid-3">
-          <article className="s-card s-stack">
-            <span className="s-task-icon" aria-hidden><Tag size={20} /></span>
-            <h2>{tx("品牌查詢", "Brand enquiries")}</h2>
-            <p className="s-muted">{tx("活動策劃、配對與報價 — 可先查看合作方案。", "Campaign planning, matching and quotes — you can review packages first.")}</p>
-            <div className="s-row">
-              <Link to="/packages" className="s-btn s-primary">{tx("查看合作方案", "See packages")}<ArrowRight size={15} /></Link>
-              <Link to="/brand" className="s-btn">{tx("品牌入口", "Brand entry")}</Link>
-            </div>
-          </article>
-
-          <article className="s-card s-stack">
-            <span className="s-task-icon" aria-hidden><SproutIcon size={20} /></span>
-            <h2>{tx("創作者報名", "Creator sign-up")}</h2>
-            <p className="s-muted">{tx("建立創作者檔案，開始接任務、累積成果與等級。", "Create a creator profile and start taking missions, building verified work and levels.")}</p>
-            <div className="s-row">
-              <Link to="/creator/login" search={{ mode: "signup", next: "/creator" }} className="s-btn s-primary">{tx("開始冒險", "Get started")}<ArrowRight size={15} /></Link>
-              <Link to="/earn" className="s-btn">{tx("了解收入方式", "How earning works")}</Link>
-            </div>
-          </article>
-
-          <article className="s-card s-stack">
-            <span className="s-task-icon" aria-hidden><Handshake size={20} /></span>
-            <h2>{tx("直接聯絡", "Reach us directly")}</h2>
-            <p className="s-muted">{tx("香港辦公室：鰂魚涌太古坊多盛大廈", "Hong Kong office: Dorset House, Taikoo Place, Quarry Bay")}</p>
-            <div className="s-row">
-              <a href={`mailto:${legacyContact.email}`} className="s-btn"><Mail size={15} aria-hidden /> {legacyContact.email}</a>
-              <button type="button" className="s-btn" onClick={copyEmail}><Copy size={15} aria-hidden /> {copied ? tx("已複製", "Copied") : tx("複製電郵", "Copy email")}</button>
-            </div>
-            <a href={`tel:${legacyContact.phone.replace(/\s/g, "")}`} className="s-btn"><Phone size={15} aria-hidden /> {legacyContact.phone}</a>
-          </article>
-        </div>
-      </section>
-
-      <section className="s-card s-between" aria-label={tx("關於私隱", "About privacy")}>
-        <div className="s-stack">
-          <h2>{tx("你的資料由你寄出", "You send your own message")}</h2>
-          <p className="s-muted">{tx("表格只會在你的裝置上組成電郵草稿，不會上載到本網站。訊息要在你的電郵程式按「傳送」後才會寄出。", "The form only builds an email draft on your device; nothing is uploaded to this site. The message is sent only when you press Send in your email app.")}</p>
-        </div>
-        <Sprout />
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

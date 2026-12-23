@@ -28,6 +28,8 @@ export type LegacyPlaybookTopic = {
 export const legacyContact = {
   email: "business@adfocate.com",
   phone: "+852 3622 5388",
+  /** The Adfocate channel on WOZTELL (WhatsApp Cloud), checked there on 2026-12-23. */
+  whatsapp: "+852 9855 1450",
 } as const;
 
 export function localized(text: LocalizedText, lang: ContentLang): string {

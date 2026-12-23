@@ -24,7 +24,7 @@ export function StudioPublicShell({ children }: { children: ReactNode }) {
   const tx = useStudioText();
   const signedIn = useSignedIn();
   return <div className="studio a-site"><a href="#main" className="s-skip">{tx("跳至主要內容", "Skip to content")}</a>
-    <div className="a-site-header"><header className="s-public-header"><StudioLogo home="/" product={false}/><SiteMegaMenu signedIn={signedIn}/></header></div>
+    <div className="a-site-header"><header className="s-public-header"><div className="a-lockup"><StudioLogo home="/" product={false}/><span>A FIMMICK Company</span></div><SiteMegaMenu signedIn={signedIn}/></header></div>
     <main id="main">{children}</main><AdfocateFooter/></div>;
 }
 export function StudioPublicHome({ audience = "creator" }: { audience?: "creator" | "brand" }) {

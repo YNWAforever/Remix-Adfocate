@@ -1,5 +1,5 @@
 /**
- * Smoke tests for the 8 public marketing pages.
+ * Smoke tests for the public marketing pages.
  *
  * Strategy:
  * - Mock @tanstack/react-router so route modules import cleanly without a RouterProvider.
@@ -44,6 +44,7 @@ function comp(R: any): React.ComponentType {
 
 // Page imports — must come after vi.mock declarations (Vitest hoists mocks).
 import { Route as IndexRoute } from "./_site.index";
+import { Route as CommunityRoute } from "./_site.community";
 import { Route as CreatorsRoute } from "./_site.creators";
 import { Route as BrandsRoute } from "./_site.brands";
 import { Route as PackagesRoute } from "./_site.packages";
@@ -63,6 +64,11 @@ function renderPage(C: React.ComponentType) {
 describe("_site smoke renders", () => {
   it("home (_site.index) mounts and has an h1", () => {
     renderPage(comp(IndexRoute));
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+
+  it("community (_site.community) mounts and has an h1", () => {
+    renderPage(comp(CommunityRoute));
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
   });
 
@@ -105,10 +111,11 @@ describe("_site smoke renders", () => {
 describe("_site CTA targets", () => {
   beforeEach(() => window.localStorage.setItem("lang", "en"));
 
-  it("home hero sends brands to /contact and creators to /creators", () => {
+  it("home hero sends creators to sign-up and brands to /brands, and closes on /contact", () => {
     renderPage(comp(IndexRoute));
-    expect(screen.getAllByRole("link", { name: /talk to our team/i })[0]).toHaveAttribute("href", "/contact");
-    expect(screen.getAllByRole("link", { name: /i’m a creator/i })[0]).toHaveAttribute("href", "/creators");
+    expect(screen.getAllByRole("link", { name: /join the community/i })[0]).toHaveAttribute("href", "/creator/login");
+    expect(screen.getByRole("link", { name: /i’m a brand/i })).toHaveAttribute("href", "/brands");
+    expect(screen.getByRole("link", { name: /talk to our team/i })).toHaveAttribute("href", "/contact");
   });
 
   it("brands hero sends brands to /contact", () => {
@@ -118,6 +125,6 @@ describe("_site CTA targets", () => {
 
   it("creators hero sends creators to sign-up", () => {
     renderPage(comp(CreatorsRoute));
-    expect(screen.getAllByRole("link", { name: /join for free/i })[0]).toHaveAttribute("href", "/creator/login");
+    expect(screen.getAllByRole("link", { name: /join the community/i })[0]).toHaveAttribute("href", "/creator/login");
   });
 });
