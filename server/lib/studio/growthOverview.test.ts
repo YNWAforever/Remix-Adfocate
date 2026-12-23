@@ -113,6 +113,8 @@ describe("owner-scoped growth overview", () => {
     const roundsCall = calls.find(call => call.table === "mission_review_rounds")!;
     expect(roundsCall.filters).toContainEqual(["workspace_id", "workspace-a"]);
     expect(roundsCall.limit).toBe(120);
+    // Two foreign keys link these tables, so PostgREST rejects the embed unless one is named.
+    expect(roundsCall.select).toContain("mission_review_items!mission_review_items_round_workspace_fk(");
     expect(roundsCall.select).not.toMatch(/reviewer_id|requirement_id|requirements_snapshot|assets|content_urls/i);
     expect(JSON.stringify(overview)).not.toContain("post-1");
     expect(JSON.stringify(overview)).not.toContain("Not reviewed");

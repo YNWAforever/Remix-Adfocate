@@ -2,8 +2,12 @@ import { Hono } from "hono";
 import type { Env } from "../app.js";
 import { makeUserClient } from "../lib/supabase.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
 
 export const notificationRoutes = new Hono<Env>();
+
+// Postgres rejected a caller-supplied timestamp or UUID.
+const BAD_VALUE = new Set(["22P02", "22007", "22008"]);
 
 // Every query is RLS-scoped via makeUserClient, but we ALSO filter user_id explicitly
 // (= auth.uid() = creators.id) as defence-in-depth — matching the pattern in match.ts —
@@ -29,6 +33,7 @@ notificationRoutes.get("/", async (c) => {
     q,
     supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
   ]);
+  if (error && BAD_VALUE.has(error.code)) return c.json({ error: "Invalid before", code: "bad_request" }, 400);
   if (error) return dbError(c, error, "db_error", 500);
   if (cErr) return dbError(c, cErr, "db_error", 500);
   return c.json({ items: items ?? [], unread_count: count ?? 0 });
@@ -48,12 +53,13 @@ notificationRoutes.get("/unread-count", async (c) => {
 notificationRoutes.post("/read", async (c) => {
   const supabase = makeUserClient(c.get("jwt"));
   const userId = c.get("userId");
-  const body = await c.req.json().catch(() => ({}));
+  const body = await readJsonObject(c);
   const ids = Array.isArray(body.ids) ? (body.ids as string[]) : [];
   if (ids.length === 0) return c.json({ updated: 0 });
   const { data, error } = await supabase
     .from("notifications").update({ read_at: new Date().toISOString() })
     .eq("user_id", userId).in("id", ids).is("read_at", null).select("id");
+  if (error && BAD_VALUE.has(error.code)) return c.json({ error: "Invalid ids", code: "bad_request" }, 400);
   if (error) return dbError(c, error, "db_error", 500);
   return c.json({ updated: data?.length ?? 0 });  // actual rows flipped, not the input count
 });

@@ -23,6 +23,8 @@ const toolLabels: Record<string, [string, string]> = {
   get_my_saved_briefs: ["已存簡報", "Saved briefs"],
   get_my_review_history: ["審核記錄", "Review history"],
   get_my_wallet_ledger: ["積分與收益", "Points & earnings"],
+  get_my_growth_overview: ["成長概覽", "Growth overview"],
+  list_open_missions: ["公開任務", "Open missions"],
   propose_brief: ["草擬簡報", "Draft brief"],
 };
 
@@ -30,17 +32,19 @@ export function ToolSummary({ tools = [], details = [] }: { tools?: string[]; de
   const tx = useStudioText();
   if (!tools.length) return null;
   function label(name: string) {
-    if (name.startsWith("mcp__")) return name.split("__").at(-1);
-    return toolLabels[name] ? tx(...toolLabels[name]) : name;
+    const known = toolLabels[name.split("__").at(-1)!];
+    if (known) return tx(...known);
+    return name.startsWith("mcp__") ? tx("已連接技能", "Connected skill") : tx("其他資料", "Other data");
   }
+  const labels = [...new Set(tools.map(label))];
   return <div className="cs-tools">
     <div className="s-row" aria-label={tx("已查閱的資料", "Data checked")}>
-      {tools.map(name => <span className="s-tag ghost" key={name}>{label(name)}</span>)}
+      {labels.map(name => <span className="s-tag ghost" key={name}>{name}</span>)}
     </div>
     <details className="s-why"><summary>{tx("為什麼這個答案？", "Why this answer?")}</summary>
       {details.length ? <ul>{details.map((detail, i) => <li key={i}>
         {detail.server && detail.server + " · "}{label(detail.tool)} · {detail.outcome ?? tx("未記錄", "not recorded")}
-      </li>)}</ul> : <p>{tools.map(label).join(" · ")}</p>}
+      </li>)}</ul> : <p>{labels.join(" · ")}</p>}
     </details>
   </div>;
 }

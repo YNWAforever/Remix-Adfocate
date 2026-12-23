@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const h = vi.hoisted(() => ({
@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   fetchBrandMissions: vi.fn(),
   reportAuthError: vi.fn(),
   brandRole: "owner" as "owner" | "member",
+  signOut: vi.fn(),
+  navigate: vi.fn(),
 }));
 
 vi.mock("@/lib/brand", () => ({
@@ -20,7 +22,13 @@ vi.mock("@/lib/brand", () => ({
     missions: (s: string) => ["brand-missions", s],
     mission: (id: string) => ["brand-mission", id],
   },
-  BrandAuthError: class extends Error {},
+  BrandAuthError: class extends Error {
+    readonly status: number;
+    constructor(message: string) {
+      super(message);
+      this.status = message === "401" ? 401 : 403;
+    }
+  },
 }));
 vi.mock("@/lib/admin", () => ({ AdminRequestError: class extends Error {} }));
 vi.mock("@/components/brand/BrandAuthContext", () => ({
@@ -29,14 +37,21 @@ vi.mock("@/components/brand/BrandAuthContext", () => ({
     reportAuthError: h.reportAuthError,
   }),
 }));
-vi.mock("@/lib/supabase", () => ({ supabase: { auth: { signOut: vi.fn() } } }));
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    auth: {
+      signOut: h.signOut,
+      onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+    },
+  },
+}));
 vi.mock("@tanstack/react-router", async (orig) => {
   const actual = await orig<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     Link: ({ to, children, ...p }: any) => <a href={to} {...p}>{children}</a>,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => h.navigate,
   };
 });
 
@@ -44,13 +59,14 @@ import { BrandAuthGate } from "@/components/brand/BrandAuthGate";
 import { Route as MissionsRoute } from "./brand.missions.index";
 import { BrandAuthError } from "@/lib/brand";
 
-function withClient(node: React.ReactNode) {
-  return render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
+function withClient(node: React.ReactNode, client = new QueryClient()) {
+  return render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
 }
 
 describe("BrandAuthGate", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    h.signOut.mockResolvedValue(undefined);
     localStorage.setItem("lang", "zh");
   });
 
@@ -71,6 +87,54 @@ describe("BrandAuthGate", () => {
     );
     const link = screen.getByText("前往登入");
     expect(link.getAttribute("href")).toBe("/brand/login");
+  });
+
+  it("shows sign-in recovery for an expired brand session", async () => {
+    h.fetchBrandMe.mockRejectedValue(new BrandAuthError("401"));
+    withClient(<BrandAuthGate>{() => <div>SHOULD NOT RENDER</div>}</BrandAuthGate>);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("請重新登入以繼續使用品牌平台。"),
+    );
+    expect(screen.queryByText("SHOULD NOT RENDER")).not.toBeInTheDocument();
+    expect(screen.getByText("前往登入")).toHaveAttribute("href", "/brand/login");
+  });
+
+  it("clears brand-scoped cache and signs out locally when a child reports 401", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["brand-missions", ""], { missions: [{ id: "private" }] });
+    h.fetchBrandMe.mockResolvedValue({
+      brand: { email: "b@x", workspaceId: "w1", workspaceName: "Acme", role: "owner" },
+    });
+    withClient(
+      <BrandAuthGate>
+        {(_, reportAuthError) => (
+          <button type="button" onClick={() => reportAuthError(new BrandAuthError("401"))}>expire</button>
+        )}
+      </BrandAuthGate>,
+      client,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "expire" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("請重新登入以繼續使用品牌平台。"));
+    expect(client.getQueryData(["brand-missions", ""])).toBeUndefined();
+    expect(h.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("signs out locally, clears cached brand data, and returns to login", async () => {
+    const client = new QueryClient();
+    client.setQueryData(["brand-me"], { brand: { workspaceName: "Private" } });
+    h.fetchBrandMe.mockResolvedValue({
+      brand: { email: "b@x", workspaceId: "w1", workspaceName: "Acme", role: "owner" },
+    });
+    withClient(
+      <BrandAuthGate>
+        {(_, __, signOut) => <button type="button" onClick={() => void signOut()}>leave</button>}
+      </BrandAuthGate>,
+      client,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "leave" }));
+    await waitFor(() => expect(h.signOut).toHaveBeenCalledWith({ scope: "local" }));
+    expect(client.getQueryData(["brand-me"])).toBeUndefined();
+    expect(h.navigate).toHaveBeenCalledWith({ to: "/brand/login" });
   });
 });
 

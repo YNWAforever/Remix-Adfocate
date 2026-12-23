@@ -104,7 +104,10 @@ describe("inspectProofUrl input policy", () => {
     );
     expect(deps.fetch).toHaveBeenCalledWith(
       result.normalizedUrl,
-      expect.any(Object),
+      expect.objectContaining({
+        pinnedAddress: SAFE_IPV4.address,
+        pinnedFamily: SAFE_IPV4.family,
+      }),
     );
   });
 
@@ -321,6 +324,28 @@ describe("inspectProofUrl DNS and redirects", () => {
 
     expect(resolve).toHaveBeenCalledTimes(2);
     expect(deps.fetch).not.toHaveBeenCalled();
+  });
+
+  it("pins the address approved by the final DNS check", async () => {
+    const finalAddress = { address: "8.8.8.8", family: 4 as const };
+    const resolve = vi.fn<ProofUrlDependencies["resolve"]>()
+      .mockResolvedValueOnce([SAFE_IPV4])
+      .mockResolvedValueOnce([finalAddress]);
+    const deps = createDeps({ resolve });
+
+    await inspectProofUrl(
+      { url: "https://www.instagram.com/p/1", platform: "instagram" },
+      deps,
+    );
+
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(deps.fetch).toHaveBeenCalledWith(
+      "https://www.instagram.com/p/1",
+      expect.objectContaining({
+        pinnedAddress: finalAddress.address,
+        pinnedFamily: 4,
+      }),
+    );
   });
 
   it("follows a safe redirect after revalidating URL policy and DNS", async () => {

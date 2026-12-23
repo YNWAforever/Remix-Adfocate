@@ -1,5 +1,8 @@
 import { lookup } from "node:dns/promises";
+import type { IncomingHttpHeaders } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { Readable } from "node:stream";
 
 import { ActiveMissionError } from "./errors.js";
 import type { ProofMetadataSnapshot } from "./types.js";
@@ -42,9 +45,14 @@ export interface ProofUrlDependencies {
   resolve(
     hostname: string,
   ): Promise<readonly { address: string; family: 4 | 6 }[]>;
-  fetch(url: string, init: RequestInit): Promise<Response>;
+  fetch(url: string, init: ProofUrlFetchInit): Promise<Response>;
   now(): Date;
 }
+
+export type ProofUrlFetchInit = RequestInit & Readonly<{
+  pinnedAddress?: string;
+  pinnedFamily?: 4 | 6;
+}>;
 
 const MAX_REDIRECTS = 3;
 const MAX_RESPONSE_BYTES = 256 * 1024;
@@ -60,9 +68,69 @@ const defaultDependencies: ProofUrlDependencies = {
       family: family as 4 | 6,
     }));
   },
-  fetch: (url, init) => fetch(url, init),
+  fetch: (url, init) => {
+    if (!init.pinnedAddress || !init.pinnedFamily) return globalThis.fetch(url, init);
+    const { pinnedAddress, pinnedFamily, ...requestInit } = init;
+    return pinnedHttpsFetch(url, requestInit, pinnedAddress, pinnedFamily);
+  },
   now: () => new Date(),
 };
+
+function responseHeaders(headers: IncomingHttpHeaders): Headers {
+  const result = new Headers();
+  for (const [name, value] of Object.entries(headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) for (const entry of value) result.append(name, String(entry));
+    else result.set(name, String(value));
+  }
+  return result;
+}
+
+function pinnedHttpsFetch(
+  url: string,
+  init: RequestInit,
+  address: string,
+  family: 4 | 6,
+): Promise<Response> {
+  const signal = init.signal ?? undefined;
+  const target = new URL(url);
+  target.hash = "";
+  return new Promise((resolve, reject) => {
+    const request = httpsRequest(target, {
+      method: init.method ?? "GET",
+      headers: Object.fromEntries(new Headers(init.headers).entries()),
+      lookup: (_hostname, options, callback) => {
+        if (typeof options === "object" && options.all) callback(null, [{ address, family }]);
+        else callback(null, address, family);
+      },
+      signal,
+    }, (response) => {
+      const status = response.statusCode ?? 502;
+      if (status < 200 || status > 599) {
+        response.resume();
+        reject(new Error("Invalid response status"));
+        return;
+      }
+      const headers = responseHeaders(response.headers);
+      if (isRedirect(status)) {
+        response.resume();
+        resolve(new Response(null, { status, headers }));
+        return;
+      }
+      if (status === 204 || status === 205 || status === 304) {
+        response.resume();
+        resolve(new Response(null, { status, headers }));
+        return;
+      }
+      const stream = Readable.toWeb(response) as unknown as ReadableStream<Uint8Array>;
+      resolve(new Response(stream, { status, headers }));
+    });
+    request.on("error", (error) => {
+      reject(signal?.aborted ? signal.reason ?? error : error);
+    });
+    request.end();
+  });
+}
 
 interface ParsedMetadata {
   pageTitle: string | null;
@@ -97,7 +165,7 @@ export async function inspectProofUrl(
       currentUrl.hostname,
       deps,
     );
-    if (destinationCheck === "network") {
+    if (destinationCheck.status === "network") {
       return unavailable(
         normalizedUrl,
         currentUrl.toString(),
@@ -105,7 +173,7 @@ export async function inspectProofUrl(
         deps,
       );
     }
-    if (destinationCheck === "unsafe") {
+    if (destinationCheck.status === "unsafe") {
       return handleUnsafe(
         normalizedUrl,
         currentUrl.toString(),
@@ -126,6 +194,8 @@ export async function inspectProofUrl(
           accept: "text/html,application/xhtml+xml",
         },
         signal,
+        pinnedAddress: destinationCheck.address,
+        pinnedFamily: destinationCheck.family,
       });
     } catch (error) {
       return unavailable(
@@ -358,27 +428,31 @@ function platformHostAllowlist(
 async function validateResolvedDestination(
   hostname: string,
   deps: ProofUrlDependencies,
-): Promise<"safe" | "unsafe" | "network"> {
+): Promise<
+  | { status: "safe"; address: string; family: 4 | 6 }
+  | { status: "unsafe" }
+  | { status: "network" }
+> {
+  let approved: { address: string; family: 4 | 6 } | null = null;
   for (let check = 0; check < 2; check += 1) {
     let addresses: readonly { address: string; family: 4 | 6 }[];
     try {
       addresses = await deps.resolve(hostname);
     } catch {
-      return "network";
+      return { status: "network" };
     }
 
     if (addresses.length === 0) {
-      return "network";
+      return { status: "network" };
     }
 
     if (addresses.some((address) => !isPublicAddress(address))) {
-      return "unsafe";
+      return { status: "unsafe" };
     }
+    approved = addresses[0]!;
   }
 
-  // The native fetch contract cannot pin the just-approved address. This
-  // second resolution narrows, but cannot eliminate, the DNS check/use race.
-  return "safe";
+  return { status: "safe", address: approved!.address, family: approved!.family };
 }
 
 function isPublicAddress(candidate: {

@@ -23,17 +23,18 @@ function TrackDetailPage() {
   const track = showSavedTrack ? q.data?.item : undefined;
 
   // apiFetch throws on a 404 → error state; gate not-found on q.isError, never on pending.
-  if (q.isLoading) return <div className="p-4 text-sm">…</div>;
+  if (q.isLoading) return <div role="status" className="p-4 text-sm">{t("common.loading")}</div>;
   if (q.isError && !track) {
+    const missing = q.error instanceof ApiError && q.error.status === 404;
     return (
       <div className="flex flex-col items-center gap-4 p-8 text-center">
-        <p role="alert" className="text-sm text-[var(--color-magenta)]">{t(q.error instanceof ApiError && q.error.status === 404 ? "app.guide.trackNotFound" : "app.guide.loadFailed")}</p>
-        <button onClick={() => q.refetch()} className="text-sm underline">{t("common.retry")}</button>
+        <p role="alert" className="text-sm text-[var(--color-magenta)]">{t(missing ? "app.guide.trackNotFound" : "app.guide.loadFailed")}</p>
+        {!missing && <button type="button" onClick={() => void q.refetch()} className="text-sm underline">{t("common.retry")}</button>}
         <Link to="/creator/academy" className="text-sm underline">{t("common.back")}</Link>
       </div>
     );
   }
-  if (!track) return <div className="p-4 text-sm">…</div>;
+  if (!track) return <p role="alert" className="p-4 text-sm">{t("app.guide.loadFailed")}</p>;
 
   const elig = eligibility(track.requiredLevel, me.data?.level, me.data?.is_trusted ?? false);
   const unlocked = elig.qualified;

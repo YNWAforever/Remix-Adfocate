@@ -1,9 +1,18 @@
-import { Hono } from "hono";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { Hono, type Context } from "hono";
 import type { Env } from "../app.js";
 import { refreshDueSocialAccounts } from "../lib/social/service.js";
 import { serviceClient } from "../lib/supabase.js";
 
 export const cronRoutes = new Hono<Env>();
+
+/** Vercel cron bearer check; digests make the comparison constant-time for any input length. */
+function cronAuthorized(c: Context<Env>): boolean {
+  const expected = process.env.CRON_SECRET;
+  if (!expected) return false;
+  const digest = (value: string) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(c.req.header("Authorization") ?? ""), digest(`Bearer ${expected}`));
+}
 
 function hasLiveScanConfig() {
   return Boolean(
@@ -14,10 +23,7 @@ function hasLiveScanConfig() {
 }
 
 cronRoutes.get("/social-refresh", async (c) => {
-  const expected = process.env.CRON_SECRET;
-  const auth = c.req.header("Authorization");
-
-  if (!expected || auth !== `Bearer ${expected}`) {
+  if (!cronAuthorized(c)) {
     return c.json({ error: "Unauthorized", code: "unauthorized" }, 401);
   }
 
@@ -30,8 +36,7 @@ cronRoutes.get("/social-refresh", async (c) => {
 });
 
 cronRoutes.get("/mcp-audit-retention", async (c) => {
-  const expected = process.env.CRON_SECRET;
-  if (!expected || c.req.header("Authorization") !== `Bearer ${expected}`)
+  if (!cronAuthorized(c))
     return c.json({ error: "Unauthorized", code: "unauthorized" }, 401);
   if (process.env.STUDIO_MCP_ENABLED !== "true") return c.json({ deleted: 0, skipped: true, code: "mcp_disabled" });
   const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -47,8 +52,7 @@ cronRoutes.get("/mcp-audit-retention", async (c) => {
 });
 
 cronRoutes.get("/daily", async (c) => {
-  const expected = process.env.CRON_SECRET;
-  if (!expected || c.req.header("Authorization") !== `Bearer ${expected}`)
+  if (!cronAuthorized(c))
     return c.json({ error: "Unauthorized", code: "unauthorized" }, 401);
   const svc = serviceClient();
   const out: { published: number | null; snapshotted: number | null; campaignsClosed: number | null; deadlineReminders: number | null; errors: string[] } =

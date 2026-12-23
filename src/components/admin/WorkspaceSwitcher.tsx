@@ -61,7 +61,7 @@ export function WorkspaceSwitcher() {
         setWorkspace(id, selected?.slug ?? "");
       }}
     >
-      {(ws.data?.workspaces.length !== 1 || rejectedWorkspace) && <option value="">{rejectedWorkspace ? tx("選擇工作空間", "Select a workspace") : tx("全部已授權範圍", "All authorized workspaces")}</option>}
+      {(ws.data?.workspaces.length !== 1 || rejectedWorkspace) && <option value="">{rejectedWorkspace ? tx("選擇工作空間", "Select a workspace") : tx("目前工作空間", "Current workspace")}</option>}
       {(ws.data?.workspaces ?? []).map((w) => (
         <option key={w.id} value={w.id}>{w.name}</option>
       ))}

@@ -64,4 +64,17 @@ describe("campaign editor optimistic locking (F-022)", () => {
     await waitFor(() => expect(h.updateCampaign).toHaveBeenCalledTimes(2));
     expect(h.updateCampaign.mock.calls.map((c) => c[1].expected_updated_at)).toEqual(["v1", "v4"]);
   });
+
+  it("hydrates a reopened campaign from a fresh read, not a cached older version", async () => {
+    h.fetchCampaign.mockReset().mockResolvedValueOnce(detail("v1")).mockResolvedValue(detail("v2", "已更新標題"));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    const C = (Route as unknown as { component: React.ComponentType }).component;
+    const tree = <QueryClientProvider client={qc}><C /></QueryClientProvider>;
+    const first = render(tree);
+    await screen.findByDisplayValue("夏季挑戰");
+    first.unmount();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+    render(tree);
+    expect(await screen.findByDisplayValue("已更新標題")).toBeInTheDocument();
+  });
 });

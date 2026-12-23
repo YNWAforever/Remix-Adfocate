@@ -61,7 +61,7 @@ export function OnboardingShell({
   }
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-[var(--color-paper)] px-4 py-10">
+    <section className="s-onboarding relative flex min-h-screen items-center justify-center bg-[var(--color-paper)] px-4 py-10">
       <div className="dot-pattern pointer-events-none absolute inset-0 -z-10 opacity-[0.18]" aria-hidden />
       <section aria-labelledby="onboarding-title" className="pastel-card w-full max-w-md rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-6">
         <header className="mb-5 space-y-4">
@@ -105,6 +105,6 @@ export function OnboardingShell({
 
         <div className="space-y-4">{children}</div>
       </section>
-    </main>
+    </section>
   );
 }

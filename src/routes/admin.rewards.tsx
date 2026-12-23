@@ -74,7 +74,7 @@ function RewardsForWorkspace({ workspace }: { workspace: string }) {
       ) : null}
 
       <RequestFeedback error={list.error} stale={Boolean(visible)} retry={() => void list.refetch()} />
-      {list.isLoading ? <p className="text-sm">載入中…</p> : null}
+      {list.isLoading ? <p role="status" className="text-sm">載入中…</p> : null}
       {!list.isError && visible?.gifts.length === 0 ? <p className="text-sm text-[var(--color-soft-ink)]">此品牌尚未有獎賞。</p> : null}
 
       <ul className="space-y-3">
@@ -88,7 +88,7 @@ function RewardsForWorkspace({ workspace }: { workspace: string }) {
                 </div>
                 <p className="text-xs text-[var(--color-soft-ink)]">
                   {gift.points_cost.toLocaleString("en-US")} 積分 · {TYPE_LABEL[gift.gift_type] ?? gift.gift_type} · 剩餘 {gift.codes_available} 個兌換碼
-                  {gift.valid_from || gift.valid_to ? ` · ${gift.valid_from ?? "…"} 至 ${gift.valid_to ?? "…"}` : ""}
+                  {gift.valid_from || gift.valid_to ? ` · ${gift.valid_from ?? "—"} 至 ${gift.valid_to ?? "—"}` : ""}
                 </p>
               </div>
               {canEdit ? (

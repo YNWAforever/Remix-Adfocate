@@ -236,3 +236,12 @@ it("keeps the creator's question during a D0 stop but cannot reuse cached source
   expect(screen.queryByRole("checkbox", { name: /Sample brief/ })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Import mock sources privately" })).toBeDisabled();
 });
+
+it("stays out of the discussion when sample connections are switched off", async () => {
+  const view = mount();
+  fetchMock.mockImplementation(async () => { throw new ApiError(404, "INTEGRATIONS_DISABLED", "off"); });
+  expect(view.container).toBeEmptyDOMElement();
+  await waitFor(() => expect(view.client.isFetching()).toBe(0));
+  view.client.setQueryData(integrationKeys.list(), { mode: "disabled", connections: [] });
+  await waitFor(() => expect(view.container).toBeEmptyDOMElement());
+});

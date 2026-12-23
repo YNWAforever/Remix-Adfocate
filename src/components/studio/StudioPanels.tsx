@@ -5,6 +5,8 @@ import { ArrowRight, ArrowUpRight, Award, BookOpen, Check, ChevronDown, ChevronL
 import { apiFetch, ApiError, getWorkspaceSlug } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { LEVELS, levelIndex, progressToNext } from "@/lib/levels";
+import { categoryLabelKey } from "@/lib/labels";
+import { platformLabelKey } from "@/lib/missionMeta";
 import { renderNotification } from "@/lib/notifications";
 import { useGifts, useMissions, useNotifications, type Me, type Mission, type MyMission, type SubmissionStatus } from "@/lib/queries/kocmax";
 import { useStudioReview } from "@/lib/studio/review";
@@ -46,6 +48,7 @@ function DateLabel({ value }: {value: string}) {
 
 export function StudioMissions({ onInsert, onLoginRequired }: PanelProps) {
   const tx = useStudioText();
+  const { t } = useI18n();
   const review = useStudioReview();
   const missions = useMissions(undefined,review?.request);
   const [search,setSearch] = useState("");
@@ -64,7 +67,7 @@ export function StudioMissions({ onInsert, onLoginRequired }: PanelProps) {
       aria-label={tx("搜尋任務","Search missions")} placeholder={tx("搜尋任務、品牌或平台","Search missions, brands or platforms")}/></label>
     {!matches.length && <p className="hub-empty">{search ? tx("沒有符合的任務","No matching missions") : tx("暫時沒有開放任務","No open missions right now")}</p>}
     {matches.map(m=><article key={m.id} className="hub-mission">
-      <div className="hub-kicker"><span>{m.platforms?.join(" · ") || m.category || m.brand}</span>
+      <div className="hub-kicker"><span>{m.platforms?.map(p => t(platformLabelKey(p))).join(" · ") || (m.category && t(categoryLabelKey(m.category))) || m.brand}</span>
         {typeof m.points_reward === "number" && <strong><Coins/>{m.points_reward.toLocaleString()} {tx("分","pts")}</strong>}
       </div>
       <h3>{m.title}</h3>
@@ -106,7 +109,7 @@ export function StudioWork({ mine, onInsert, onShow, onLoginRequired }: PanelPro
       const workspace = item.creator_workflow_mode==="active_workspace" || m.creator_workflow_mode==="active_workspace";
       const canWork = active.includes(item);
       return <article key={item.id} className="hub-mission">
-        <div className="hub-kicker"><span>{item.resubmit_available && canWork ? tx("待修改","Needs revision") : tx(...statuses[item.status])}</span>
+        <div className="hub-kicker"><span>{item.status === "rejected" && canWork ? tx("待修改","Needs revision") : tx(...statuses[item.status])}</span>
           <strong><Coins/>{m.points_reward} {tx("分","pts")}</strong>
         </div>
         <h3>{m.title}</h3>
@@ -150,7 +153,6 @@ export function StudioRewards({ me, balance, onLoginRequired, onInsert }: PanelP
     </PanelRead>
     {!review && <div className="hub-actions">
       <Link className="cs-action" to="/creator/wallet"><Wallet/>{tx("積分錢包","Wallet")}</Link>
-      <Link className="cs-action" to="/creator/wallet/earnings">{tx("收益","Earnings")}</Link>
       <Link className="cs-action" to="/creator/rewards/history">{tx("兌換紀錄","Redemptions")}</Link>
     </div>}
     <h3>{tx("獎賞商店","Rewards shop")}</h3>
@@ -169,11 +171,11 @@ export function StudioRewards({ me, balance, onLoginRequired, onInsert }: PanelP
 }
 
 export function StudioInbox({onShow,onLoginRequired}:PanelProps) {
-  const review=useStudioReview(), tx=useStudioText(), {t}=useI18n();
+  const review=useStudioReview(), tx=useStudioText(), {t,lang}=useI18n();
   const inbox=useNotifications(review?.request);
   return <PanelRead query={inbox} onLoginRequired={onLoginRequired}>
     {inbox.data?.items.map(item=>{
-      const notice=renderNotification(item,t);
+      const notice=renderNotification(item,t,lang);
       const content=<><notice.icon/><span>{notice.title}<small>{notice.body}</small></span><ChevronRight/></>;
       return review ? <button key={item.id} className="hub-row" onClick={()=>onShow(item.type==="redemption_ready"?"progress":"work")}>{content}</button>
         : <Link key={item.id} className="hub-row" to={notice.href}>{content}</Link>;
@@ -282,6 +284,6 @@ function LibraryPreview({ id,owner,brandId,inThread,onLoginRequired,onInsert,onC
         }}>{copy==="done"?<Check/>:<Copy/>}{copy==="done"?tx("已複製","Copied"):copy==="failed"?tx("請手動複製","Copy manually"):tx("複製文字","Copy text")}</button>}
         <Link className="cs-action cs-primary" to="/creator" search={{c:id}} onClick={onClose}>{tx("開啟原對話","Open chat")}<ArrowRight/></Link>
       </div>
-    </div> : <p>{detail.isFetching ? tx("載入中…","Loading…") : tx("暫時無法顯示簡報。","Brief unavailable.")}</p>}
+    </div> : <p role={detail.isFetching ? "status" : "alert"}>{detail.isFetching ? tx("載入中…","Loading…") : tx("暫時無法顯示簡報。","Brief unavailable.")}</p>}
   </PanelRead>;
 }

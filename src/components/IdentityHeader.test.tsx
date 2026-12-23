@@ -20,5 +20,7 @@ describe("IdentityHeader", () => {
     );
     expect(container.querySelector("img")).toHaveAttribute("src", "https://x/a.png");
     expect(screen.getByRole("button", { name: "編輯" })).toBeInTheDocument();
+    // Inline because the Studio theme's unlayered min-width reset outranks utility classes.
+    expect(screen.getByRole("heading", { name: "阿明" }).parentElement).toHaveStyle({ minWidth: "8rem" });
   });
 });

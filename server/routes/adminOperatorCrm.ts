@@ -20,15 +20,15 @@ import {
   parseShortlistStatus,
 } from "../lib/operatorCrm/serializers.js";
 import { serviceClient } from "../lib/supabase.js";
+import { readJsonObject } from "../lib/requestBody.js";
 import type { AdminEnv } from "../lib/staffAuth.js";
 
 export const adminOperatorCrmRoutes = new Hono<AdminEnv>();
 
 function operatorContext(c: Context<AdminEnv>) {
   const staff = c.get("staff");
-  // Break-glass (shared secret) keeps honoring the legacy client headers so the existing
-  // secret-based tests + emergency curl preserve their attribution. Real JWT staff always
-  // get their unspoofable identity (B3b removes the break-glass branch entirely).
+  // Defensive compatibility for the retired shared-secret shape. The admin middleware
+  // never sets viaSecret now; real staff always use their authenticated identity.
   if (staff.viaSecret) {
     return {
       operatorId: c.req.header("x-operator-id")?.trim() || "shared-secret",
@@ -115,9 +115,7 @@ adminOperatorCrmRoutes.get("/creators/:id/publication-proofs", async (c) => {
 });
 
 adminOperatorCrmRoutes.post("/creators/:id/review", async (c) => {
-  const body = await c.req
-    .json<{ status?: unknown; risk_level?: unknown; summary?: unknown; note?: unknown; request_id?: unknown; expected_revision?: unknown }>()
-    .catch(() => ({} as { status?: unknown; risk_level?: unknown; summary?: unknown; note?: unknown; request_id?: unknown; expected_revision?: unknown }));
+  const body = await readJsonObject<{ status?: unknown; risk_level?: unknown; summary?: unknown; note?: unknown; request_id?: unknown; expected_revision?: unknown }>(c);
   const status = parseReviewStatus(body.status);
   const riskLevel = parseRiskLevel(body.risk_level);
   const note = nonEmptyText(body.note);
@@ -145,9 +143,7 @@ adminOperatorCrmRoutes.post("/creators/:id/review", async (c) => {
 });
 
 adminOperatorCrmRoutes.post("/creators/:id/notes", async (c) => {
-  const body = await c.req
-    .json<{ category?: unknown; body?: unknown; request_id?: unknown; expected_revision?: unknown }>()
-    .catch(() => ({} as { category?: unknown; body?: unknown; request_id?: unknown; expected_revision?: unknown }));
+  const body = await readJsonObject<{ category?: unknown; body?: unknown; request_id?: unknown; expected_revision?: unknown }>(c);
   const category = parseNoteCategory(body.category);
   const noteBody = nonEmptyText(body.body);
 
@@ -178,9 +174,7 @@ adminOperatorCrmRoutes.get("/missions/:missionId/shortlist", async (c) => {
 });
 
 adminOperatorCrmRoutes.post("/missions/:missionId/shortlist", async (c) => {
-  const body = await c.req
-    .json<{ creator_id?: unknown; source?: unknown; notes?: unknown }>()
-    .catch(() => ({}) as { creator_id?: unknown; source?: unknown; notes?: unknown });
+  const body = await readJsonObject<{ creator_id?: unknown; source?: unknown; notes?: unknown }>(c);
   const creatorId = nonEmptyText(body.creator_id);
   const source = parseShortlistSource(body.source ?? "manual");
 
@@ -203,9 +197,7 @@ adminOperatorCrmRoutes.post("/missions/:missionId/shortlist", async (c) => {
 });
 
 adminOperatorCrmRoutes.patch("/missions/:missionId/shortlist/:creatorId", async (c) => {
-  const body = await c.req
-    .json<{ status?: unknown; notes?: unknown }>()
-    .catch(() => ({}) as { status?: unknown; notes?: unknown });
+  const body = await readJsonObject<{ status?: unknown; notes?: unknown }>(c);
   const status = parseShortlistStatus(body.status);
   const hasNotes = Object.prototype.hasOwnProperty.call(body, "notes");
 

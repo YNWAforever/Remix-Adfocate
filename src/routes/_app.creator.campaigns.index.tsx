@@ -18,7 +18,7 @@ function CampaignsList() {
   const upcoming = campaigns.filter((c) => c.status === "active" && c.starts_at > now);
   const empty = !isLoading && !q.isError && active.length === 0 && upcoming.length === 0;
 
-  if (isLoading) return <div className="p-4 text-muted-foreground">…</div>;
+  if (isLoading) return <div role="status" className="p-4 text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</div>;
 
   return (
     <div className="s-stack">

@@ -33,10 +33,18 @@ function userClient(thread: Row | null) {
   };
   return { client: { from } };
 }
-function serviceClient(rpcResult: { data?: unknown; error?: { message: string } | null } = { data: { ok: true }, error: null }) {
+function serviceClient(rpcResult: { data?: unknown; error?: { message: string } | null } = { data: { ok: true }, error: null }, receipt: Row | null = null) {
   const inserts: Row[] = [];
   const rpcCalls: Array<{ name: string; args: Row }> = [];
-  const from = () => ({ insert: (value: Row) => { inserts.push(value); return { then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(resolve) }; } });
+  const receiptQuery = () => {
+    const filters: Row = {};
+    const q = {
+      eq(key: string, value: unknown) { filters[key] = value; return q; },
+      maybeSingle: () => Promise.resolve({ data: receipt && Object.entries(filters).every(([key, value]) => receipt[key] === value) ? receipt : null, error: null }),
+    };
+    return q;
+  };
+  const from = () => ({ select: receiptQuery, insert: (value: Row) => { inserts.push(value); return { then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(resolve) }; } });
   return {
     client: { from, rpc: (name: string, args: Row) => { rpcCalls.push({ name, args }); return Promise.resolve(rpcResult); } },
     inserts,
@@ -99,6 +107,33 @@ describe("studio proposal execution", () => {
     expect((await post({ token: token(), sections })).status).toBe(403);
     vi.stubEnv("STUDIO_ASSISTANT_PROPOSAL_EXECUTION_CREATORS", CREATOR);
     expect((await post({ token: token(), sections })).status).toBe(200);
+  });
+
+  it("replays the stored receipt when an executed proposal is retried", async () => {
+    h.userClient = userClient({ id: THREAD, revision: 5, creator_id: CREATOR, workspace_id: WORKSPACE }).client;
+    const conflict = { data: null, error: { message: "IDEMPOTENCY_CONFLICT" } };
+    const stored = sections.map((text, index) => ({ text, id: `p-request0-${index}`, sourceIds: [] }));
+    const receipt = {
+      workspace_id: WORKSPACE, creator_id: CREATOR, request_id: "request:0", action: "save_brief",
+      payload: { threadId: THREAD, revision: 4, sections: stored }, result: { id: "brief-1" },
+    };
+    h.serviceClient = serviceClient(conflict, receipt).client;
+    const replay = await post({ token: token(), sections });
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toEqual({ ok: true, kind: "brief", result: { id: "brief-1" } });
+
+    for (const mismatch of [
+      { ...receipt, creator_id: "someone-else" },
+      { ...receipt, action: "share_brief" },
+      { ...receipt, payload: { ...receipt.payload, threadId: "22222222-2222-4222-8222-222222222222" } },
+      { ...receipt, payload: { ...receipt.payload, sections: stored.slice(1) } },
+      { ...receipt, payload: { ...receipt.payload, sections: [{ ...stored[0], sourceIds: ["s1"] }, stored[1]] } },
+    ]) {
+      h.serviceClient = serviceClient(conflict, mismatch).client;
+      const response = await post({ token: token(), sections });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    }
   });
 
   it("maps stale revisions to a retryable conflict and audits it", async () => {

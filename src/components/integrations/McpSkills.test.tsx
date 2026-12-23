@@ -30,7 +30,7 @@ describe("mcp data skills section", () => {
     });
     mount();
     expect(await screen.findByRole("heading", { name: "notes" })).toBeVisible();
-    expect(screen.getByText("lookup_note")).toBeVisible();
+    expect(screen.getByText("1 lookup").closest("details")).not.toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "Allow read-only" }));
     await waitFor(() => expect(h.apiFetch).toHaveBeenCalledWith(`/mcp/skills/${SERVER_ID}/consent`, { method: "POST" }));
   });
@@ -43,6 +43,23 @@ describe("mcp data skills section", () => {
     mount();
     expect(await screen.findByRole("button", { name: "Connect account" })).toBeVisible();
     expect(screen.getByText("Not connected")).toBeVisible();
+    expect(screen.queryByText("Allowed")).toBeNull();
+  });
+
+  it("scrolls to the section when a link points at it, once it has loaded", async () => {
+    const scroll = vi.fn();
+    const saved = Object.getOwnPropertyDescriptor(Element.prototype, "scrollIntoView");
+    Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: scroll });
+    window.history.replaceState({}, "", "/creator/connections#data-skills");
+    try {
+      h.apiFetch.mockResolvedValue({ available: true, skills: [{ id: SERVER_ID, name: "notes", tools: ["lookup_note"], consented: false }] });
+      mount();
+      await screen.findByRole("heading", { name: "notes" });
+      await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+    } finally {
+      window.history.replaceState({}, "", "/");
+      if (saved) Object.defineProperty(Element.prototype, "scrollIntoView", saved); else Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   it("offers reconnect when an OAuth token expired", async () => {

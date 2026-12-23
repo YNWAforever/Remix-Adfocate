@@ -9,6 +9,7 @@ import {
   slugify, uniqueSlug, isAllowedImageUrl,
 } from "../lib/contentAuthoring.js";
 import { dbError } from "../lib/httpErrors.js";
+import { readJsonObject } from "../lib/requestBody.js";
 import { CONTENT_MEDIA_MAX_BYTES, checkContentMedia } from "../lib/contentMedia.js";
 
 export const adminContentRoutes = new Hono<AdminEnv>();
@@ -53,7 +54,7 @@ adminContentRoutes.get("/content/:id", async (c) => {
 
 // ---- create (draft) ----
 adminContentRoutes.post("/content", async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as ContentInput;
+  const body = await readJsonObject<ContentInput>(c);
   const { errors } = validateContentInput(body);
   if (Object.keys(errors).length) return c.json({ error: "invalid", code: "validation_error", fields: errors }, 422);
   if (body.cover_image_url && !isAllowedImageUrl(body.cover_image_url, bucketHosts()))
@@ -73,7 +74,7 @@ adminContentRoutes.post("/content", async (c) => {
 // ---- edit (optimistic concurrency; slug only while draft) ----
 adminContentRoutes.patch("/content/:id", async (c) => {
   const id = c.req.param("id");
-  const body = (await c.req.json().catch(() => ({}))) as ContentEditInput & { updated_at?: string; slug?: string };
+  const body = await readJsonObject<ContentEditInput & { updated_at?: string; slug?: string }>(c);
   const { errors } = validateContentEdit(body);
   if (Object.keys(errors).length) return c.json({ error: "invalid", code: "validation_error", fields: errors }, 422);
   if (body.cover_image_url && !isAllowedImageUrl(body.cover_image_url, bucketHosts()))
@@ -116,7 +117,7 @@ adminContentRoutes.post("/content/:id/publish", (c) => transition(c, "published"
 adminContentRoutes.post("/content/:id/unpublish", (c) => transition(c, "draft"));
 adminContentRoutes.post("/content/:id/archive", (c) => transition(c, "archived", { archived_at: new Date().toISOString() }));
 adminContentRoutes.post("/content/:id/schedule", async (c) => {
-  const { scheduled_for } = (await c.req.json().catch(() => ({}))) as { scheduled_for?: string };
+  const { scheduled_for } = await readJsonObject<{ scheduled_for?: string }>(c);
   const when = scheduled_for ? new Date(scheduled_for) : null;
   if (!when || isNaN(when.getTime()) || when.getTime() <= Date.now())
     return c.json({ error: "future time required", code: "validation_error", fields: { scheduled_for: "請選擇未來時間" } }, 422);

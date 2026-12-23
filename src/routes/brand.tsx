@@ -1,7 +1,6 @@
 import { StudioLogo } from "@/components/studio/StudioPrimitives";
 import { LangToggle } from "@/components/LangToggle";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { useState } from "react";
 import { BrandAuthGate } from "@/components/brand/BrandAuthGate";
 import { BrandAuthContext } from "@/components/brand/BrandAuthContext";
 import { BrandNav } from "@/components/brand/BrandNav";
@@ -12,11 +11,10 @@ import "@/components/studio/studio.css";
 export const Route = createFileRoute("/brand")({ component: BrandLayout });
 
 function BrandLayout() {
-  const [, setAuthError] = useState<unknown>(null);
   return (
     <BrandAuthGate>
-      {(brand) => (
-        <BrandAuthContext.Provider value={{ brand, reportAuthError: setAuthError }}>
+      {(brand, reportAuthError, signOut) => (
+        <BrandAuthContext.Provider value={{ brand, reportAuthError, signOut }}>
           <div className={`${STUDIO_SHELL ? "studio s-staff " : ""}min-h-screen bg-[var(--color-paper)] lg:pl-60`}>
             <BrandNav />
             {STUDIO_SHELL && <header className="s-brand-top"><StudioLogo home="/brand" /><LangToggle /></header>}

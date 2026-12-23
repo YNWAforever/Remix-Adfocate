@@ -12,6 +12,8 @@ import { isTrusted, effectiveLevel } from "../lib/trust.js";
 import { projectSocialAccounts } from "../../src/lib/socialAccountPresentation.js";
 import { dbError } from "../lib/httpErrors.js";
 import { profileInputError } from "../lib/profileInput.js";
+import { readJsonObject } from "../lib/requestBody.js";
+import { isAuthOutage } from "../middleware/workspace.js";
 
 /** Supabase stores phone digits without a leading '+'. Re-add it for E.164 display. */
 function toE164(phone: string | null | undefined): string | null {
@@ -50,11 +52,17 @@ meBootstrap.post("/bootstrap", async (c) => {
   const jwt = auth?.startsWith("Bearer ") ? auth.slice(7) : "";
   if (!jwt) return c.json({ error: "Missing bearer token", code: "no_auth" }, 401);
 
-  const { slug, ref } = await c.req.json<{ slug: string; ref?: string }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { slug?: unknown; ref?: unknown }
+    : {};
+  const slug = typeof body.slug === "string" ? body.slug.trim() : "";
+  const ref = typeof body.ref === "string" && body.ref.trim() ? body.ref.trim() : null;
   if (!slug) return c.json({ error: "Missing slug", code: "no_workspace" }, 400);
 
   const user = makeUserClient(jwt);
-  const { data: u } = await user.auth.getUser();
+  const { data: u, error: userError } = await user.auth.getUser();
+  if (isAuthOutage(userError)) return dbError(c, userError, "auth_unavailable", 503);
   if (!u.user) return c.json({ error: "Invalid token", code: "bad_token" }, 401);
 
   // Self-signup joins whatever workspace the body names, so only allow-listed slugs may be
@@ -66,10 +74,11 @@ meBootstrap.post("/bootstrap", async (c) => {
     process.env.BOOTSTRAP_WORKSPACE_SLUGS,
     process.env.VITE_DEFAULT_WORKSPACE,
   );
-  if (!allowed.has(slug.trim().toLowerCase())) return unknownWorkspace();
+  if (!allowed.has(slug.toLowerCase())) return unknownWorkspace();
 
   const svc = serviceClient();
-  const { data: ws } = await svc.from("workspaces").select("id").eq("slug", slug).single();
+  const { data: ws, error: workspaceError } = await svc.from("workspaces").select("id").eq("slug", slug).single();
+  if (workspaceError && workspaceError.code !== "PGRST116") return dbError(c, workspaceError, "bootstrap_incomplete", 503);
   if (!ws) return unknownWorkspace();
 
   // Start from the name the sign-in provider gives (Google sends full_name / name). Otherwise
@@ -85,7 +94,7 @@ meBootstrap.post("/bootstrap", async (c) => {
     p_workspace: ws.id,
     p_display_name: displayName,
     p_phone: e164,
-    p_ref: ref || null,
+    p_ref: ref,
   });
   if (bootstrapError?.code === "PT404") return unknownWorkspace();
   if (bootstrapError?.code === "PT401") return c.json({ error: "Account deleted", code: "account_deleted" }, 401);
@@ -125,7 +134,10 @@ meRoutes.get("/", async (c) => {
 meRoutes.put("/profile", async (c) => {
   let body: { display_name?: string; categories?: string[]; social_handles?: SocialHandle[] } = {};
   try {
-    body = await c.req.json();
+    const parsed = await c.req.json<unknown>();
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      body = parsed as typeof body;
+    }
   } catch {
     // Empty or non-JSON body → treat as a no-op (the empty-patch guard below returns the current row).
   }
@@ -162,7 +174,7 @@ meRoutes.put("/profile", async (c) => {
 });
 
 meRoutes.post("/avatar/from-social", async (c) => {
-  const body = await c.req.json<{ accountId?: string }>().catch((): { accountId?: string } => ({}));
+  const body = await readJsonObject<{ accountId?: string }>(c);
   if (!body.accountId) return c.json({ error: "Missing accountId", code: "bad_account" }, 400);
 
   try {

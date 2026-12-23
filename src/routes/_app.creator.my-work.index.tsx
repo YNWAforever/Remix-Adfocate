@@ -9,11 +9,12 @@ export const Route = createFileRoute("/_app/creator/my-work/")({ component: MyMi
 type Group = { labelKey: string; statuses: SubmissionStatus[] };
 
 const GROUPS: Group[] = [
-  { labelKey: "app.mission.statusApplied", statuses: ["applied"] },
+  { labelKey: "app.mission.statusApplicationPending", statuses: ["applied"] },
   { labelKey: "app.mission.statusJoined", statuses: ["joined"] },
-  { labelKey: "app.mission.statusApplied", statuses: ["submitted", "under_review"] },
+  { labelKey: "app.mission.statusWorkUnderReview", statuses: ["submitted", "under_review"] },
   { labelKey: "app.mission.statusApproved", statuses: ["approved"] },
-  { labelKey: "app.mission.statusRejected", statuses: ["rejected", "expired"] },
+  { labelKey: "app.mission.statusRejected", statuses: ["rejected"] },
+  { labelKey: "app.mission.statusExpired", statuses: ["expired"] },
   { labelKey: "app.mission.statusDeclined", statuses: ["declined"] },
 ];
 
@@ -27,15 +28,15 @@ function MissionSubmissionLink({ submission }: { submission: MyMission }) {
   const content = (
     <>
       <span className="font-heading">{submission.missions.title}</span>
-      <span className="font-display text-sm">
-        {submission.status === "approved"
-          ? t("app.my.pointsAwarded", { n: String(submission.points_awarded) })
-          : t("app.my.pointsReward", { n: String(submission.missions.points_reward) })}
-      </span>
+      {submission.status === "approved" ? (
+        <span className="font-display text-sm">{t("app.my.pointsAwarded", { n: String(submission.points_awarded) })}</span>
+      ) : submission.status === "rejected" || submission.status === "declined" || submission.status === "expired" ? null : (
+        <span className="font-display text-sm">{t("app.my.pointsReward", { n: String(submission.missions.points_reward) })}</span>
+      )}
     </>
   );
   const className = "pastel-card flex items-center justify-between rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-4";
-  return submission.status === "joined" && usesActiveWorkspace(submission) ? (
+  return usesActiveWorkspace(submission) ? (
     <Link
       to="/creator/my-work/$submissionId"
       params={{ submissionId: submission.id }}
@@ -92,7 +93,7 @@ function MyMissions() {
       })}
       {subs.filter((submission) => !GROUPS.some((group) => group.statuses.includes(submission.status))).map((submission) => (
         <section key={submission.id}>
-          <p role="alert">任務狀態未能辨認，請重試或聯絡營運。 / This task status is unavailable. Retry or contact the operator.</p>
+          <p role="alert">{t("app.my.unknownStatus")}</p>
           <MissionSubmissionLink submission={submission} />
         </section>
       ))}

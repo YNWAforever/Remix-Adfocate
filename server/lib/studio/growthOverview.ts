@@ -79,9 +79,9 @@ export async function loadCreatorGrowthOverview(
     : client.from("mission_submissions").select("status,quality_rating,reviewer_notes,reviewed_at,points_awarded,missions(title)")
         .order("reviewed_at", { ascending: false, nullsFirst: false }).limit(20);
   const revisionRounds = workspace
-    ? client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items(category,required_change_text,required,position)")
+    ? client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items!mission_review_items_round_workspace_fk(category,required_change_text,required,position)")
         .eq("workspace_id", workspace).order("created_at", { ascending: false }).limit(120)
-    : client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items(category,required_change_text,required,position)")
+    : client.from("mission_review_rounds").select("mission_work_item_id,round_number,state,decision_at,creator_response_deadline,created_at,mission_work_items(title),mission_review_items!mission_review_items_round_workspace_fk(category,required_change_text,required,position)")
         .order("created_at", { ascending: false }).limit(120);
   const [creatorResult, accountResult, reviewResult, revisionResult] = await Promise.all([creator, accounts, reviews, revisionRounds]);
   if (creatorResult.error || accountResult.error || reviewResult.error || revisionResult.error) throw new GrowthOverviewUnavailableError();

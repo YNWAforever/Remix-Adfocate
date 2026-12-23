@@ -4,6 +4,11 @@ import {
 } from "./academyAuthoring.js";
 
 describe("validateAcademyInput", () => {
+  it("returns validation errors for a non-object JSON body", () => {
+    expect(validateAcademyInput(null as never).errors).toHaveProperty("title_zh");
+    expect(validateAcademyEdit([] as never).errors).toEqual({});
+  });
+
   it("accepts a minimal valid guide_doc", () => {
     const { errors } = validateAcademyInput({ kind: "guide_doc", title_zh: "帳戶" });
     expect(errors).toEqual({});

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { serviceClient } from "../lib/supabase.js";
+import { readJsonObject } from "../lib/requestBody.js";
 import type { AdminEnv } from "../lib/staffAuth.js";
 import { requireStaffWorkspace, StaffWorkspaceError } from "../lib/staffWorkspace.js";
 import { readWorkspaceAccess, readPlatformCapabilities, ROLE_CAPABILITIES, StaffCapabilityError } from "../lib/staffCapabilities.js";
@@ -40,7 +41,7 @@ adminStaffAccessRoutes.get("/staff-access",async c=>{
 
 adminStaffAccessRoutes.put("/staff-access/:userId",async c=>{
   const scope=c.get("authorizedWorkspace"),target=c.req.param("userId");
-  const body=await c.req.json<Record<string,unknown>>().catch(()=>({} as Record<string,unknown>));
+  const body=await readJsonObject(c);
   if(!uuid.test(target)||typeof body.role!=="string"||!Object.hasOwn(ROLE_CAPABILITIES,body.role)||typeof body.active!=="boolean"||!Number.isSafeInteger(body.expectedRevision)||(body.expectedRevision as number)<0||typeof body.requestId!=="string"||!uuid.test(body.requestId)||typeof body.reason!=="string"||!body.reason.trim()||body.reason.length>500)return c.json({code:"STAFF_ACCESS_INVALID",error:"Choose an assigned role, active state, request ID, current revision and a reason (1–500 characters)."},422);
   if(target===scope.userId)return c.json({code:"STAFF_SELF_CHANGE_FORBIDDEN",error:"Self changes require a separate owner review."},403);
   const result=await serviceClient().rpc("set_staff_workspace_role",{p_workspace:scope.workspaceId,p_actor:scope.userId,p_subject:target,p_role:body.role,p_active:body.active,p_expected_revision:body.expectedRevision,p_request:body.requestId,p_reason:body.reason.trim()});

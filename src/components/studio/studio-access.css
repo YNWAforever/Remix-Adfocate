@@ -14,16 +14,16 @@
   padding: 12px clamp(16px, 4vw, 52px);
   min-height: 68px;
 }
-.cs-access > main {
+.cs-access-body {
   width: min(100% - 40px, 404px);
   margin: auto;
   padding: 34px 0 clamp(40px, 9vh, 104px);
 }
-.cs-access > main > .a-motif { display: block; width: 64px; height: 64px; margin: 0 auto 16px; }
+.cs-access-body > .a-motif { display: block; width: 64px; height: 64px; margin: 0 auto 16px; }
 .studio.cs-access h1 { text-align: center; font-size: clamp(26px, 4vw, 32px); letter-spacing: -.03em; margin: 0 auto 26px; text-wrap: balance; }
-.cs-access > main > p { color: var(--s-muted); font-size: 15px; line-height: 1.7; text-align: center; text-wrap: balance; margin: -8px auto 28px; }
-.cs-access > main > section { border: 0; margin: 0; padding: 0; }
-.cs-access > main > section h2 { font-size: 17px; margin-bottom: 16px; }
+.cs-access-body > p { color: var(--s-muted); font-size: 15px; line-height: 1.7; text-align: center; text-wrap: balance; margin: -8px auto 28px; }
+.cs-access-body > section { border: 0; margin: 0; padding: 0; }
+.cs-access-body > section h2 { font-size: 17px; margin-bottom: 16px; }
 .cs-access button,.cs-access-start {
   min-height: 44px;
   border-radius: 13px;
@@ -66,8 +66,8 @@
   box-shadow: none;
   transform: none;
 }
-.cs-access main button.underline { border: 0; min-height: 36px; text-decoration: none; color: var(--s-muted); }
-.cs-access main button:disabled { opacity: .55; }
+.cs-access-body button.underline { border: 0; min-height: 36px; text-decoration: none; color: var(--s-muted); }
+.cs-access-body button:disabled { opacity: .55; }
 .cs-access :is(button,a):not(:disabled):active { scale: .96; }
 @media(hover:hover) {
   .cs-access button:not(:disabled):hover { background: var(--s-paper); }
@@ -75,7 +75,7 @@
 }
 @media(max-width:480px) {
   .cs-access > header { padding: 8px 14px; min-height: 60px; }
-  .cs-access > main > .a-motif { width: 52px; height: 52px; }
-  .cs-access > main { padding: 28px 0 36px; }
+  .cs-access-body > .a-motif { width: 52px; height: 52px; }
+  .cs-access-body { padding: 28px 0 36px; }
 }
 @media(prefers-reduced-motion:reduce) { .cs-access :is(button,a):not(:disabled):active { scale: 1; } }

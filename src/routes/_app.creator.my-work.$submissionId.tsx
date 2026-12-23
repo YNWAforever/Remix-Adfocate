@@ -98,6 +98,7 @@ export function CreatorMissionWorkspace() {
   const evidenceUpload = useProofEvidenceUpload(submissionId);
   const proofSubmit = useSubmitPublicationProof(submissionId);
   const [proofEvidence, setProofEvidence] = useState<ProofEvidenceAsset[]>([]);
+  const [failedProofRetry, setFailedProofRetry] = useState<unknown>(null);
   const clearProofConflict = proofSubmit.clearConflict;
   const proofEvidenceScope = useRef<string | null>(null);
   const instructionAnalyticsRef = useRef(new Set<string>());
@@ -239,7 +240,7 @@ export function CreatorMissionWorkspace() {
     } catch (error) {
       setProofEvidence((current) => current.map((asset) =>
         asset.id === temporaryId
-          ? { ...asset, status: "failed", error: "Upload failed" }
+          ? { ...asset, status: "failed" }
           : asset));
       throw error;
     }
@@ -289,12 +290,19 @@ export function CreatorMissionWorkspace() {
   }
   async function retryPreservedProof() {
     if (!proofConflict || !canRetryPreservedProof) return;
-    const result = await proofSubmit.mutateAsync({
-      ...proofConflict.localProof,
-      expectedState: proofConflict.currentPublication.state,
-      expectedRevision: proofConflict.currentPublication.revision,
-      idempotencyKey: crypto.randomUUID(),
-    });
+    setFailedProofRetry(null);
+    let result;
+    try {
+      result = await proofSubmit.mutateAsync({
+        ...proofConflict.localProof,
+        expectedState: proofConflict.currentPublication.state,
+        expectedRevision: proofConflict.currentPublication.revision,
+        idempotencyKey: crypto.randomUUID(),
+      });
+    } catch {
+      setFailedProofRetry(proofConflict.localProof);
+      return;
+    }
     const attemptNumber = trackSuccessfulProofOutcome(
       result.attempt,
       proofConflict.currentPublication.platform,
@@ -425,9 +433,12 @@ export function CreatorMissionWorkspace() {
                     <p className="mt-4 text-sm font-semibold">
                       {t("app.activeMission.publication.recovery.selectionPreserved")}
                     </p>
+                    {failedProofRetry === proofConflict.localProof ? (
+                      <p className="mt-4 text-sm font-semibold text-red-800">{t("app.activeMission.proofForm.error.submitFailed")}</p>
+                    ) : null}
                     <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                       {canRetryPreservedProof ? (
-                        <button type="button" onClick={() => void retryPreservedProof()} className="min-h-11 rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-4 py-2 font-bold">
+                        <button type="button" disabled={proofSubmit.isPending} onClick={() => void retryPreservedProof()} className="min-h-11 rounded-full border-2 border-[var(--color-ink)] bg-[var(--color-acid)] px-4 py-2 font-bold disabled:opacity-50">
                           {t("app.activeMission.publication.recovery.retryPreserved")}
                         </button>
                       ) : null}

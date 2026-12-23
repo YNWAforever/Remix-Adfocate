@@ -344,12 +344,13 @@ export function useSaveMissionDraft(submissionId: string) {
     },
   });
 
+  const resetMutation = mutation.reset;
   useEffect(() => {
     if (resetGeneration.current === renderScope.generation) return;
     resetGeneration.current = renderScope.generation;
     activeMutationGeneration.current = null;
-    mutation.reset();
-  }, [mutation.reset, renderScope.generation]);
+    resetMutation();
+  }, [resetMutation, renderScope.generation]);
 
   const mutate: typeof mutation.mutate = (input, options) => {
     activeMutationGeneration.current = renderScope.generation;
@@ -510,10 +511,8 @@ export function useSubmitPublicationProof(submissionId: string) {
           }),
         },
       ),
-    onMutate: () => {
-      setConflict(null);
-      return renderScope;
-    },
+    // Keep a preserved proof until a submission succeeds or a newer conflict replaces it.
+    onMutate: () => renderScope,
     onError: (error, localProof, context) => {
       if (!isCurrent(context)) return;
       const currentPublication = currentPublicationFrom(error);
@@ -535,12 +534,13 @@ export function useSubmitPublicationProof(submissionId: string) {
       invalidatePublicationCollections(queryClient, submissionId, input.workItemId);
     },
   });
+  const resetMutation = mutation.reset;
   useEffect(() => {
     if (resetGeneration.current === renderScope.generation) return;
     resetGeneration.current = renderScope.generation;
     activeMutationGeneration.current = null;
-    mutation.reset();
-  }, [mutation.reset, renderScope.generation]);
+    resetMutation();
+  }, [resetMutation, renderScope.generation]);
 
   const mutate: typeof mutation.mutate = (input, options) => {
     activeMutationGeneration.current = renderScope.generation;

@@ -44,6 +44,22 @@ async function recordProposal(
   }
 }
 
+type CommandSection = { id: string; text: string; sourceIds: string[] };
+
+/** The receipt of an earlier execution of this exact proposal; its revision differs because that save advanced the thread. */
+async function executedReceipt(
+  input: { requestId: string; creatorId: string; workspaceId: string; threadId: string; sections: CommandSection[] },
+): Promise<{ result: unknown } | null> {
+  const { data } = await serviceClient().from("studio_commands").select("action,payload,result")
+    .eq("workspace_id", input.workspaceId).eq("creator_id", input.creatorId).eq("request_id", input.requestId).maybeSingle();
+  const receipt = data as { action: string; payload: { threadId?: string; sections?: CommandSection[] } | null; result: unknown } | null;
+  const saved = receipt?.payload?.sections;
+  if (!receipt || receipt.action !== "save_brief" || receipt.payload?.threadId !== input.threadId || !Array.isArray(saved)) return null;
+  const same = saved.length === input.sections.length && input.sections.every((section, index) =>
+    saved[index]?.id === section.id && saved[index].text === section.text && saved[index].sourceIds?.length === 0);
+  return same ? { result: receipt.result } : null;
+}
+
 /**
  * A3.2: execute a proposal only when the caller presents the signed token bound to this content.
  * The write goes through the existing studio_command RPC (service-role, like the normal save path),
@@ -82,7 +98,7 @@ export function studioProposalRoutes() {
     const revision = Number((thread.data as { revision?: number }).revision ?? 0);
 
     const sectionPrefix = payload.requestId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12) || "proposal";
-    const commandSections = sections.map((text, index) => ({ id: `p-${sectionPrefix}-${index}`, text, sourceIds: [] as string[] }));
+    const commandSections: CommandSection[] = sections.map((text, index) => ({ id: `p-${sectionPrefix}-${index}`, text, sourceIds: [] }));
     const command = await serviceClient().rpc("studio_command", {
       p_workspace: workspaceId,
       p_creator: userId,
@@ -94,6 +110,10 @@ export function studioProposalRoutes() {
 
     if (command.error) {
       const code = String(command.error.message);
+      if (code === "IDEMPOTENCY_CONFLICT") {
+        const receipt = await executedReceipt({ requestId: payload.requestId, creatorId: userId, workspaceId, threadId: payload.threadId, sections: commandSections });
+        if (receipt) { console.info("[proposal] execute replayed"); return c.json({ ok: true, kind: payload.kind, result: receipt.result ?? null }); }
+      }
       const conflict = ["IDEMPOTENCY_CONFLICT", "STALE_BRIEF", "WRONG_STATE", "STALE_THREAD"].includes(code);
       console.info("[proposal] execute command_" + (conflict ? "rejected" : "failed") + " " + code);
       void recordProposal({ requestId: payload.requestId, creatorId: userId, workspaceId, threadId: payload.threadId, kind: payload.kind, outcome: conflict ? "rejected" : "failed", durationMs: duration });

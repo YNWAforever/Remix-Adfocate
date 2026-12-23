@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const hoisted = vi.hoisted(() => ({
   session: null as { access_token: string } | null,
   meStatus: 200,
   mfaRequired: false,
   lang: "en" as "en" | "zh",
+  signInWithOAuth: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -13,7 +14,7 @@ vi.mock("@/lib/supabase", () => ({
     auth: {
       getSession: vi.fn(async () => ({ data: { session: hoisted.session } })),
       onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
-      signInWithOAuth: vi.fn(),
+      signInWithOAuth: hoisted.signInWithOAuth,
       signOut: vi.fn(),
       refreshSession: vi.fn(async () => ({ data: {}, error: null })),
       mfa: {
@@ -38,6 +39,7 @@ beforeEach(() => {
   hoisted.meStatus = 200;
   hoisted.mfaRequired = false;
   hoisted.lang = "en";
+  window.history.replaceState({}, "", "/");
   vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     new Response(JSON.stringify({ staff: { userId: "u1", email: "a@fimmick.com" }, mfa_required: hoisted.mfaRequired }), { status: hoisted.meStatus }),
   );
@@ -48,6 +50,33 @@ describe("StaffAuthGate", () => {
     render(<StaffAuthGate>{() => <div>shell</div>}</StaffAuthGate>);
     await waitFor(() => expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeInTheDocument());
     expect(screen.queryByText("shell")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    "/admin/submissions?submission_id=00000000-0000-4000-8000-000000000001&status=approved",
+    "/operator/creators/00000000-0000-4000-8000-000000000001?workspace=demo",
+    "/admin?workspace=demo",
+    "/operator?queue=overdue#proof",
+  ])("preserves the full staff deep link through Google sign-in: %s", async (deepLink) => {
+    hoisted.signInWithOAuth.mockClear();
+    window.history.replaceState({}, "", deepLink);
+    render(<StaffAuthGate>{() => <div>shell</div>}</StaffAuthGate>);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with Google" }));
+    expect(hoisted.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(deepLink)}` },
+    });
+  });
+
+  it("falls back to /admin for an unrelated sign-in location", async () => {
+    hoisted.signInWithOAuth.mockClear();
+    window.history.replaceState({}, "", "/brand?outside=1");
+    render(<StaffAuthGate>{() => <div>shell</div>}</StaffAuthGate>);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in with Google" }));
+    expect(hoisted.signInWithOAuth).toHaveBeenCalledWith({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=%2Fadmin` },
+    });
   });
 
   it("renders children when session + /admin/me 200", async () => {

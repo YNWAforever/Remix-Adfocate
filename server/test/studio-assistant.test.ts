@@ -79,7 +79,9 @@ describe("studio conversation is read-only and continuous", () => {
     await runAssistant({} as Parameters<typeof runAssistant>[0], { query: "用 hasdata 搵 TikTok", locale: "zh", workspace: "owned", history: [], studioContext: { title: "Test", topic: "performance", sources: [] }, unconnectedSkills: ["hasdata"] }, { provider: { chat, embed: vi.fn() } });
     const system = chat.mock.calls[0][0].messages.find((message: { role: string }) => message.role === "system");
     expect(system?.content).toContain("hasdata");
-    expect(system?.content).toContain("/connections");
+    expect(system?.content).toContain("更多 → 已連接帳號");
+    expect(system?.content).toContain("允許唯讀使用");
+    expect(system?.content).not.toMatch(/\/connections|Allow read-only|Connect account/);
     expect(system?.content).toContain("not connected");
     expect(system?.content).toContain("Never suggest manual scraping");
   });

@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { BrandAuthError, brandKeys, fetchBrandResource } from "@/lib/brand";
 import { useBrandAuth } from "@/components/brand/BrandAuthContext";
 import { Markdown } from "@/components/Markdown";
+import { RequestFeedback } from "@/components/RequestFeedback";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/brand/resources/$slug")({ component: BrandResourceDetail });
@@ -19,6 +20,10 @@ function BrandResourceDetail() {
   }, [item.error, reportAuthError]);
 
   if (item.isLoading) return <div className="p-4 text-sm">{t("app.brand.resources.loading")}</div>;
+  const missing = item.error && "status" in item.error && item.error.status === 404;
+  if (!item.data && item.error && !missing && !(item.error instanceof BrandAuthError)) {
+    return <div className="p-4"><RequestFeedback error={item.error} retry={() => void item.refetch()} /></div>;
+  }
   if (!item.data) return <div className="p-4 text-sm">{t("app.brand.resources.empty")}</div>;
   return (
     <article className="mx-auto max-w-2xl space-y-4 p-4">

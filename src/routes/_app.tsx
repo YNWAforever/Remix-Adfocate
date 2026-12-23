@@ -14,6 +14,7 @@ import { ConsentGate } from "@/components/ConsentGate";
 import { useI18n } from "@/lib/i18n";
 import { STUDIO_SHELL, STUDIO_THREADS } from "@/lib/features";
 import { StudioShell } from "@/components/studio/StudioShell";
+import { useStudioPageTitle } from "@/components/studio/useStudioPageTitle";
 
 export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ location, context }) => {
@@ -62,6 +63,7 @@ function Layout() {
   const { t } = useI18n();
   const ws = useWorkspace();
   const path = useRouterState({ select: (s) => s.location.pathname });
+  useStudioPageTitle(path);
   useEffect(() => { if (ws.data?.theme) applyTheme(ws.data.theme); }, [ws.data]);
   const showNav = !(path === "/creator/login" || path.startsWith("/auth/") || path.startsWith("/creator/onboarding"));
   if (STUDIO_THREADS && /^\/creator(?:\/chats)?\/?$/.test(path)) {

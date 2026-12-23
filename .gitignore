@@ -9,7 +9,24 @@ coverage
 .DS_Store
 .superpowers
 .worktrees
+worktrees/
+.claude/
+.vercel-envcheck/
+.ui-audit-*/
+.local-backup/
+.tanstack/
+.task3-*.ts
+*.timestamp-*.mjs
 .codex-tmp
 playwright-report
 test-results
 .review-tmp/
+
+# Local credential and export artifacts
+.mcp-oauth-key.txt
+.mcp-pilot-token-new
+.mysocial-access-token
+.mysocial-init-response.txt
+.mysocial-oauth-client.json
+.hasdata-oauth-client.json
+.proposal-signing-key.txt

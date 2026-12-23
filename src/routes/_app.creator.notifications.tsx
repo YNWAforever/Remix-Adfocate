@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Bell } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
@@ -15,6 +15,10 @@ function Notifications() {
   const markAll = useMarkAllRead();
   const items = (list.data?.items ?? []) as NotificationRow[];
   const hasUnread = (list.data?.unread_count ?? 0) > 0;
+
+  // Opening the page marks rows read; keep what was new marked for this visit.
+  const newIds = useRef(new Set<string>());
+  for (const n of items) if (n.read_at == null) newIds.current.add(n.id);
 
   // Mark visible unread rows read on open (one-shot per data load).
   useEffect(() => {
@@ -40,8 +44,11 @@ function Notifications() {
         )}
       </header>
 
-      {list.isLoading && <p className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>}
-      {list.isError && <p className="text-sm text-[var(--color-magenta)]">{t("common.loadFailed")}</p>}
+      {list.isLoading && <p role="status" className="text-sm text-[var(--color-soft-ink)]">{t("common.loading")}</p>}
+      {list.isError && <div role="alert" className="space-y-2 text-sm">
+        <p className="text-[var(--color-magenta)]">{t("common.loadFailed")}</p>
+        <button type="button" className="underline" onClick={() => void list.refetch()}>{t("common.retry")}</button>
+      </div>}
       {!list.isLoading && !list.isError && items.length === 0 && (
         <p className="rounded-[var(--radius)] border-2 border-dashed border-[var(--color-ink)] p-6 text-center text-sm text-[var(--color-soft-ink)]">
           {t("app.notif.empty")}
@@ -49,7 +56,7 @@ function Notifications() {
       )}
 
       <div className="space-y-2">
-        {items.map((n) => <NotificationCard key={n.id} row={n} />)}
+        {items.map((n) => <NotificationCard key={n.id} row={n} unread={newIds.current.has(n.id)} />)}
       </div>
     </div>
   );

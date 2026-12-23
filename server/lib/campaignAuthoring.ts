@@ -74,6 +74,7 @@ export function validateCampaign(
   input: CampaignInput,
   mode: "draft" | "publish",
 ): ValidationResult {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as CampaignInput;
   const errors: Record<string, string> = {};
   if (!nonEmpty(input.workspace_id)) errors.workspace_id = "必填";
   if (!nonEmpty(input.slug)) errors.slug = "必填";
@@ -96,24 +97,33 @@ export function validateCampaign(
   return { ok: Object.keys(errors).length === 0, errors };
 }
 
+/** The instant a timestamp names; NaN when missing or invalid. */
+function instant(v: unknown): number {
+  return typeof v === "string" ? Date.parse(v) : NaN;
+}
+
 export function validateEdit(
   existing: CampaignRecord,
   patch: CampaignInput,
   hasEngagement: boolean,
 ): ValidationResult {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) patch = {} as CampaignInput;
   const errors: Record<string, string> = {};
   const published = existing.status !== "draft";
   const locked = published || hasEngagement; // config frozen once live or once anyone has joined
 
-  if (published && patch.slug !== existing.slug) errors.slug = "發佈後不可更改 slug";
+  // Only fields the caller sent count as edits: the editor omits locked ones.
+  const has = (k: keyof CampaignInput) => Object.prototype.hasOwnProperty.call(patch, k);
+
+  if (published && has("slug") && patch.slug !== existing.slug) errors.slug = "發佈後不可更改 slug";
   if (locked) {
-    if (patch.goal_target !== existing.goal_target) errors.goal_target = "已開始，不可更改目標";
-    if (patch.completion_bonus_points !== existing.completion_bonus_points) errors.completion_bonus_points = "已開始，不可更改獎勵";
-    if (patch.completion_bonus_xp !== existing.completion_bonus_xp) errors.completion_bonus_xp = "已開始，不可更改獎勵";
-    if (JSON.stringify(patch.prize_tiers ?? []) !== JSON.stringify(existing.prize_tiers ?? [])) errors.prize_tiers = "已開始，不可更改獎品";
-    if (patch.starts_at !== existing.starts_at) errors.starts_at = "已開始，不可更改開始時間";
-    // ends_at may only extend.
-    if (patch.ends_at < existing.ends_at) errors.ends_at = "只可延長，不可縮短";
+    if (has("goal_target") && patch.goal_target !== existing.goal_target) errors.goal_target = "已開始，不可更改目標";
+    if (has("completion_bonus_points") && patch.completion_bonus_points !== existing.completion_bonus_points) errors.completion_bonus_points = "已開始，不可更改獎勵";
+    if (has("completion_bonus_xp") && patch.completion_bonus_xp !== existing.completion_bonus_xp) errors.completion_bonus_xp = "已開始，不可更改獎勵";
+    if (has("prize_tiers") && JSON.stringify(patch.prize_tiers ?? []) !== JSON.stringify(existing.prize_tiers ?? [])) errors.prize_tiers = "已開始，不可更改獎品";
+    if (has("starts_at") && instant(patch.starts_at) !== instant(existing.starts_at)) errors.starts_at = "已開始，不可更改開始時間";
+    // ends_at may only extend; the negated form also rejects a cleared or invalid date.
+    if (has("ends_at") && !(instant(patch.ends_at) >= instant(existing.ends_at))) errors.ends_at = "只可延長，不可縮短";
   }
   return { ok: Object.keys(errors).length === 0, errors };
 }

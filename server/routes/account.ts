@@ -35,7 +35,8 @@ accountRoutes.get("/export", async (c) => {
     if (error) return dbError(c, error, "export_unavailable", 503);
     out[label] = label === "profile" ? (data[0] ?? null) : data;
   }
-  const { data: authUser } = await svc.auth.admin.getUserById(userId);
+  const { data: authUser, error: authError } = await svc.auth.admin.getUserById(userId);
+  if (authError) return dbError(c, authError, "export_unavailable", 503);
   out.account = { email: authUser?.user?.email ?? null, phone: authUser?.user?.phone || null, createdAt: authUser?.user?.created_at ?? null };
   const conversations = await fetchAllPages((from, to) => svc.from("assistant_conversations")
     .select("id, started_at").eq("creator_id", userId).order("id").range(from, to));
@@ -74,7 +75,10 @@ accountRoutes.get("/export", async (c) => {
  * removed. Idempotent: a retry after a partial failure completes the remaining steps.
  */
 accountRoutes.post("/delete", async (c) => {
-  const body = await c.req.json<{ confirm?: unknown }>();
+  const parsed = await c.req.json<unknown>().catch(() => null);
+  const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? parsed as { confirm?: unknown }
+    : {};
   if (body.confirm !== "DELETE") return c.json({ error: "Type DELETE to confirm", code: "confirmation_required" }, 400);
   const svc = serviceClient();
   const userId = c.get("userId");
@@ -95,7 +99,8 @@ accountRoutes.post("/delete", async (c) => {
   // Release the phone, then the email, and block sign-in last: until the ban lands, a retry with
   // the same token can finish whatever step failed (workspaceAuth lets deleted accounts reach
   // only this route).
-  const { data: user } = await svc.auth.admin.getUserById(userId);
+  const { data: user, error: userError } = await svc.auth.admin.getUserById(userId);
+  if (userError) return dbError(c, userError, "deletion_incomplete", 503);
   if (user?.user?.phone) {
     const phone = await svc.auth.admin.updateUserById(userId, { phone: "" });
     if (phone.error) return dbError(c, phone.error, "deletion_incomplete", 503);

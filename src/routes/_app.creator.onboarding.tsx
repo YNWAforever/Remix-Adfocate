@@ -38,6 +38,11 @@ function handleSignature(platform: string, handle: string): string {
   return `${platform.toLowerCase()}:${handle.trim().toLowerCase()}`;
 }
 
+// These platforms only allow such names; others (小紅書, YouTube) accept any text.
+const HANDLE_PATTERN: Record<string, RegExp> = Object.fromEntries(
+  ["instagram", "threads", "tiktok"].map((platform) => [platform, /^@?[a-z0-9._]+$/i]),
+);
+
 function sameValues(left: string[] | Handles, right: string[] | Handles): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -116,12 +121,14 @@ function Wizard() {
     trackActivationEvent("onboarding_step_viewed", { locale: lang, step });
   }, [lang, serverConfirmedStep, step]);
 
-  const effectiveOnboarding = reward
-    ? { onboarding_step: 5, onboarding_completed: true, completion_pct: 100 }
-    : status.data;
   const activation = useMemo(
-    () => deriveCreatorActivation({ me: me.data, onboarding: effectiveOnboarding }),
-    [effectiveOnboarding, me.data],
+    () => deriveCreatorActivation({
+      me: me.data,
+      onboarding: reward
+        ? { onboarding_step: 5, onboarding_completed: true, completion_pct: 100 }
+        : status.data,
+    }),
+    [me.data, reward, status.data],
   );
   const returnTo = safeCreatorReturn(new URLSearchParams(window.location.search).get("next"));
   const completedReward = reward ?? (status.data?.onboarding_completed ? { referral_code: me.data?.referral_code ?? "—" } : null);
@@ -209,6 +216,13 @@ function Wizard() {
     const entries = skipped
       ? []
       : Object.entries(handles).filter(([, handle]) => handle.trim().length > 0);
+    const invalid = entries.find(([platform, handle]) =>
+      !connectedHandles.current.has(handleSignature(platform, handle)) &&
+      HANDLE_PATTERN[platform.toLowerCase()]?.test(handle.trim()) === false);
+    if (invalid) {
+      setError(t("app.onboarding.handleInvalid", { platform: invalid[0] }));
+      return;
+    }
     const saved = await persistStep(
       4,
       async () => {
@@ -275,20 +289,20 @@ function Wizard() {
 
   if (status.error && !status.data) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center p-4">
+      <section className="mx-auto flex min-h-screen max-w-md items-center p-4">
         <div className="w-full space-y-3 text-center" role="alert">
-          <p>{t("common.loadError")}</p>
+          <p>{t("common.loadFailed")}</p>
           <button type="button" className="btn-primary" onClick={() => void status.refetch()}>{t("common.retry")}</button>
         </div>
-      </main>
+      </section>
     );
   }
 
   if (status.isLoading || serverConfirmedStep === null) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center p-4">
+      <section className="mx-auto flex min-h-screen max-w-md items-center p-4">
         <p className="w-full text-center text-sm text-[var(--color-soft-ink)]" role="status">{t("app.onboarding.loading")}</p>
-      </main>
+      </section>
     );
   }
 
@@ -317,8 +331,6 @@ function Wizard() {
       onSignOut={() => void signOut()}
     >
       <fieldset disabled={saveState === "saving"} className="min-w-0 space-y-3">
-      {error ? <p id="onboarding-save-error" role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p> : null}
-
       {step === 1 ? <OnboardingValueStep onContinue={() => void primerNext()} saving={saveState === "saving"} /> : null}
       {step === 2 ? (
         <OnboardingInterestsStep
@@ -361,6 +373,7 @@ function Wizard() {
           completing={saveState === "saving"}
         />
       ) : null}
+      {error ? <p id="onboarding-save-error" role="alert" className="text-sm text-[var(--color-magenta)]">{error}</p> : null}
       </fieldset>
     </OnboardingShell>
   );

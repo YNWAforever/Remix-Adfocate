@@ -1,7 +1,7 @@
 // src/routes/admin.campaigns.new.tsx
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AdminAuthError, AdminRequestError, adminMissionKeys, createCampaign, fetchWorkspaces,
   type CampaignDraftInput,
@@ -14,6 +14,7 @@ export const Route = createFileRoute("/admin/campaigns/new")({ component: NewCam
 function NewCampaign() {
   const { authed, reportAuthError } = useAdminAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const ws = useQuery({ queryKey: adminMissionKeys.workspaces, queryFn: fetchWorkspaces, enabled: authed, retry: false });
   useEffect(() => { if (ws.error instanceof AdminAuthError) reportAuthError(ws.error); }, [ws.error, reportAuthError]);
 
@@ -41,7 +42,10 @@ function NewCampaign() {
 
   const create = useMutation({
     mutationFn: (body: Partial<CampaignDraftInput>) => createCampaign(body),
-    onSuccess: (res) => navigate({ to: "/admin/campaigns/$id", params: { id: res.campaign.id } }),
+    onSuccess: (res) => {
+      void qc.invalidateQueries({ queryKey: ["admin-campaigns"] });
+      return navigate({ to: "/admin/campaigns/$id", params: { id: res.campaign.id } });
+    },
     onError: onErr,
   });
   const fieldErrors = create.error instanceof AdminRequestError ? create.error.fields ?? {} : {};
@@ -71,7 +75,7 @@ function NewCampaign() {
   const errCls = "text-xs text-red-600";
 
   if (ws.error && !(ws.error instanceof AdminAuthError)) return <p className="text-sm text-red-600">無法載入品牌列表，請重試。</p>;
-  if (!ws.data) return <p className="text-sm text-[var(--color-soft-ink)]">載入中…</p>;
+  if (!ws.data) return <p role="status" className="text-sm text-[var(--color-soft-ink)]">載入中…</p>;
 
   return (
     <div className="space-y-4">

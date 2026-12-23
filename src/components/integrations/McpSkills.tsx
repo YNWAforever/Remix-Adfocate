@@ -61,8 +61,14 @@ export function McpSkills() {
     onSuccess: () => client.invalidateQueries({ queryKey: ["mcp", "skills"] }),
   });
 
+  const loaded = Boolean(list.data?.available && list.data.skills.length);
+  useEffect(() => {
+    // The browser looks for the anchor before this section has loaded.
+    if (loaded && window.location.hash === "#data-skills") document.getElementById("data-skills")?.scrollIntoView?.({ block: "start" });
+  }, [loaded]);
+
   const hiddenError = list.error instanceof ApiError ? [401, 403, 404, 503].includes(list.error.status) : Boolean(list.error);
-  if (hiddenError || !list.data?.available || !list.data.skills.length) return null;
+  if (hiddenError || !loaded || !list.data) return null;
   const failure = errorText(consent.error ?? connect.error ?? disconnect.error, tx);
 
   return (
@@ -89,17 +95,21 @@ export function McpSkills() {
         {list.data.skills.map(skill => {
           const oauth = skill.auth_mode === "oauth";
           const needsReconnect = Boolean(skill.expired);
-          const state = needsReconnect ? tx("需要重新連接", "Reconnect needed") : skill.connected ? tx("已連接", "Connected") : oauth ? tx("未連接", "Not connected") : tx("未允許", "Not allowed");
+          const ready = skill.consented && (!oauth || Boolean(skill.connected));
+          const state = !skill.consented ? tx("未允許", "Not allowed")
+            : !oauth ? tx("已允許", "Allowed")
+            : needsReconnect ? tx("需要重新連接", "Reconnect needed")
+            : skill.connected ? tx("已連接", "Connected") : tx("未連接", "Not connected");
           return (
             <article className="s-card s-stack" key={skill.id} aria-label={skill.name}>
               <div className="s-between">
                 <h3>{skill.name}</h3>
-                <span className="s-row">
-                  <span className={`s-tag ${skill.consented ? "mint" : "ghost"}`}>{skill.consented ? tx("已允許", "Allowed") : tx("未允許", "Not allowed")}</span>
-                  {oauth && <span className={`s-tag ${skill.connected ? "mint" : "ghost"}`}>{state}</span>}
-                </span>
+                <span className={`s-tag ${ready ? "mint" : "ghost"}`}>{state}</span>
               </div>
-              <div className="s-row">{skill.tools.map(tool => <span className="s-tag ghost" key={tool}>{tool}</span>)}</div>
+              {skill.tools.length > 0 && <details className="s-why">
+                <summary>{tx(`${skill.tools.length} 項查詢`, skill.tools.length === 1 ? "1 lookup" : `${skill.tools.length} lookups`)}</summary>
+                <div className="s-row">{skill.tools.map(tool => <span className="s-tag ghost" key={tool}>{tool}</span>)}</div>
+              </details>}
               <div className="s-row">
                 {skill.consented
                   ? <button type="button" className="s-btn" disabled={consent.isPending} onClick={() => consent.mutate({ id: skill.id, grant: false })}>{tx("撤回", "Revoke")}</button>

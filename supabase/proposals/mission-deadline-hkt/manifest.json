@@ -1,0 +1,42 @@
+{
+  "status": "proposed",
+  "version": "20261223003000",
+  "name": "mission_deadline_hkt",
+  "path": "supabase/proposals/mission-deadline-hkt/20261223003000_mission_deadline_hkt.sql",
+  "sha256": "89515620a5de565a7cbb492c0a857da7b0235bdf4d9d7959f33ffa940cc1560d",
+  "phase": "active_mission",
+  "dependsOn": [
+    "20260715163350",
+    "20260805120000",
+    "20261113090000"
+  ],
+  "capabilities": [
+    "function:private.join_mission",
+    "function:public.apply_mission",
+    "function:public.resubmit_mission",
+    "function:private.create_mission_workflow",
+    "function:public.redeem_gift",
+    "grant-removed:authenticated.private.join_mission(uuid)",
+    "grant-removed:service_role.private.join_mission(uuid)",
+    "grant-removed:anon.private.join_mission(uuid)",
+    "grant-removed:public.private.join_mission(uuid)",
+    "grant:authenticated.public.apply_mission(uuid)",
+    "grant:service_role.public.apply_mission(uuid)",
+    "grant-removed:anon.public.apply_mission(uuid)",
+    "grant-removed:public.public.apply_mission(uuid)",
+    "grant:authenticated.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+    "grant:service_role.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+    "grant-removed:anon.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+    "grant-removed:public.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+    "grant-removed:authenticated.private.create_mission_workflow(uuid)",
+    "grant-removed:service_role.private.create_mission_workflow(uuid)",
+    "grant-removed:anon.private.create_mission_workflow(uuid)",
+    "grant-removed:public.private.create_mission_workflow(uuid)",
+    "grant:authenticated.public.redeem_gift(uuid)",
+    "grant:service_role.public.redeem_gift(uuid)",
+    "grant-removed:anon.public.redeem_gift(uuid)",
+    "grant-removed:public.public.redeem_gift(uuid)"
+  ],
+  "transactionExpectation": "transactional",
+  "replayExpectation": "migration_history_noop"
+}

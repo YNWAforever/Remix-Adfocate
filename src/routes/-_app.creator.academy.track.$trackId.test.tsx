@@ -156,5 +156,6 @@ describe("Track detail page — gating", () => {
     renderTrack();
 
     await waitFor(() => expect(screen.getByText("找不到課程。")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
   });
 });

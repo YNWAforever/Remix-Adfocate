@@ -4,7 +4,7 @@ import { missionCategoryValues } from "../../src/lib/missionCategories.js";
 import type { Env } from "../app.js";
 import { makeUserClient, serviceClient } from "../lib/supabase.js";
 import { dbError } from "../lib/httpErrors.js";
-import { profileInputError } from "../lib/profileInput.js";
+import { parseOnboardingSocialInput, profileInputError } from "../lib/profileInput.js";
 
 export const onboardingRoutes = new Hono<Env>();
 
@@ -30,7 +30,10 @@ onboardingRoutes.put("/profile", async (c) => {
     avatar_url?: string;
     categories?: string[];
     step?: number;
-  }>();
+  }>().catch(() => null) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return c.json({ error: "Request body must be a JSON object", code: "invalid_profile", field: "body" }, 400);
+  }
   const invalid = profileInputError(body as Record<string, unknown>);
   if (invalid) return c.json({ error: "資料格式或長度不正確 / Invalid or too long profile field", code: "invalid_profile", field: invalid }, 400);
   const supabase = makeUserClient(c.get("jwt"));
@@ -42,7 +45,7 @@ onboardingRoutes.put("/profile", async (c) => {
     .single();
   if (readErr) return dbError(c, readErr, "db_error", 500);
 
-  const nextStep = Math.max(cur.onboarding_step, body.step ?? cur.onboarding_step);
+  const nextStep = Math.max(cur.onboarding_step, typeof body.step === "number" ? body.step : cur.onboarding_step);
   const patch: Record<string, unknown> = { onboarding_step: nextStep };
   if (body.display_name !== undefined) patch.display_name = body.display_name;
   if (body.avatar_url !== undefined) patch.avatar_url = body.avatar_url;
@@ -53,16 +56,11 @@ onboardingRoutes.put("/profile", async (c) => {
   return c.json({ onboarding_step: nextStep });
 });
 
-/** POST /api/onboarding/social/connect — append a self-reported handle. */
+/** POST /api/onboarding/social/connect — upsert one self-reported handle per platform. */
 onboardingRoutes.post("/social/connect", async (c) => {
-  const { platform, handle, followers } = await c.req.json<{
-    platform: string;
-    handle: string;
-    followers?: number;
-  }>();
-  if (!platform || !handle) {
-    return c.json({ error: "platform and handle required", code: "bad_input" }, 400);
-  }
+  const parsed = parseOnboardingSocialInput(await c.req.json().catch(() => null));
+  if (!parsed.ok) return c.json({ error: "platform and handle required", code: "bad_input", field: parsed.field }, 400);
+  const { platform, handle, followers } = parsed.value;
   const supabase = makeUserClient(c.get("jwt"));
   const { data: cur, error: readErr } = await supabase
     .from("creators")
@@ -72,7 +70,21 @@ onboardingRoutes.post("/social/connect", async (c) => {
   if (readErr) return dbError(c, readErr, "db_error", 500);
 
   const handles = Array.isArray(cur.social_handles) ? cur.social_handles : [];
-  handles.push({ platform, handle, followers: followers ?? null, verified: false });
+  const existingIndex = handles.findIndex((entry) => {
+    const row = entry && typeof entry === "object" ? entry as { platform?: unknown } : null;
+    return typeof row?.platform === "string" && row.platform.toLowerCase() === platform.toLowerCase();
+  });
+  if (existingIndex >= 0) {
+    const prior = handles[existingIndex] as Record<string, unknown>;
+    const sameHandle = typeof prior.handle === "string" && prior.handle.trim().toLowerCase() === handle.toLowerCase();
+    handles[existingIndex] = sameHandle
+      ? { ...prior, platform, handle, followers: followers ?? prior.followers ?? null }
+      : { platform, handle, followers, verified: false };
+  } else {
+    handles.push({ platform, handle, followers, verified: false });
+  }
+  const invalid = profileInputError({ social_handles: handles });
+  if (invalid) return c.json({ error: "Too many social handles", code: "invalid_profile", field: invalid }, 422);
 
   const { error } = await supabase
     .from("creators")

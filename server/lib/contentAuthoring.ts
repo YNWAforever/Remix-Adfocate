@@ -56,6 +56,7 @@ function lenErr(v: unknown, max: number, label: string): string | null {
 }
 
 export function validateContentInput(input: ContentInput): { errors: Record<string, string> } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as ContentInput;
   const errors: Record<string, string> = {};
   if (!CONTENT_KINDS.includes(input.kind as ContentKind)) errors.kind = "請選擇有效的內容類型";
   if (input.audience !== undefined && !CONTENT_AUDIENCES.includes(input.audience as ContentAudience))
@@ -71,6 +72,7 @@ export function validateContentInput(input: ContentInput): { errors: Record<stri
 
 /** Edit validation only errors on fields actually PRESENT in the patch. */
 export function validateContentEdit(input: ContentEditInput): { errors: Record<string, string> } {
+  if (!input || typeof input !== "object" || Array.isArray(input)) input = {} as ContentEditInput;
   const errors: Record<string, string> = {};
   const has = (k: keyof ContentEditInput) => Object.prototype.hasOwnProperty.call(input, k);
   if (has("kind") && !CONTENT_KINDS.includes(input.kind as ContentKind)) errors.kind = "請選擇有效的內容類型";
