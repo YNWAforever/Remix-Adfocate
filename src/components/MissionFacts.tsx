@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 function Fact({ icon, label, value, ok }: { icon: ReactNode; label: string; value: string; ok?: boolean }) {
   return (
     <div className="pastel-card flex items-center gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-3">
-      <span className={ok === false ? "text-[var(--color-magenta)]" : "text-[var(--color-ink)]"} aria-hidden>{icon}</span>
+      <span className={`shrink-0 ${ok === false ? "text-[var(--color-magenta)]" : "text-[var(--color-ink)]"}`} aria-hidden>{icon}</span>
       <div className="min-w-0">
         <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--color-soft-ink)]">{label}</p>
         <p className="break-words font-heading font-bold leading-tight">{value}</p>

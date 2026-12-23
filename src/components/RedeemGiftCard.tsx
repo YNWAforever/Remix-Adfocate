@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { CopyButton } from "./CopyButton";
 import { RewardCard } from "./RewardCard";
 import { useRedeemGift, type Gift } from "@/lib/queries/kocmax";
 import { useI18n } from "@/lib/i18n";
@@ -137,13 +138,11 @@ export function RedeemGiftCard({ gift, balance }: { gift: Gift; balance?: number
                 <p className="mt-1 select-all rounded-[var(--radius)] border-2 border-dashed border-[var(--color-ink)] bg-[var(--color-muted,#F4F4F4)] p-3 text-center font-mono text-lg font-bold">
                   {code}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => navigator.clipboard?.writeText(code)}
+                <CopyButton
+                  text={code}
+                  label={t("app.redemption.copyCode")}
                   className="mt-3 w-full rounded-[var(--radius)] border-2 border-[var(--color-ink)] px-3 py-2 font-heading text-sm font-bold"
-                >
-                  {t("app.redemption.copyCode")}
-                </button>
+                />
                 <button
                   type="button"
                   onClick={close}

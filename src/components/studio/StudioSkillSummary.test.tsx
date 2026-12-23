@@ -21,11 +21,15 @@ describe("studio data-skill summary", () => {
       skills: [
         { id: "s1", name: "mysocial", tools: ["search_content"], consented: true, connected: true, auth_mode: "oauth" },
         { id: "s2", name: "notes", tools: ["read"], consented: false },
+        { id: "s3", name: "missions", tools: ["read"], consented: true, connected: false, auth_mode: "none" },
+        { id: "s4", name: "research", tools: ["read"], consented: true, connected: false, auth_mode: "oauth" },
       ],
     });
     mount();
     expect(await screen.findByText(/mysocial/)).toHaveTextContent("已連接");
     expect(screen.getByText(/notes/)).toHaveTextContent("未允許");
+    expect(screen.getByText(/missions/)).toHaveTextContent("已允許");
+    expect(screen.getByText(/research/)).toHaveTextContent("待連接");
     expect(screen.getByRole("link", { name: "管理" })).toHaveAttribute("href", "/creator/connections#data-skills");
     expect(screen.getByText("技能會在討論中自動使用，不會列作證據來源。")).toBeVisible();
   });

@@ -30,6 +30,8 @@ export const dict: Record<Locale, Record<string, string>> = {
     "common.loadFailed": "Failed to load. Please try again.",
     "common.back": "Back",
     "common.retry": "Retry",
+    "common.copied": "Copied",
+    "common.copyFailed": "Couldn't copy. Select the text instead",
     "common.skipToMain": "Skip to main content",
     "common.mainNav": "Main navigation",
     "common.toggleLang": "Switch language",
@@ -96,6 +98,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.mission.loadFailed": "Failed to load",
     "app.mission.emptyCategory": "No missions in this category",
     "app.mission.loadError": "Could not load mission",
+    "app.mission.notFound": "This mission doesn't exist or has ended.",
     "app.mission.backToList": "Back to list",
     "app.mission.applyCta": "Apply for Mission",
     "app.mission.joinCta": "Join Mission",
@@ -227,6 +230,8 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.profile.myMissions": "My Missions",
     "app.profile.redemptionHistory": "Redemption History",
     "app.profile.displayName": "Display Name",
+    "app.profile.nameRequired": "Enter a display name.",
+    "app.profile.nameTooLong": "Display names can be up to 60 characters.",
     "app.profile.saving": "Saving…",
     "app.profile.save": "Save",
 
@@ -239,6 +244,12 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.passport.createLink": "Create link",
     "app.passport.revokeLink": "Revoke link",
     "app.passport.scoreLocked": "Coming Soon",
+    "app.passport.trustBadges": "Trust badges",
+    "app.passport.trust.social": "Social account connected",
+    "app.passport.trust.active": "Active creator",
+    "app.passport.trust.fresh": "Recently updated",
+    "app.passport.highlights": "Creator highlights",
+    "app.passport.unavailable": "Passport unavailable",
 
     // ── app: score labels + notes ──────────────────────────────
     "app.score.influence": "Influence",
@@ -278,7 +289,6 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.match.pageTitle": "What to do today?",
     "app.match.subTitle": "Missions picked for you",
     "app.match.empty": "No matching missions right now. Check back later.",
-    "app.match.fitScore": "{score}% fit",
 
     // ── app: level ────────────────────────────────────────────
     "app.level.l0": "Newcomer",
@@ -316,6 +326,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.onboarding.skip": "Skip",
     "app.onboarding.next": "Next",
     "app.onboarding.platformsTitle": "Your Platforms",
+    "app.onboarding.handleInvalid": "{platform} handles can only use letters, numbers, periods and underscores.",
     "app.onboarding.platformsHint": "Add your social handles (optional). Instagram and Threads can be verified now; other platforms stay unverified for now.",
     "app.onboarding.verifyLater": "Verify an Instagram or Threads account later to become a Trusted KOC and unlock paid missions.",
     "app.onboarding.missionsTitle": "Your First Mission",
@@ -1547,6 +1558,8 @@ export const dict: Record<Locale, Record<string, string>> = {
     "common.loadFailed": "載入失敗，請重試",
     "common.back": "返回",
     "common.retry": "重試",
+    "common.copied": "已複製",
+    "common.copyFailed": "未能複製，請手動選取",
     "common.skipToMain": "跳至主要內容",
     "common.mainNav": "主要導航",
     "common.toggleLang": "切換語言",
@@ -1613,6 +1626,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.mission.loadFailed": "載入失敗",
     "app.mission.emptyCategory": "此分類暫無任務",
     "app.mission.loadError": "無法載入任務",
+    "app.mission.notFound": "此任務不存在或已結束。",
     "app.mission.backToList": "返回列表",
     "app.mission.applyCta": "申請任務",
     "app.mission.joinCta": "加入任務",
@@ -1744,6 +1758,8 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.profile.myMissions": "我的任務",
     "app.profile.redemptionHistory": "兌換記錄",
     "app.profile.displayName": "顯示名稱",
+    "app.profile.nameRequired": "請輸入顯示名稱。",
+    "app.profile.nameTooLong": "顯示名稱最多 60 個字。",
     "app.profile.saving": "儲存中…",
     "app.profile.save": "儲存",
 
@@ -1756,6 +1772,12 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.passport.createLink": "建立連結",
     "app.passport.revokeLink": "撤銷連結",
     "app.passport.scoreLocked": "敬請期待",
+    "app.passport.trustBadges": "信任徽章",
+    "app.passport.trust.social": "社交帳號已連結",
+    "app.passport.trust.active": "活躍創作者",
+    "app.passport.trust.fresh": "近期有更新",
+    "app.passport.highlights": "精選作品",
+    "app.passport.unavailable": "這個護照連結已失效。",
 
     // ── app: score labels + notes ──────────────────────────────
     "app.score.influence": "影響力",
@@ -1795,7 +1817,6 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.match.pageTitle": "今天想創作甚麼？",
     "app.match.subTitle": "為你挑選最合適的任務",
     "app.match.empty": "暫時沒有合適的任務，請稍後再查看",
-    "app.match.fitScore": "{score}% 適合你",
 
     // ── app: level ────────────────────────────────────────────
     "app.level.l0": "新加入創作者",
@@ -1833,6 +1854,7 @@ export const dict: Record<Locale, Record<string, string>> = {
     "app.onboarding.skip": "略過",
     "app.onboarding.next": "下一步",
     "app.onboarding.platformsTitle": "你的平台",
+    "app.onboarding.handleInvalid": "{platform} 帳號只可包含英文字母、數字、句號及底線。",
     "app.onboarding.platformsHint": "填寫你的社交帳號（可選）。目前可驗證 Instagram 及 Threads；其他平台暫不可驗證。",
     "app.onboarding.verifyLater": "之後驗證 Instagram 或 Threads 帳號的擁有權，可成為信譽 KOC 並解鎖有薪任務。",
     "app.onboarding.missionsTitle": "你的第一個任務",

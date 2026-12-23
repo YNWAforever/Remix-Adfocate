@@ -50,6 +50,21 @@ describe("enhanceRationales", () => {
     expect(await enhanceRationales(items)).toBeNull();
   });
 
+  it("gives up after 2.5 seconds so match results are not held back", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(new Error("aborted")));
+      })));
+      const settled = vi.fn();
+      void enhanceRationales(items).then(settled);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(settled).toHaveBeenCalledWith(null);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns null (never throws) when fetch rejects", async () => {
     mockFetch(() => Promise.reject(new Error("aborted")));
     await expect(enhanceRationales(items)).resolves.toBeNull();

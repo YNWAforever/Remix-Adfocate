@@ -49,7 +49,7 @@ describe("HookPanel", () => {
     render(<HookPanel missionSlug="m1" />);
     expect(screen.getByText("範本")).toBeInTheDocument();
     expect(screen.getByText("h1")).toBeInTheDocument();
-    expect(screen.getAllByLabelText("複製")).toHaveLength(5);
+    expect(screen.getAllByRole("button", { name: "複製" })).toHaveLength(5);
   });
 
   it("shows an error message on failure", () => {

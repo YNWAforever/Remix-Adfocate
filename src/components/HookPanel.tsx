@@ -1,3 +1,4 @@
+import { CopyButton } from "@/components/CopyButton";
 import { useMemo, useState } from "react";
 import { useGenerateHooks, useMe, type Hook } from "@/lib/queries/kocmax";
 import { BadgePill } from "@/components/BadgePill";
@@ -65,13 +66,11 @@ export function HookPanel({ missionSlug }: { missionSlug: string }) {
               <li key={i} className="flex items-start gap-2 rounded-[var(--radius)] border-2 border-[var(--color-ink)] bg-white p-2">
                 <BadgePill>{h.angle}</BadgePill>
                 <p className="flex-1 text-sm">{h.text}</p>
-                <button
-                  aria-label={t("app.hook.copyAria")}
-                  onClick={() => void navigator.clipboard?.writeText(h.text).catch(() => undefined)}
-                  className="shrink-0 rounded border border-[var(--color-ink)] px-2 py-0.5 text-xs"
-                >
-                  {t("app.hook.copyAria")}
-                </button>
+                <CopyButton
+                  text={h.text}
+                  label={t("app.hook.copyAria")}
+                  className="max-w-24 shrink-0 rounded border border-[var(--color-ink)] px-2 py-0.5 text-xs"
+                />
               </li>
             ))}
           </ul>

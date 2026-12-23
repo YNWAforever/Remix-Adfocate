@@ -7,12 +7,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
-    Link: ({ to, params, children }: { children: React.ReactNode; to: string; params?: Record<string, string> }) => {
+    Link: ({ to, params, children, "aria-label": label }: { children: React.ReactNode; to: string; params?: Record<string, string>; "aria-label"?: string }) => {
       const href = Object.entries(params ?? {}).reduce(
         (path, [key, value]) => path.replace(`$${key}`, encodeURIComponent(value)),
         to,
       );
-      return <a href={href}>{children}</a>;
+      return <a href={href} aria-label={label}>{children}</a>;
     },
   };
 });
@@ -80,6 +80,38 @@ describe("Mission detail writes", () => {
     hoisted.join.mockResolvedValue({ id: "s1", status: "joined" });
     hoisted.submit.mockResolvedValue({ id: "s1", status: "submitted" });
     hoisted.apply.mockResolvedValue({ id: "s1", status: "applied" });
+  });
+
+  it("goes back to My missions when opened from there, and to the list otherwise", () => {
+    window.history.replaceState({}, "", "/creator/missions/m1#my-submission");
+    try {
+      const view = renderDetail();
+      expect(screen.getByRole("link", { name: "返回" })).toHaveAttribute("href", "/creator/my-work");
+      view.unmount();
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+    renderDetail();
+    expect(screen.getByRole("link", { name: "返回" })).toHaveAttribute("href", "/creator/missions");
+  });
+
+  it.each([
+    [404, "此任務不存在或已結束。", false],
+    [503, "無法載入任務", true],
+  ])("explains a %s and offers a retry only when it can help", (status, message, retryable) => {
+    const loaded = hoisted.mission;
+    const refetch = vi.fn();
+    hoisted.mission = { data: undefined, isLoading: false, isError: true, error: new ApiError(status, "x", "x"), refetch } as never;
+    try {
+      renderDetail();
+      expect(screen.getByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("link", { name: "返回列表" })).toHaveAttribute("href", "/creator/missions");
+      const retry = screen.queryByRole("button", { name: "重試" });
+      expect(Boolean(retry)).toBe(retryable);
+      if (retry) { fireEvent.click(retry); expect(refetch).toHaveBeenCalledOnce(); }
+    } finally {
+      hoisted.mission = loaded;
+    }
   });
 
   it("shows the Join CTA for an open, un-joined mission", () => {

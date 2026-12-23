@@ -24,7 +24,7 @@ function Match() {
       </header>
 
       {match.isLoading ? (
-        <div className="s-grid">
+        <div className="s-grid s-mission-grid">
           <SkeletonCard className="h-24" />
           <SkeletonCard className="h-24" />
         </div>
@@ -36,7 +36,7 @@ function Match() {
         </p>
       ) : null}
 
-      <div className="s-grid">
+      <div className="s-grid s-mission-grid">
         {match.data?.map((mission) => (
           <Link
             key={mission.id}
@@ -61,11 +61,6 @@ function Match() {
                     : "app.match.unlocked",
               )}
             />
-            <div className="mt-1">
-              <span className="s-tag mint">
-                {t("app.match.fitScore", { score: mission.fit_score })}
-              </span>
-            </div>
           </Link>
         ))}
       </div>
