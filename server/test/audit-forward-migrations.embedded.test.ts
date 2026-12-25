@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { validateSubmissionEvidence } from "../../src/lib/submissionEvidence";
+import { PROVIDER_TIMEOUT_MS } from "../lib/assistant/requestPolicy";
 // @ts-expect-error Executable SQL statement parser has no declaration file.
 import { topLevelStatements } from "../../scripts/audit/b2-bootstrap-profile.mjs";
 
@@ -33,6 +34,7 @@ const inverseAuthorityRows = [
 ];
 const request = "00000000-0000-4000-8000-000000000041";
 const secondRequest = "00000000-0000-4000-8000-000000000042";
+const leaseMigration = "supabase/migrations/20261225092000_audit_assistant_lease.sql";
 let db: PGlite;
 const base = `
 create role anon; create role authenticated; create role service_role bypassrls;
@@ -99,6 +101,7 @@ beforeAll(async () => {
   await db.exec(await readFile("supabase/migrations/20261028140709_legacy_evidence_url_authority.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261028155000_legacy_evidence_review_validity.sql", "utf8"));
   await db.exec(await readFile("supabase/migrations/20261029000000_assistant_reservation_claim.sql", "utf8"));
+  await db.exec(await readFile(leaseMigration, "utf8"));
 }, 60000);
 beforeEach(async () => { await db.exec("begin"); });
 afterEach(async () => { await db?.exec("rollback"); });
@@ -238,6 +241,18 @@ describe("forward SQL contracts on an owned memory engine", () => {
     const first = await value(save, [A,creator,request]); expect(await value(save, [A,creator,request])).toEqual(first);
     expect(await count("assistant_messages")).toBe(2); expect(await count("assistant_conversations")).toBe(1);
     expect(await value<{ action: string }>(reserveSql,reserveArgs)).toMatchObject({action:"replay"});
+  });
+  it("keeps a slow generation reserved until after the provider and persistence window", async () => {
+    await value(reserveSql, reserveArgs);
+    expect(await value("select public.claim_assistant_request($1,$2,$3) as value", [A, creator, request])).toBe(true);
+    const duration = await value<number>(`
+      select extract(epoch from lease_until - provider_started_at)::int as value
+      from public.assistant_requests where request_id=$1
+    `, [request]);
+    await db.query("update public.assistant_requests set lease_until=lease_until-interval '31 seconds' where request_id=$1", [request]);
+    await rejected(reserveSql, [A, creator, secondRequest, "Second question"], "REQUEST_INFLIGHT");
+    expect(duration * 1000).toBeGreaterThan(PROVIDER_TIMEOUT_MS + 15_000);
+    expect(await value("select public.save_assistant_turn($1,$2,$3,'Original answer','[]') as value", [A, creator, request])).toMatchObject({ answer: "Original answer" });
   });
   it("can retry an expired reservation when generation never started", async () => {
     await value(reserveSql, reserveArgs);

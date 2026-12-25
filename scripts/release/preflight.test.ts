@@ -178,7 +178,7 @@ describe("release preflight", () => {
   it("has a validator for every capability declared by the committed release manifest", () => {
     const manifest = JSON.parse(
       readFileSync("supabase/release-manifest.json", "utf8"),
-    ) as { migrations: Array<{ capabilities: string[] }> };
+    ) as { migrations: Array<{ version: string; capabilities: string[] }> };
     const capabilities = [
       ...new Set(manifest.migrations.flatMap((migration) => migration.capabilities)),
     ];
@@ -199,7 +199,16 @@ describe("release preflight", () => {
     expect(STUDIO_CAPABILITIES).toHaveLength(56);
     expect(INTEGRATION_CAPABILITIES).toHaveLength(69);
     expect(new Set(INTEGRATION_CAPABILITIES).size).toBe(69);
-    expect(capabilities.filter((capability) => ![...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(646);
+    const historical = [...new Set(manifest.migrations
+      .filter(migration => migration.version <= "20261113090001")
+      .flatMap(migration => migration.capabilities))];
+    expect(historical.filter((capability) => ![...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(646);
+    expect(capabilities).toEqual(expect.arrayContaining([
+      "column:public.campaign_participants.final_approved_count",
+      "column:public.campaign_participants.final_avg_quality",
+      "function:private.expire_active_mission_asset_grants",
+      "grant-removed:authenticated.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)",
+    ]));
     const claimDenials = ["authenticated", "anon", "public"].map(role => `grant-removed:${role}.public.claim_assistant_request(uuid,uuid,uuid)`);
     expect(capabilities).toEqual(expect.arrayContaining(claimDenials));
     const reviewValidityCapabilities = [
@@ -242,8 +251,8 @@ describe("release preflight", () => {
       "grant-removed:public.public.get_legacy_correction_evidence(uuid,uuid)",
     ];
     expect(capabilities).toEqual(expect.arrayContaining(repairCapabilities));
-    expect(capabilities.filter((capability) => ![...repairCapabilities, ...reviewValidityCapabilities, ...claimDenials, ...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(624);
-    expect(capabilities.filter((capability) => ![...applicationCapabilities, ...redemptionCapabilities, ...repairCapabilities, ...reviewValidityCapabilities, ...claimDenials, ...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(613);
+    expect(historical.filter((capability) => ![...repairCapabilities, ...reviewValidityCapabilities, ...claimDenials, ...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(624);
+    expect(historical.filter((capability) => ![...applicationCapabilities, ...redemptionCapabilities, ...repairCapabilities, ...reviewValidityCapabilities, ...claimDenials, ...REMEDIATION_CAPABILITIES, ...STUDIO_CAPABILITIES, ...INTEGRATION_CAPABILITIES, ...PILOT_CAPABILITIES, ...PRIVATE_PREPARATION_CAPABILITIES].includes(capability))).toHaveLength(613);
     expect(capabilities.filter((capability) => !hasCapabilityValidator(capability))).toEqual([]);
   });
 

@@ -184,10 +184,21 @@ missionRoutes.get("/:slug", async (c) => {
     .select("*, workspaces(name)")
     .eq("workspace_id", c.get("workspaceId"))
     .eq("slug", c.req.param("slug"))
-    .eq("status", "active")            // B1: draft/closed → 404 for creators
+    .in("status", ["active", "closed"])
     .maybeSingle();
   if (error) return dbError(c, error, "db_error", 500);
   if (!data) return c.json({ error: "Not found", code: "not_found" }, 404);
+  if (data.status === "closed") {
+    const { data: submission, error: submissionError } = await supabase
+      .from("mission_submissions")
+      .select("id")
+      .eq("workspace_id", c.get("workspaceId"))
+      .eq("creator_id", c.get("userId"))
+      .eq("mission_id", data.id)
+      .maybeSingle();
+    if (submissionError) return dbError(c, submissionError, "db_error", 500);
+    if (!submission) return c.json({ error: "Not found", code: "not_found" }, 404);
+  }
   // Flatten the joined brand name to a top-level `brand`; drop the nested object.
   return c.json(serializeMission(data));
 });

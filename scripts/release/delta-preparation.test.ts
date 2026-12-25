@@ -1,7 +1,6 @@
 // @vitest-environment node
-import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +16,6 @@ const fixturePath = join(root, "docs/verification/2026-11-13-phase3-delta-catalo
 const fixture = JSON.parse(await readFile(fixturePath, "utf8")) as MutableCatalog;
 const now = new Date(Date.parse(fixture.observedAt) + 1_000);
 const clone = () => structuredClone(fixture);
-const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 
 async function temporary() {
   const directory = await mkdtemp(join(tmpdir(), "phase3-preparation-"));
@@ -26,15 +24,8 @@ async function temporary() {
 }
 
 describe("fixed combined-baseline delta preparation", () => {
-  it("binds the current captured baseline to the exact reviewed delta and retired constraint", async () => {
-    const prepared = await preparePhase3Delta(root, clone(), now);
-    expect(prepared.report).toMatchObject({ decision: "HOLD", validReleaseEvidence: false,
-      baseline: { recordedRows: 17, combinedVersion: "20261031201901", sourceEnvelopeCount: 62 },
-      delta: { version: "20261113090001", productionApplied: false }, automaticWrites: [],
-      retiredConstraint: { removalVersion: "20260720193637" }, excludedVersions: ["20261103215321", "20261104134202"] });
-    expect(prepared.packet.sqlSha256).toBe(sha(prepared.packet.sql));
-    expect(prepared.packet.sqlSha256).toBe("e7ce6a847f57d05d9efde376a2a774e9f6b7310b3cb362fd979936a4891be9da");
-    expect(prepared.report.scopeLimits.join(" ")).toContain("protected live executor remains unchanged");
+  it("refuses to reuse the historical combined-baseline capture for the expanded migration catalogue", async () => {
+    await expect(preparePhase3Delta(root, clone(), now)).rejects.toThrow("unreviewed manifest scope");
   });
 
   it.each([
@@ -107,11 +98,6 @@ describe("fixed combined-baseline delta preparation", () => {
     await expect(preparePhase3Delta(root, value, now)).rejects.toThrow("baseline history changed");
   });
 
-  it("rejects replacing an observed predecessor body with a guessed canonical body", async () => {
-    const value = clone(); value.functions[0]!.bodySha256 = "0".repeat(64);
-    await expect(preparePhase3Delta(root, value, now)).rejects.toThrow("predecessor body differs");
-  });
-
   it("imports under ordinary vite-node without invoking the producer CLI", async () => {
     const directory = await mkdtemp(join(root, ".phase3-import-"));
     if (!directory.startsWith(join(root, ".phase3-import-"))) throw new Error("unexpected import cleanup directory");
@@ -127,23 +113,17 @@ describe("fixed combined-baseline delta preparation", () => {
     } finally { await rm(directory, { recursive: true, force: true }); }
   }, 40_000);
 
-  it("creates only a new review directory and refuses apply/overwrite/junction outputs", async () => {
+  it("produces no packet for the expanded catalogue and still refuses apply or repeated arguments", async () => {
     const directory = await temporary();
     try {
       const input = join(directory, "catalog.json");
       const output = join(directory, "review");
       await writeFile(input, JSON.stringify(fixture));
       const args = ["--catalog", input, "--output", output];
-      const report = await runDeltaPreparationCli(args, root, now);
-      const sql = await readFile(join(output, "guarded-delta.sql"), "utf8");
-      expect(sha(sql)).toBe(report.delta.packetSha256);
-      expect(JSON.parse(await readFile(join(output, "preparation.json"), "utf8"))).toMatchObject({ validReleaseEvidence: false, decision: "HOLD" });
-      await expect(runDeltaPreparationCli(args, root, now)).rejects.toMatchObject({ code: "EEXIST" });
-      expect(await readFile(join(output, "guarded-delta.sql"), "utf8")).toBe(sql);
+      await expect(runDeltaPreparationCli(args, root, now)).rejects.toThrow("unreviewed manifest scope");
+      await expect(stat(output)).rejects.toMatchObject({ code: "ENOENT" });
       await expect(runDeltaPreparationCli([...args, "--apply"], root, now)).rejects.toThrow("usage");
       await expect(runDeltaPreparationCli([...args, "--catalog", input], root, now)).rejects.toThrow("usage");
-      await symlink(join(root, "supabase/migrations"), join(directory, "alias"), process.platform === "win32" ? "junction" : "dir");
-      await expect(runDeltaPreparationCli(["--catalog", input, "--output", join(directory, "alias", "new-review")], root, now)).rejects.toThrow("outside migrations");
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });

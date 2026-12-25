@@ -113,9 +113,9 @@ describe("closed protected delta CLI argument surface", () => {
 });
 
 describe("offline preparation and execution preconditions (all provider/process boundaries mocked)", () => {
-  it("checks the actual public 67-source manifest but returns an offline HOLD with no provider or database construction", async () => {
+  it("checks the expanded public manifest but returns an offline HOLD with no provider or database construction", async () => {
     fixture(); const result = await runDeltaCli(["plan"], {}, ROOT);
-    expect(result).toMatchObject({ kind: "protected-delta-offline-plan", status: "HOLD", validReleaseEvidence: false, sourceCount: 67, sourceSqlExecutionAttempted: false });
+    expect(result).toMatchObject({ kind: "protected-delta-offline-plan", status: "HOLD", validReleaseEvidence: false, sourceCount: 71, sourceSqlExecutionAttempted: false });
     for (const mock of [boundaries.execute, boundaries.native, boundaries.github, boundaries.provenance, boundaries.proofs, boundaries.spawn]) expect(mock).not.toHaveBeenCalled();
   });
   it("passes verify as dry-run and permits apply only on explicit execute", async () => {

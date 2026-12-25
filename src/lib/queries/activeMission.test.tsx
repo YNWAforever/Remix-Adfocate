@@ -284,7 +284,7 @@ describe("active mission action mutations", () => {
 
   it("replaces stale publication cache and exposes the untouched submitted form", async () => {
     const currentPublication = {
-      workItemId: "item-1", revision: 5, attempts: [{ id: "server-attempt" }],
+      workItemId: "item-1", revision: 5, attempts: [{ id: "server-attempt" }], instructions: { requiredDisclosures: [] },
     } as unknown as MissionPublicationView;
     const stale = new ApiError(409, "WORKFLOW_STALE", "Proof state is stale", { currentPublication });
     vi.spyOn(api, "apiFetch").mockRejectedValue(stale);
@@ -303,11 +303,31 @@ describe("active mission action mutations", () => {
     rerender();
     expect(result.current.clearConflict).toBe(clearConflict);
   });
+
+  it("does not replace usable publication data with a stale RPC summary", async () => {
+    const currentPublication = { workItemId: "item-1", revision: 4, state: "approved_to_publish", attempts: [], instructions: { requiredDisclosures: [] } };
+    const stale = new ApiError(409, "WORKFLOW_STALE", "Proof state is stale", {
+      currentPublication: { workItemId: "item-1", revision: 5, state: "proof_submitted", currentAttemptId: "attempt-1" },
+    });
+    vi.spyOn(api, "apiFetch").mockRejectedValue(stale);
+    const { queryClient, wrapper } = setup();
+    const key = missionPublicationQueryKey("sub-1", "item-1");
+    queryClient.setQueryData(key, currentPublication);
+    const { result } = renderHook(() => useSubmitPublicationProof("sub-1"), { wrapper });
+    await act(async () => { await expect(result.current.mutateAsync({
+      workItemId: "item-1", expectedState: "approved_to_publish", expectedRevision: 4,
+      idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      primaryUrl: "https://instagram.com/p/local",
+    })).rejects.toBe(stale); });
+    expect(queryClient.getQueryData(key)).toBe(currentPublication);
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(result.current.conflict).toBeNull();
+  });
 });
 
 describe("preserved publication proof", () => {
   it("survives a retry that fails for an unrelated reason and clears once a retry succeeds", async () => {
-    const currentPublication = { workItemId: "item-1", revision: 5, attempts: [] } as unknown as MissionPublicationView;
+    const currentPublication = { workItemId: "item-1", revision: 5, attempts: [], instructions: { requiredDisclosures: [] } } as unknown as MissionPublicationView;
     const stale = new ApiError(409, "WORKFLOW_STALE", "Proof state is stale", { currentPublication });
     const offline = new TypeError("offline");
     vi.spyOn(api, "apiFetch").mockRejectedValueOnce(stale).mockRejectedValueOnce(offline)

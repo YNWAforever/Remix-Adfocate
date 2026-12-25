@@ -5,6 +5,7 @@ import type { DraftPatch, FulfillmentState, WorkflowState, WorkItemState } from 
 import { inspectPublicationProof, PUBLICATION_PROOF_ASSET_BUCKET, type SubmitPublicationProofInput } from "./publicationProof.js";
 import { createProofEvidenceUploadGrant, finalizeProofEvidence, type ProofEvidenceFinalizeInput, type ProofEvidenceUploadInput, type PublicationProofOwner, type ProofMutationContext } from "./publicationProof.js";
 import {
+  abandonAsset as abandonCreatorAsset,
   createUploadGrant as createCreatorUploadGrant,
   finalizeAsset as finalizeCreatorAsset,
   submitDraft as submitCreatorDraft,
@@ -229,6 +230,7 @@ export interface ActiveMissionRepository {
   submitProof(owner: ActiveMissionOwner, workItemId: string, input: SubmitPublicationProofInput): Promise<{ attempt: PublicationProofAttemptView; publication: CreatorPublicationView }>;
   saveDraft(owner: ActiveMissionOwner & { workItemId: string }, input: DraftSaveInput): Promise<MissionDraft>;
   createUploadGrant(owner: ActiveMissionOwner & { workItemId: string }, input: UploadGrantInput): ReturnType<typeof createCreatorUploadGrant>;
+  abandonAsset(owner: ActiveMissionOwner & { workItemId: string; assetId: string }, storageObjectPath: string): Promise<boolean>;
   finalizeAsset(owner: ActiveMissionOwner & { workItemId: string; assetId: string }, input: FinalizeAssetInput): ReturnType<typeof finalizeCreatorAsset>;
   createProofEvidenceUploadGrant(owner: PublicationProofOwner, input: ProofEvidenceUploadInput, context?: ProofMutationContext): ReturnType<typeof createProofEvidenceUploadGrant>;
   finalizeProofEvidence(owner: PublicationProofOwner & { assetId: string }, input: ProofEvidenceFinalizeInput, context?: ProofMutationContext): ReturnType<typeof finalizeProofEvidence>;
@@ -253,7 +255,7 @@ const VERSION_SELECT =
 const REVIEW_SELECT =
   "id, workspace_id, mission_work_item_id, mission_draft_version_id, round_number, state, reviewer_id, review_started_at, decision_at, creator_response_deadline, mission_review_items!mission_review_items_round_workspace_fk(id, requirement_id, category, required_change_text, required, position, created_at)";
 const ASSET_SELECT =
-  "id, workspace_id, mission_workflow_id, mission_work_item_id, creator_id, mission_draft_version_id, storage_object_path, original_filename, mime_type, byte_size, checksum, upload_state, created_at, deleted_at";
+  "id, workspace_id, mission_workflow_id, mission_work_item_id, creator_id, mission_draft_version_id, storage_object_path, original_filename, mime_type, byte_size, checksum, upload_state, created_at, deleted_at, upload_grant_expires_at";
 const ASSET_BUCKET = "mission-draft-assets";
 const CREATOR_ASSET_SIGNED_URL_TTL_SECONDS = 600;
 
@@ -632,7 +634,7 @@ export function createActiveMissionRepository(
       if (!payload) notFound();
       if (payload.code === "WORKFLOW_STALE") {
         throw new ActiveMissionError("WORKFLOW_STALE", "Publication proof state is stale", {
-          currentPublication: payload.current_publication ?? await creatorPublication(client, owner, workItemId),
+          currentPublication: await creatorPublication(client, owner, workItemId).catch(() => undefined),
         });
       }
       if (payload.code === "PUBLICATION_SETUP_REQUIRED") throw new ActiveMissionError("PUBLICATION_SETUP_REQUIRED", "Publication instructions are not ready");
@@ -740,7 +742,8 @@ export function createActiveMissionRepository(
       const versionRowsByItem = groupByItem(childRows(versionsResult.data));
       const reviewRowsByItem = groupByItem(childRows(reviewsResult.data));
       const assetRows = childRows(assetsResult.data)
-        .filter((row) => row.creator_id === owner.creatorId && row.mission_workflow_id === workflow.id);
+        .filter((row) => row.creator_id === owner.creatorId && row.mission_workflow_id === workflow.id
+          && (row.upload_state !== "pending" || Date.parse(row.upload_grant_expires_at) > Date.now()));
       const signedAssetRows = await Promise.all(assetRows.map(async (row) => {
         let signedUrl: string | null = null;
         if (row.upload_state === "ready") {
@@ -891,6 +894,10 @@ export function createActiveMissionRepository(
 
     async finalizeAsset(owner, input) {
       return finalizeCreatorAsset(client, owner, input);
+    },
+
+    async abandonAsset(owner, storageObjectPath) {
+      return abandonCreatorAsset(client, owner, storageObjectPath);
     },
 
     async createProofEvidenceUploadGrant(owner, input, context) {

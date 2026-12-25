@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   receipt: { mutateAsync: vi.fn(), isPending: false },
   grant: { mutateAsync: vi.fn() },
   finalize: { mutateAsync: vi.fn() },
+  abandon: vi.fn(),
   submit: { mutateAsync: vi.fn() },
   upload: vi.fn(),
   publication: { data: undefined as MissionPublicationView | undefined, isLoading: false, isError: false, error: null as Error | null, refetch: vi.fn() },
@@ -35,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   proofSubmit: { mutateAsync: vi.fn(), isPending: false, conflict: null as null | { localProof: Record<string, unknown>; currentPublication: MissionPublicationView }, clearConflict: vi.fn() },
   proofUpload: vi.fn(),
 }));
+
+vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: mocks.abandon }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -162,6 +165,7 @@ describe("creator active mission workspace route", () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.abandon.mockResolvedValue({ abandoned: true });
     i18nMocks.lang = "en";
     mocks.params = { submissionId: "sub-1" };
     mocks.search = {};
@@ -263,6 +267,47 @@ describe("creator active mission workspace route", () => {
     fireEvent.change(screen.getByLabelText("Upload draft files"), { target: { files: [extra] } });
     expect(await screen.findByRole("alert")).toHaveTextContent(/at most five assets/i);
     expect(mocks.grant.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it.each(["upload", "finalize"])("abandons the reserved draft asset when %s fails", async (stage) => {
+    if (stage === "upload") mocks.upload.mockResolvedValueOnce({ data: null, error: new Error("upload failed") });
+    else mocks.finalize.mutateAsync.mockRejectedValueOnce(new Error("finalize failed"));
+    renderRoute();
+    const file = new File(["image"], "draft.png", { type: "image/png" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode("image").buffer });
+    fireEvent.change(screen.getByLabelText("Upload draft files"), { target: { files: [file] } });
+    await waitFor(() => expect(mocks.abandon).toHaveBeenCalledWith(
+      "/my-missions/sub-1/work-items/item-1/assets/asset-1/abandon",
+      { method: "POST", body: JSON.stringify({ storageObjectPath: "creator/wf-1/item-1/asset-1.png" }) },
+    ));
+    if (stage === "upload") expect(mocks.finalize.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("replays finalization on the same asset when its success response is lost", async () => {
+    mocks.finalize.mutateAsync.mockRejectedValueOnce(new TypeError("connection closed")).mockResolvedValueOnce({});
+    mocks.abandon.mockResolvedValueOnce({ abandoned: false });
+    renderRoute();
+    const file = new File(["image"], "draft.png", { type: "image/png" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode("image").buffer });
+    fireEvent.change(screen.getByLabelText("Upload draft files"), { target: { files: [file] } });
+    await waitFor(() => expect(mocks.finalize.mutateAsync).toHaveBeenCalledTimes(2));
+    expect(mocks.finalize.mutateAsync.mock.calls[0]?.[0]).toEqual(mocks.finalize.mutateAsync.mock.calls[1]?.[0]);
+    expect(mocks.grant.mutateAsync).toHaveBeenCalledOnce();
+    expect(mocks.upload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the same finalization intent through a network outage and manual retry", async () => {
+    mocks.finalize.mutateAsync.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce({});
+    mocks.abandon.mockRejectedValueOnce(new TypeError("offline"));
+    renderRoute();
+    const file = new File(["image"], "draft.png", { type: "image/png" });
+    Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode("image").buffer });
+    fireEvent.change(screen.getByLabelText("Upload draft files"), { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole("button", { name: /retry.*draft\.png/i }));
+    await waitFor(() => expect(mocks.finalize.mutateAsync).toHaveBeenCalledTimes(2));
+    expect(mocks.finalize.mutateAsync.mock.calls[0]?.[0]).toEqual(mocks.finalize.mutateAsync.mock.calls[1]?.[0]);
+    expect(mocks.grant.mutateAsync).toHaveBeenCalledOnce();
+    expect(mocks.upload).toHaveBeenCalledOnce();
   });
 
   it("wires receipt, autosave, signed upload finalize, and immutable submit", async () => {

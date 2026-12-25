@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp, type Env } from "../app";
 import { ActiveMissionError } from "../lib/activeMission/errors";
 import { createUploadGrant } from "../lib/activeMission/creatorActions";
+import * as publicationProof from "../lib/activeMission/publicationProof";
 import { createActiveMissionRepository, type ActiveMissionRepository } from "../lib/activeMission/repo";
 import { createActiveMissionRoutes } from "../routes/activeMissions";
 import { createAdminActiveMissionRepository, createAdminActiveMissionRoutes, sortActiveMissionQueue, type AdminActiveMissionRepository } from "../routes/adminActiveMissions";
@@ -253,6 +254,47 @@ describe("active mission repository without a live database", () => {
     expect(scripted.calls.find((call) =>
       call.table === "mission_publication_proof_reviews" && call.op === "select")?.args[0])
       .toContain("creator_response_deadline");
+  });
+
+  it("hydrates a fresh publication view before returning a stale-proof conflict", async () => {
+    const projection = (revision: number, state: string): Script[] => [
+      ...anchor(),
+      { table: "mission_work_items", data: { ...item, state } },
+      { table: "mission_publication_instructions", data: {
+        publication_instructions: "Publish exactly", required_disclosures: ["#Ad"], revision,
+      } },
+      { table: "mission_publication_proof_attempts", data: [] },
+    ];
+    const scripted = scriptedClient([
+      ...projection(2, "approved_to_publish"),
+      { table: "rpc:submit_mission_publication_proof", data: {
+        code: "WORKFLOW_STALE",
+        current_publication: { workItemId: item.id, state: "proof_submitted", revision: 3, currentAttemptId: null },
+      } },
+      ...projection(3, "proof_submitted"),
+    ]);
+    const inspect = vi.spyOn(publicationProof, "inspectPublicationProof").mockResolvedValue({
+      proof: {
+        primary_url: "https://www.instagram.com/p/fixture/", additional_urls: [], metadata_status: "unavailable",
+        metadata_snapshot: {}, metadata_error_category: null,
+      },
+      evidenceAssetIds: [],
+    });
+    try {
+      await expect(createActiveMissionRepository(scripted.client).submitProof(owner, item.id, {
+        primaryUrl: "https://www.instagram.com/p/fixture/", expectedState: "approved_to_publish",
+        expectedRevision: 2, idempotencyKey: "11111111-1111-4111-8111-111111111111",
+      })).rejects.toMatchObject({
+        code: "WORKFLOW_STALE",
+        details: { currentPublication: {
+          workItemId: item.id, state: "proof_submitted", revision: 3, attempts: [],
+          instructions: { requiredDisclosures: ["#Ad"] },
+        } },
+      });
+      expect(scripted.remaining()).toBe(0);
+    } finally {
+      inspect.mockRestore();
+    }
   });
 
 
@@ -721,7 +763,7 @@ describe("active mission operator routes without a live database", () => {
       approved_version_id: versionId,
       revision: 0,
     };
-    const { client } = scriptedClient([
+    const { client, calls } = scriptedClient([
       { table: "brand_users", data: {
         workspace_id: "workspace-1",
         workspaces: { id: "workspace-1", slug: "demo", reward_processing_window_days: null },
@@ -768,6 +810,7 @@ describe("active mission operator routes without a live database", () => {
       blockers: ["wrong_state", "required_proof_incomplete"],
     });
     expect(detail.pendingReward).toBeNull();
+    expect(calls).toContainEqual({ table: "mission_draft_assets", op: "eq", args: ["upload_state", "ready"] });
   });
 
   it("excludes history-only rewinds from publication setup eligibility", async () => {
@@ -1946,10 +1989,12 @@ describe("active mission publication proof submit routes", () => {
     });
   });
 
-  it("returns the current proof summary for a differing stale submission", async () => {
+  it("returns the current publication view for a differing stale submission", async () => {
     const currentPublication = {
       workItemId: "item-1", state: "proof_submitted", revision: 3,
       currentAttempt: { id: "attempt-1", attemptNumber: 1 },
+      instructions: { requiredDisclosures: ["#Ad"] },
+      attempts: [{ id: "attempt-1", attemptNumber: 1 }],
     };
     const repo = {
       submitProof: vi.fn(async () => {

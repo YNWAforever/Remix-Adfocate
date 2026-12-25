@@ -122,20 +122,16 @@ export async function createUploadGrant(
   const row = result.data as JsonRow | null;
   if (!row) throw new ActiveMissionError("WORKFLOW_NOT_FOUND", "Active mission not found");
 
-  const signed = await client.storage
+  const signed = await Promise.resolve().then(() => client.storage
     .from(MISSION_DRAFT_ASSET_BUCKET)
-    .createSignedUploadUrl(row.storage_object_path as string, { upsert: false });
+    .createSignedUploadUrl(row.storage_object_path as string, { upsert: false }))
+    .catch((error: unknown) => ({
+      data: null, error: { message: error instanceof Error ? error.message : "Unable to create upload grant" },
+    }));
   if (signed.error || !signed.data) {
     const signingError = new ActiveMissionError("UNKNOWN", signed.error?.message ?? "Unable to create upload grant");
     try {
-      await client.rpc("abandon_active_mission_asset", {
-        p_submission: owner.submissionId,
-        p_creator: owner.creatorId,
-        p_workspace: owner.workspaceId,
-        p_work_item: owner.workItemId,
-        p_asset: row.id,
-        p_storage_object_path: row.storage_object_path,
-      });
+      await abandonAsset(client, { ...owner, assetId: row.id as string }, row.storage_object_path as string);
     } catch {
       // Cleanup is best-effort; preserve the actionable signing error for the caller.
     }
@@ -155,6 +151,23 @@ export async function createUploadGrant(
       upsert: false,
     },
   };
+}
+
+export async function abandonAsset(
+  client: SupabaseClient,
+  owner: ActiveMissionOwner & { workItemId: string; assetId: string },
+  storageObjectPath: string,
+): Promise<boolean> {
+  const result = await client.rpc("abandon_active_mission_asset", {
+    p_submission: owner.submissionId,
+    p_creator: owner.creatorId,
+    p_workspace: owner.workspaceId,
+    p_work_item: owner.workItemId,
+    p_asset: owner.assetId,
+    p_storage_object_path: storageObjectPath,
+  });
+  if (result.error) rpcFailure(result.error);
+  return result.data === true;
 }
 
 export async function finalizeAsset(
