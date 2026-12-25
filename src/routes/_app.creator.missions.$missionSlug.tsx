@@ -102,7 +102,7 @@ function MissionDetail() {
   const sub = showSavedMissions ? mine.data?.find((submission) => submission.missions.slug === missionSlug) : undefined;
   const isApplication = m.data.access_type === "application";
   // Mirrors the render condition of the pre-join commitment summary below.
-  const showCommitment = showSavedMissions && !(mine.isError && !mine.data) && !mine.isLoading && !sub;
+  const showCommitment = m.data.status !== "closed" && showSavedMissions && !(mine.isError && !mine.data) && !mine.isLoading && !sub;
   const closedSupport = sub ? supportHref({ reason: "rejected_closed", submissionId: sub.id }) : null;
 
 
@@ -129,7 +129,7 @@ function MissionDetail() {
 
         <div id="my-submission" className="mt-4 scroll-mt-20 space-y-4 lg:mt-0 lg:col-start-2 lg:row-start-2">
           {mine.isError && <RequestFeedback error={mine.error} stale={showSavedMissions && Boolean(mine.data)} retry={() => void mine.refetch()} />}
-          {!showSavedMissions || (mine.isError && !mine.data) ? null : mine.isLoading ? <p role="status">{t("common.loading")}</p> : !sub ? (
+          {!showSavedMissions || (mine.isError && !mine.data) ? null : mine.isLoading ? <p role="status">{t("common.loading")}</p> : !sub ? showCommitment && (
             <>
               <MissionCommitmentSummary mission={m.data} locale={lang} />
               {isApplication ? (

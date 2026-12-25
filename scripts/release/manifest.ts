@@ -1357,6 +1357,79 @@ const REVIEWED_MIGRATIONS = [
     ],
     transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
   },
+  {
+    version: "20261225090000", name: "audit_campaign_integrity", phase: "reward_handoff",
+    dependsOn: ["20260805120000"],
+    capabilities: [
+      "column:public.campaign_participants.final_approved_count",
+      "column:public.campaign_participants.final_avg_quality",
+      "function:private.stamp_campaign_publication",
+      "trigger:public.campaigns.campaign_stamp_publication",
+      "function:public.rank_campaign",
+      "function:public.grant_campaign_completion_bonus",
+      "function:public.campaign_progress_on_approval",
+      "function:public.settle_campaign",
+      ...["rank_campaign(uuid)", "grant_campaign_completion_bonus(uuid,uuid)", "settle_campaign(uuid)"].flatMap(signature => [
+        `grant:service_role.public.${signature}`,
+        ...["public", "anon", "authenticated"].map(role => `grant-removed:${role}.public.${signature}`),
+      ]),
+    ],
+    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
+  },
+  {
+    version: "20261225091000", name: "audit_assignment_integrity", phase: "active_mission",
+    dependsOn: ["20260723090000", "20261028140231", "20261113090001"],
+    capabilities: [
+      "function:private.join_mission",
+      "function:private.create_mission_workflow",
+      "function:public.join_mission",
+      "function:public.apply_mission",
+      "function:public.accept_application",
+      "function:public.submit_mission",
+      "function:public.resubmit_mission",
+      "function:public.author_mission_workflow",
+      ...["join_mission(uuid)", "create_mission_workflow(uuid)"].flatMap(signature =>
+        ["public", "anon", "authenticated", "service_role"].map(role => `grant-removed:${role}.private.${signature}`)),
+      ...["join_mission(uuid)", "apply_mission(uuid)", "submit_mission(uuid,text[],jsonb)", "resubmit_mission(uuid,text[],jsonb,uuid)"].flatMap(signature => [
+        `grant:authenticated.public.${signature}`, `grant:service_role.public.${signature}`,
+        ...["public", "anon"].map(role => `grant-removed:${role}.public.${signature}`),
+      ]),
+      ...["accept_application(uuid)", "author_mission_workflow(uuid,jsonb,jsonb,jsonb)"].flatMap(signature => [
+        `grant:service_role.public.${signature}`,
+        ...["public", "anon", "authenticated"].map(role => `grant-removed:${role}.public.${signature}`),
+      ]),
+    ],
+    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
+  },
+  {
+    version: "20261225092000", name: "audit_assistant_lease", phase: "assistant_requests",
+    dependsOn: ["20261029000000"],
+    capabilities: [
+      "function:public.claim_assistant_request",
+      "grant:service_role.public.claim_assistant_request(uuid,uuid,uuid)",
+      ...["public", "anon", "authenticated"].map(role => `grant-removed:${role}.public.claim_assistant_request(uuid,uuid,uuid)`),
+    ],
+    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
+  },
+  {
+    version: "20261225093000", name: "audit_active_mission_assets", phase: "active_mission",
+    dependsOn: ["20260719133000", "20260719160000", "20260720033542"],
+    capabilities: [
+      "function:private.expire_active_mission_asset_grants",
+      "function:private.guard_finalized_mission_asset",
+      "function:private.finalize_active_mission_asset",
+      "function:public.create_active_mission_asset",
+      "function:public.submit_active_mission_draft",
+      ...["public", "anon", "authenticated", "service_role"].map(role =>
+        `grant-removed:${role}.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)`),
+      ...["create_active_mission_asset(uuid,uuid,uuid,uuid,text,text,bigint,text,integer)",
+        "submit_active_mission_draft(uuid,uuid,uuid,uuid,integer,text)"].flatMap(signature => [
+        `grant:service_role.public.${signature}`,
+        ...["public", "anon", "authenticated"].map(role => `grant-removed:${role}.public.${signature}`),
+      ]),
+    ],
+    transactionExpectation: "transactional", replayExpectation: "migration_history_noop",
+  },
 ] as const satisfies readonly ReviewedMigration[];
 
 const NON_RELEASE_TIMESTAMP_MIGRATIONS = new Set([

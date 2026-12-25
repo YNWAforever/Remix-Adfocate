@@ -406,6 +406,7 @@ for (const action of ["accept", "decline"] as const) {
     if (error) {
       if (error.message === "FORBIDDEN") return c.json({ error: "Application review access is required", code: "FORBIDDEN" }, 403);
       if (error.message === "application_not_found") return c.json({ error: "Application not found", code: "not_found" }, 404);
+      if (error.message === "closed") return c.json({ error: "任務已截止 / This mission is no longer accepting applications", code: "closed" }, 409);
       if (["APPLICATION_STALE", "IDEMPOTENCY_CONFLICT"].includes(error.message)) return c.json({ error: "申請已更新；保留輸入並重新讀取 / Refresh the application; input is retained", code: error.message }, 409);
       if (["mission_full", "application_reason_required", "application_reason_too_long", "invalid_command"].includes(error.message)) return c.json({ error: error.message, code: error.message }, 400);
       return c.json({ error: "申請服務未能完成；保留輸入並重試同一要求 / Application unavailable; retry the same request", code: "application_unavailable" }, 503);

@@ -1,13 +1,11 @@
 // @vitest-environment node
 import {expect,it} from 'vitest';
-import {readFile} from 'node:fs/promises';
 import {openOriginalWorkflowFixture} from './helpers/controlled-pilot-original-workflow.js';
 import {seedOriginalPilotJourney} from '../lib/creatorGrowth/pilot/originalJourney.js';
 import {createMockMissionPilot} from '../lib/creatorGrowth/pilot/missionService.js';
 it('uploads, finalizes and submits through original commands while keeping approved bytes immutable',async()=>{
  const db=await openOriginalWorkflowFixture();
  try{
-  await db.exec(await readFile('docs/review/kocmax-controlled-pilot/asset-attachment-changes.sql','utf8'));
   const s=await seedOriginalPilotJourney(db,createMockMissionPilot().snapshot(),{fromUpload:true});
   expect(s.versionNumber).toBe(1);
   const a=(await db.query<{mission_draft_version_id:string;checksum:string}>('select mission_draft_version_id,checksum from public.mission_draft_assets where id=$1',[s.asset.id])).rows[0];

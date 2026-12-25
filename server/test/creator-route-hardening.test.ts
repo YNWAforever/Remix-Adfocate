@@ -76,6 +76,24 @@ describe("workspaceAuth outages", () => {
   });
 });
 
+describe("closed mission detail", () => {
+  it.each([true, false])("only returns a closed mission when the caller has a submission (%s)", async (hasSubmission) => {
+    handle = (call) => {
+      if (call.path === "/rest/v1/missions") {
+        return { body: call.params.get("status") === "eq.active" ? [] : [{ id: CAMPAIGN, status: "closed", slug: "summer" }] };
+      }
+      if (call.path === "/rest/v1/mission_submissions") {
+        return { body: hasSubmission ? [{ id: CAMPAIGN }] : [] };
+      }
+    };
+    const response = await request("/missions/summer");
+    expect(response.status).toBe(hasSubmission ? 200 : 404);
+    expect(to("mission_submissions")[0]?.params.get("creator_id")).toBe(`eq.${USER}`);
+    expect(to("mission_submissions")[0]?.params.get("workspace_id")).toBe(`eq.${WORKSPACE}`);
+    expect(to("mission_submissions")[0]?.params.get("mission_id")).toBe(`eq.${CAMPAIGN}`);
+  });
+});
+
 describe("campaign reads", () => {
   const campaign = (call: Call): Reply | undefined => call.path === "/rest/v1/campaigns"
     ? { body: [{ id: CAMPAIGN, status: "active", slug: "summer" }] } : undefined;

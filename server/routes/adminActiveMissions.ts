@@ -377,7 +377,7 @@ export function createAdminActiveMissionRepository(client: SupabaseClient): Admi
         client.from("mission_work_items").select("*").eq("mission_workflow_id", input.workflowId).eq("workspace_id", workspace).order("position"),
         client.from("mission_fulfillments").select("*").eq("mission_workflow_id", input.workflowId).eq("workspace_id", workspace).maybeSingle(),
         client.from("mission_workflow_events").select("*").eq("mission_workflow_id", input.workflowId).eq("workspace_id", workspace).order("created_at"),
-        client.from("mission_draft_assets").select("*").eq("mission_workflow_id", input.workflowId).eq("workspace_id", workspace).is("deleted_at", null),
+        client.from("mission_draft_assets").select("*").eq("mission_workflow_id", input.workflowId).eq("workspace_id", workspace).eq("upload_state", "ready").is("deleted_at", null),
       ]);
       for (const result of [itemsResult, fulfillmentResult, eventsResult, assetsResult]) if (result.error) dbError(result.error);
       const itemIds = ((itemsResult.data ?? []) as Row[]).map((row) => row.id as string);

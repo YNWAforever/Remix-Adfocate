@@ -12,7 +12,7 @@ import { MissionPublishEntryHost } from "@/components/active-mission/MissionPubl
 import { VersionTimeline } from "@/components/active-mission/VersionTimeline";
 import { WorkspaceHeader } from "@/components/active-mission/WorkspaceHeader";
 import { deriveNextAction, type PublicationProofAttemptView } from "@/lib/activeMission";
-import { ApiError } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import { trackActivationEvent } from "@/lib/activationAnalytics";
 import {
   creatorPublicationTimingBucket,
@@ -61,6 +61,8 @@ type ProofEvidenceGrant = {
   token: string;
 };
 
+type DraftUploadAttempt = { submissionId: string; workItemId: string; asset: DraftAssetUploadGrant["asset"]; checksum: string };
+
 function isProofEvidenceMimeType(value: string): value is CreateProofEvidenceGrantInput["contentType"] {
   return ["image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime", "video/webm"].includes(value);
 }
@@ -93,6 +95,7 @@ export function CreatorMissionWorkspace() {
   const confirmReceipt = useConfirmMissionReceipt(submissionId);
   const createGrant = useCreateDraftAssetGrant(submissionId);
   const finalizeAsset = useFinalizeDraftAsset(submissionId);
+  const draftUploads = useRef(new WeakMap<File, DraftUploadAttempt>());
   const submitItem = useSubmitMissionWorkItem(submissionId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const evidenceUpload = useProofEvidenceUpload(submissionId);
@@ -193,15 +196,47 @@ export function CreatorMissionWorkspace() {
   }
 
   async function uploadFile(file: File) {
-    const grant = await createGrant.mutateAsync({ workItemId: activeItem!.id, fileName: file.name, contentType: file.type, sizeBytes: file.size }) as DraftAssetUploadGrant;
-    const uploaded = await supabase.storage.from("mission-draft-assets").uploadToSignedUrl(
-      grant.asset.storageObjectPath,
-      grant.token,
-      file,
-      { contentType: file.type, upsert: false },
-    );
-    if (uploaded.error) throw uploaded.error;
-    await finalizeAsset.mutateAsync({ workItemId: activeItem!.id, assetId: grant.asset.id, checksum: await sha256(file) });
+    const workItemId = activeItem!.id;
+    const abandon = (asset: DraftAssetUploadGrant["asset"]) =>
+      apiFetch<{ abandoned: boolean }>(`/my-missions/${submissionId}/work-items/${workItemId}/assets/${asset.id}/abandon`, {
+        method: "POST", body: JSON.stringify({ storageObjectPath: asset.storageObjectPath }),
+      }).catch(() => undefined);
+    const terminal = (error: unknown) => error instanceof ApiError
+      && (error.code === "WRONG_STATE" || error.code === "WORKFLOW_NOT_FOUND");
+    let attempt = draftUploads.current.get(file);
+    if (!attempt || attempt.submissionId !== submissionId || attempt.workItemId !== workItemId) {
+      const checksum = await sha256(file);
+      const grant = await createGrant.mutateAsync({ workItemId, fileName: file.name, contentType: file.type, sizeBytes: file.size }) as DraftAssetUploadGrant;
+      try {
+        const uploaded = await supabase.storage.from("mission-draft-assets").uploadToSignedUrl(
+          grant.asset.storageObjectPath, grant.token, file, { contentType: file.type, upsert: false },
+        );
+        if (uploaded.error) throw uploaded.error;
+      } catch (error) {
+        await abandon(grant.asset);
+        throw error;
+      }
+      attempt = { submissionId, workItemId, asset: grant.asset, checksum };
+      draftUploads.current.set(file, attempt);
+    }
+    const input = { workItemId, assetId: attempt.asset.id, checksum: attempt.checksum };
+    try {
+      await finalizeAsset.mutateAsync(input);
+    } catch (error) {
+      const cleanup = await abandon(attempt.asset);
+      if (cleanup?.abandoned || terminal(error)) {
+        draftUploads.current.delete(file);
+        throw error;
+      }
+      if (cleanup?.abandoned !== false) throw error;
+      try {
+        await finalizeAsset.mutateAsync(input);
+      } catch (retryError) {
+        if (terminal(retryError)) draftUploads.current.delete(file);
+        throw retryError;
+      }
+    }
+    draftUploads.current.delete(file);
   }
 
   async function uploadProofEvidence(file: File) {

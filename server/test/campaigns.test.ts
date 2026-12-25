@@ -46,7 +46,7 @@ async function makeCampaign(opts: {
 }
 async function attach(campaignId: string, missionId: string, workspaceId = DEMO_WS) {
   const { error } = await svc().from("campaign_missions")
-    .insert({ campaign_id: campaignId, mission_id: missionId, workspace_id: workspaceId });
+    .insert({ campaign_id: campaignId, mission_id: missionId, workspace_id: workspaceId, added_at: "2026-06-01T00:00:00Z" });
   if (error) throw error;
 }
 // Insert a submission then flip it to approved (fires the trigger). submitted_at = delivery time,
@@ -167,7 +167,6 @@ suite("campaigns — settlement", () => {
     });
     await attach(camp.id, m.id, ws1);
     // A: 2 approved, B: 1 approved → A ranks 1.
-    // reviewed_at must be >= campaign_missions.added_at (which is now()) for rank_campaign join.
     await seedApprovedSub({ creator: a.userId, mission: m.id, workspace: ws1, submitted_at: "2026-06-05T00:00:00Z", reviewed_at: "2027-01-01T00:00:00Z" });
     // second approved for A needs a 2nd mission (one approved sub per (creator,mission) submission row).
     const m2 = await makeMission({ slug: fixtureName("test-settle-m2") });
@@ -218,7 +217,6 @@ suite("campaigns — settlement", () => {
     });
     await attach(camp.id, m.id, ws2);
     // a.userId home = DEMO_WS, but the approved submission lives in ws2 (the campaign workspace).
-    // reviewed_at must be >= campaign_missions.added_at (which is now()) for rank_campaign join.
     await seedApprovedSub({ creator: a.userId, mission: m.id, workspace: ws2, submitted_at: "2026-06-08T00:00:00Z", reviewed_at: "2027-01-01T00:00:00Z" });
 
     await svc().rpc("credit_workspace_budget", { p_workspace: ws2, p_delta: 500, p_type: "topup" });
@@ -267,7 +265,6 @@ suite("campaigns — insufficient budget", () => {
     await attach(camp.id, m1.id);
     await attach(camp.id, m2.id);
     // A ranks 1 (2 approved), B ranks 2 (1 approved).
-    // reviewed_at must be >= campaign_missions.added_at (now()) for rank_campaign join.
     await seedApprovedSub({ creator: a.userId, mission: m1.id, submitted_at: "2026-06-05T00:00:00Z", reviewed_at: "2027-01-01T00:00:00Z" });
     await seedApprovedSub({ creator: a.userId, mission: m2.id, submitted_at: "2026-06-06T00:00:00Z", reviewed_at: "2027-01-01T00:00:00Z" });
     await seedApprovedSub({ creator: b.userId, mission: m1.id, submitted_at: "2026-06-07T00:00:00Z", reviewed_at: "2027-01-01T00:00:00Z" });

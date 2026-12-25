@@ -2447,6 +2447,148 @@
       ],
       "transactionExpectation": "transactional",
       "replayExpectation": "migration_history_noop"
+    },
+    {
+      "version": "20261225090000",
+      "name": "audit_campaign_integrity",
+      "path": "supabase/migrations/20261225090000_audit_campaign_integrity.sql",
+      "sha256": "28634ba7f1945160493b8cee70e06e419b1cfa93592dc23f476b2a0e8733b926",
+      "phase": "reward_handoff",
+      "dependsOn": [
+        "20260805120000"
+      ],
+      "capabilities": [
+        "column:public.campaign_participants.final_approved_count",
+        "column:public.campaign_participants.final_avg_quality",
+        "function:private.stamp_campaign_publication",
+        "trigger:public.campaigns.campaign_stamp_publication",
+        "function:public.rank_campaign",
+        "function:public.grant_campaign_completion_bonus",
+        "function:public.campaign_progress_on_approval",
+        "function:public.settle_campaign",
+        "grant:service_role.public.rank_campaign(uuid)",
+        "grant-removed:public.public.rank_campaign(uuid)",
+        "grant-removed:anon.public.rank_campaign(uuid)",
+        "grant-removed:authenticated.public.rank_campaign(uuid)",
+        "grant:service_role.public.grant_campaign_completion_bonus(uuid,uuid)",
+        "grant-removed:public.public.grant_campaign_completion_bonus(uuid,uuid)",
+        "grant-removed:anon.public.grant_campaign_completion_bonus(uuid,uuid)",
+        "grant-removed:authenticated.public.grant_campaign_completion_bonus(uuid,uuid)",
+        "grant:service_role.public.settle_campaign(uuid)",
+        "grant-removed:public.public.settle_campaign(uuid)",
+        "grant-removed:anon.public.settle_campaign(uuid)",
+        "grant-removed:authenticated.public.settle_campaign(uuid)"
+      ],
+      "transactionExpectation": "transactional",
+      "replayExpectation": "migration_history_noop"
+    },
+    {
+      "version": "20261225091000",
+      "name": "audit_assignment_integrity",
+      "path": "supabase/migrations/20261225091000_audit_assignment_integrity.sql",
+      "sha256": "9fd3eccca2582609820dc45647c37ff041d53fe6d978d9487028389d5bfcb673",
+      "phase": "active_mission",
+      "dependsOn": [
+        "20260723090000",
+        "20261028140231",
+        "20261113090001"
+      ],
+      "capabilities": [
+        "function:private.join_mission",
+        "function:private.create_mission_workflow",
+        "function:public.join_mission",
+        "function:public.apply_mission",
+        "function:public.accept_application",
+        "function:public.submit_mission",
+        "function:public.resubmit_mission",
+        "function:public.author_mission_workflow",
+        "grant-removed:public.private.join_mission(uuid)",
+        "grant-removed:anon.private.join_mission(uuid)",
+        "grant-removed:authenticated.private.join_mission(uuid)",
+        "grant-removed:service_role.private.join_mission(uuid)",
+        "grant-removed:public.private.create_mission_workflow(uuid)",
+        "grant-removed:anon.private.create_mission_workflow(uuid)",
+        "grant-removed:authenticated.private.create_mission_workflow(uuid)",
+        "grant-removed:service_role.private.create_mission_workflow(uuid)",
+        "grant:authenticated.public.join_mission(uuid)",
+        "grant:service_role.public.join_mission(uuid)",
+        "grant-removed:public.public.join_mission(uuid)",
+        "grant-removed:anon.public.join_mission(uuid)",
+        "grant:authenticated.public.apply_mission(uuid)",
+        "grant:service_role.public.apply_mission(uuid)",
+        "grant-removed:public.public.apply_mission(uuid)",
+        "grant-removed:anon.public.apply_mission(uuid)",
+        "grant:authenticated.public.submit_mission(uuid,text[],jsonb)",
+        "grant:service_role.public.submit_mission(uuid,text[],jsonb)",
+        "grant-removed:public.public.submit_mission(uuid,text[],jsonb)",
+        "grant-removed:anon.public.submit_mission(uuid,text[],jsonb)",
+        "grant:authenticated.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+        "grant:service_role.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+        "grant-removed:public.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+        "grant-removed:anon.public.resubmit_mission(uuid,text[],jsonb,uuid)",
+        "grant:service_role.public.accept_application(uuid)",
+        "grant-removed:public.public.accept_application(uuid)",
+        "grant-removed:anon.public.accept_application(uuid)",
+        "grant-removed:authenticated.public.accept_application(uuid)",
+        "grant:service_role.public.author_mission_workflow(uuid,jsonb,jsonb,jsonb)",
+        "grant-removed:public.public.author_mission_workflow(uuid,jsonb,jsonb,jsonb)",
+        "grant-removed:anon.public.author_mission_workflow(uuid,jsonb,jsonb,jsonb)",
+        "grant-removed:authenticated.public.author_mission_workflow(uuid,jsonb,jsonb,jsonb)"
+      ],
+      "transactionExpectation": "transactional",
+      "replayExpectation": "migration_history_noop"
+    },
+    {
+      "version": "20261225092000",
+      "name": "audit_assistant_lease",
+      "path": "supabase/migrations/20261225092000_audit_assistant_lease.sql",
+      "sha256": "ea76651dae5d85b4b039496574a556191f98d6c8221795ebcae4ccc0c4469344",
+      "phase": "assistant_requests",
+      "dependsOn": [
+        "20261029000000"
+      ],
+      "capabilities": [
+        "function:public.claim_assistant_request",
+        "grant:service_role.public.claim_assistant_request(uuid,uuid,uuid)",
+        "grant-removed:public.public.claim_assistant_request(uuid,uuid,uuid)",
+        "grant-removed:anon.public.claim_assistant_request(uuid,uuid,uuid)",
+        "grant-removed:authenticated.public.claim_assistant_request(uuid,uuid,uuid)"
+      ],
+      "transactionExpectation": "transactional",
+      "replayExpectation": "migration_history_noop"
+    },
+    {
+      "version": "20261225093000",
+      "name": "audit_active_mission_assets",
+      "path": "supabase/migrations/20261225093000_audit_active_mission_assets.sql",
+      "sha256": "995a635ce052a149112339b041573b3f5328c1a51d5b60ab6c36f4add8ea4dd6",
+      "phase": "active_mission",
+      "dependsOn": [
+        "20260719133000",
+        "20260719160000",
+        "20260720033542"
+      ],
+      "capabilities": [
+        "function:private.expire_active_mission_asset_grants",
+        "function:private.guard_finalized_mission_asset",
+        "function:private.finalize_active_mission_asset",
+        "function:public.create_active_mission_asset",
+        "function:public.submit_active_mission_draft",
+        "grant-removed:public.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)",
+        "grant-removed:anon.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)",
+        "grant-removed:authenticated.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)",
+        "grant-removed:service_role.private.expire_active_mission_asset_grants(uuid,uuid,uuid,uuid)",
+        "grant:service_role.public.create_active_mission_asset(uuid,uuid,uuid,uuid,text,text,bigint,text,integer)",
+        "grant-removed:public.public.create_active_mission_asset(uuid,uuid,uuid,uuid,text,text,bigint,text,integer)",
+        "grant-removed:anon.public.create_active_mission_asset(uuid,uuid,uuid,uuid,text,text,bigint,text,integer)",
+        "grant-removed:authenticated.public.create_active_mission_asset(uuid,uuid,uuid,uuid,text,text,bigint,text,integer)",
+        "grant:service_role.public.submit_active_mission_draft(uuid,uuid,uuid,uuid,integer,text)",
+        "grant-removed:public.public.submit_active_mission_draft(uuid,uuid,uuid,uuid,integer,text)",
+        "grant-removed:anon.public.submit_active_mission_draft(uuid,uuid,uuid,uuid,integer,text)",
+        "grant-removed:authenticated.public.submit_active_mission_draft(uuid,uuid,uuid,uuid,integer,text)"
+      ],
+      "transactionExpectation": "transactional",
+      "replayExpectation": "migration_history_noop"
     }
   ]
 }

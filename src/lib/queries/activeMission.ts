@@ -133,12 +133,14 @@ type ScopedPublicationProofConflict = PublicationProofConflict & {
   generation: number;
 };
 
-function currentPublicationFrom(error: unknown): MissionPublicationView | null {
+function currentPublicationFrom(error: unknown, workItemId: string): MissionPublicationView | null {
   if (!(error instanceof ApiError) || error.code !== "WORKFLOW_STALE") return null;
   const details = error.details;
   if (!details || typeof details !== "object" || !("currentPublication" in details)) return null;
-  const publication = (details as { currentPublication?: unknown }).currentPublication;
-  return publication && typeof publication === "object" ? publication as MissionPublicationView : null;
+  const publication = (details as { currentPublication?: Partial<MissionPublicationView> }).currentPublication;
+  if (!publication || publication.workItemId !== workItemId || !Number.isInteger(publication.revision)
+    || !Array.isArray(publication.attempts) || !Array.isArray(publication.instructions?.requiredDisclosures)) return null;
+  return publication as MissionPublicationView;
 }
 
 function invalidatePublicationCollections(
@@ -515,8 +517,13 @@ export function useSubmitPublicationProof(submissionId: string) {
     onMutate: () => renderScope,
     onError: (error, localProof, context) => {
       if (!isCurrent(context)) return;
-      const currentPublication = currentPublicationFrom(error);
-      if (!currentPublication) return;
+      const currentPublication = currentPublicationFrom(error, localProof.workItemId);
+      if (!currentPublication) {
+        if (error instanceof ApiError && error.code === "WORKFLOW_STALE") {
+          invalidatePublicationCollections(queryClient, submissionId, localProof.workItemId);
+        }
+        return;
+      }
       queryClient.setQueryData(
         missionPublicationQueryKey(submissionId, localProof.workItemId),
         currentPublication,

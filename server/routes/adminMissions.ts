@@ -19,7 +19,7 @@ import { dbError } from "../lib/httpErrors.js";
 import { readJsonObject } from "../lib/requestBody.js";
 export { DEFAULT_MISSION_WORKFLOW_POLICY, validateMissionWorkflowAuthoring };
 export type { MissionWorkflowPolicyInput, MissionDeliverableTemplateInput, MissionWorkflowAuthoringInput };
-type MissionAuthoringRequest = MissionInput & MissionWorkflowAuthoringInput;
+type MissionAuthoringRequest = MissionInput & MissionWorkflowAuthoringInput & { expected_updated_at?: unknown };
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -221,7 +221,10 @@ adminMissionRoutes.patch("/missions/:id", async (c) => {
     return c.json({ error: "已關閉的任務不可編輯", code: "invalid_transition" }, 409);
   }
   // Optimistic lock: an editor saving over a newer version gets a conflict, not a silent overwrite.
-  if (isStaleEdit((patch as { expected_updated_at?: unknown }).expected_updated_at, (existing as unknown as { updated_at: string }).updated_at)) {
+  const currentVersion = (existing as unknown as { updated_at: string }).updated_at;
+  const expectedVersion = typeof patch.expected_updated_at === "string" && patch.expected_updated_at
+    ? patch.expected_updated_at : currentVersion;
+  if (isStaleEdit(expectedVersion, currentVersion)) {
     return staleEdit(c);
   }
 
@@ -239,7 +242,7 @@ adminMissionRoutes.patch("/missions/:id", async (c) => {
   if (!workflow.ok) {
     return c.json({ error: "validation_failed", code: "validation", fields: workflow.errors }, 422);
   }
-  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  const updates: Record<string, unknown> = { expected_updated_at: expectedVersion };
   for (const k of EDITABLE_COLS) if (Object.prototype.hasOwnProperty.call(patch, k)) updates[k] = patch[k];
 
   // Normalize brief fields that were actually sent (don't resurrect absent ones).
@@ -255,6 +258,7 @@ adminMissionRoutes.patch("/missions/:id", async (c) => {
     templates: workflow.templates,
   });
   if (error) {
+    if (error.message === "stale_edit" || error.message === "engagement_locked") return staleEdit(c);
     if (error.message.includes("mission_template_snapshotted")) {
       return c.json({ error: "A deliverable used by an existing workflow cannot be removed", code: "MISSION_TEMPLATE_SNAPSHOTTED" }, 409);
     }

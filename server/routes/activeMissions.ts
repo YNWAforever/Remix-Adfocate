@@ -164,6 +164,22 @@ export function createActiveMissionRoutes(injectedRepository?: ActiveMissionRepo
     }
   });
 
+  routes.post("/:submissionId/work-items/:workItemId/assets/:assetId/abandon", async (c) => {
+    try {
+      const body = await c.req.json<{ storageObjectPath?: unknown } | null>().catch(() => null);
+      const path = body?.storageObjectPath;
+      if (typeof path !== "string" || !path || path.length > 512) {
+        throw new ActiveMissionError("VALIDATION_FAILED", "A valid storage object path is required");
+      }
+      const abandoned = await repository().abandonAsset(
+        { ...owner(c), workItemId: c.req.param("workItemId"), assetId: c.req.param("assetId") }, path,
+      );
+      return c.json({ abandoned });
+    } catch (error) {
+      return errorResponse(c, error);
+    }
+  });
+
   routes.post("/:submissionId/work-items/:workItemId/submit", async (c) => {
     try {
       const body = await c.req.json().catch(() => { throw new ActiveMissionError("VALIDATION_FAILED", "Request body must be valid JSON"); });
